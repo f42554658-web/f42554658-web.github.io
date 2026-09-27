@@ -1,0 +1,3 @@
+- [ ] Build study-set home with folders, recents, search, floating navigation and add flow.
+- [ ] Build per-lesson tabs for notes, quiz, flashcards, podcast, tutor, written test and fill-in-the-blank.
+- [ ] Match the reference's airy white/blue layout and orange actions; check mobile and desktop flows.
