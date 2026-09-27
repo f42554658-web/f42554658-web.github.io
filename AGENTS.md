@@ -11,5 +11,3 @@
 
 - BYOK: Gemini key lives in localStorage and the browser calls Gemini directly (user requirement; no backend).
 - All study data (docs, cards, chats, plans) is stored in localStorage via src/lib/store.ts useLocal.
-- Study folders attach to existing documents by optional folderId; missing folderId means unfiled, preserving earlier saved documents.
-- The study-set page owns its lesson-specific modes and uses the existing browser Gemini/BYOK and local storage boundaries to avoid moving private study content to a new service.

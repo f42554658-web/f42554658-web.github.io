@@ -30,11 +30,3 @@ export function exportAnki(cards: Card[], name = "studley-flashcards") {
   a.click();
   URL.revokeObjectURL(a.href);
 }
-
-/** 0 unfamiliar, 1 learning, 2 familiar, 3 mastered — driven by consecutive correct answers. */
-export function cardLevel(c: Card): 0 | 1 | 2 | 3 {
-  if (c.reps <= 0) return 0;
-  if (c.reps === 1) return 1;
-  if (c.reps === 2) return 2;
-  return 3;
-}

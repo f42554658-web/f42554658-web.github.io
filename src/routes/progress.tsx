@@ -3,7 +3,6 @@ import { Award, Clock, Layers, ListChecks, Timer, TrendingUp } from "lucide-reac
 import { PageTitle } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, useDocs, useLocal, type Card, type QuizResult } from "@/lib/store";
-import { cardLevel } from "@/lib/srs";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/progress")({
@@ -32,7 +31,7 @@ function Progress() {
   const [focus] = useLocal<Record<string, number>>(KEYS.focus, {});
   const [pomos] = useLocal<number>("studley.pomos", 0);
 
-  const mastered = cards.filter((c) => cardLevel(c) === 3).length;
+  const mastered = cards.filter((c) => c.interval >= 6).length;
   const due = cards.filter((c) => c.due <= Date.now()).length;
   const totalMin = Object.values(focus).reduce((s, m) => s + m, 0);
   const hours = Math.floor(totalMin / 60);
@@ -84,7 +83,7 @@ function Progress() {
             <div className="space-y-3">
               {docs.map((d) => {
                 const dc = cards.filter((c) => c.docId === d.id);
-                const m = dc.filter((c) => cardLevel(c) === 3).length;
+                const m = dc.filter((c) => c.interval >= 6).length;
                 const pct = dc.length ? Math.round((m / dc.length) * 100) : 0;
                 return (
                   <div key={d.id}>

@@ -52,15 +52,12 @@ export type Doc = {
   id: string;
   title: string;
   type: "pdf" | "youtube" | "text";
-  folderId?: string | undefined;
   url?: string;
   pages: string[];
   summary?: string;
   questions?: string[];
   createdAt: number;
 };
-
-export type StudyFolder = { id: string; name: string; createdAt: number };
 
 export type Card = {
   id: string;
@@ -82,7 +79,6 @@ export type QuizResult = { id: string; docId: string; docTitle: string; date: nu
 export const KEYS = {
   apiKey: "studley.apiKey",
   docs: "studley.docs",
-  folders: "studley.folders",
   cards: "studley.cards",
   lang: "studley.lang",
   plan: "studley.plan",
@@ -101,17 +97,4 @@ export function docContext(d: Doc, max = 400000) {
   let s = d.pages.map((p, i) => `[Page ${i + 1}]\n${p}`).join("\n\n");
   if (s.length > max) s = s.slice(0, max);
   return s;
-}
-
-/** Split a document into page-preserving chunks so AI covers every part of the file. */
-export function docChunks(d: Doc, size = 12000): string[] {
-  const out: string[] = [];
-  let cur = "";
-  d.pages.forEach((p, i) => {
-    const part = `[Page ${i + 1}]\n${p}\n\n`;
-    if (cur && cur.length + part.length > size) { out.push(cur); cur = ""; }
-    cur += part.length > size * 2 ? part.slice(0, size * 2) : part;
-  });
-  if (cur.trim()) out.push(cur);
-  return out;
 }
