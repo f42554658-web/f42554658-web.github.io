@@ -18,8 +18,8 @@ export async function gemini(opts: {
       ? [{ role: "user", parts: [{ text: opts.contents }] }]
       : opts.contents;
   const body: Record<string, unknown> = { contents };
-  if (opts.system) body.systemInstruction = { parts: [{ text: opts.system }] };
-  if (opts.json) body.generationConfig = { responseMimeType: "application/json" };
+  if (opts.system) body["systemInstruction"] = { parts: [{ text: opts.system }] };
+  if (opts.json) body["generationConfig"] = { responseMimeType: "application/json" };
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(key)}`,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },

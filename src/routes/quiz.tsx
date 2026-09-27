@@ -52,6 +52,7 @@ function Quiz() {
 
   const check = async (i: number) => {
     const q = qs[i];
+    if (!q) return;
     const a = ans[i] ?? "";
     if (q.type === "mcq") {
       const ok = Number(a) === q.answer;
