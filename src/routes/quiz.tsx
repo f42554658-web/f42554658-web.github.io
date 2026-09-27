@@ -36,7 +36,7 @@ function Quiz() {
     setErr(null);
     try {
       const r = await geminiJSON<{ questions: Q[] }>({
-        contents: `Create a practice quiz: 5 "mcq" (4 options, answer = 0-based index), 3 "fill" (question contains "____", answer is a short word/phrase), 2 "essay" (with a grading rubric). Include explanation and page (from [Page N]). Return JSON {"questions":[...]} with fields exactly: type, question, options, answer, explanation, rubric, page. ${langHint(lang)}\n\n${docContext(doc)}`,
+        contents: `Create a comprehensive quiz with EVERY possible question from the document — cover every sentence, fact and concept, do not limit the count: mostly "mcq" (4 options, answer = 0-based index), plus "fill" (question contains "____", answer is a short word/phrase) and some "essay" (with a grading rubric). Include explanation and page (from [Page N]). Return JSON {"questions":[...]} with fields exactly: type, question, options, answer, explanation, rubric, page. ${langHint(lang)}\n\n${docContext(doc)}`,
       });
       setQs(r.questions);
       setAns({});

@@ -52,7 +52,7 @@ function MindMap() {
     setErr(null);
     try {
       const r = await geminiJSON<Node>({
-        contents: `Build a hierarchical mind map of this lesson, 3-4 levels deep, 4-7 branches at top level. Each node: {"title": short label, "note": optional one-line explanation with (p. N), "children": [...]}. Return the root node as JSON. ${langHint(lang)}\n\n${docContext(doc)}`,
+        contents: `Build a hierarchical mind map of this lesson, covering EVERY concept, fact and detail in the whole file (every section and line) — as many branches and levels as needed, do not limit. Each node: {"title": short label, "note": optional one-line explanation with (p. N), "children": [...]}. Return the root node as JSON. ${langHint(lang)}\n\n${docContext(doc)}`,
       });
       setMaps((p) => ({ ...p, [docId]: r }));
     } catch (e) {

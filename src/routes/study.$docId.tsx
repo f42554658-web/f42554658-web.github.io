@@ -112,15 +112,24 @@ function Study() {
     synth.speak(u);
   };
   const start = (at = lineIndex) => { stop(); if (!podcast.length) return; const session = sessionRef.current; speak(Math.max(0,Math.min(at,podcast.length-1)),session); };
+  const track = (good: boolean) => {
+    if (!q) return;
+    const back = q.type === "mcq" ? (q.options?.[Number(q.answer)] ?? "") : String(q.answer ?? q.rubric ?? "");
+    setCards(p => {
+      const found = p.find(c => c.docId === docId && c.front === q.question);
+      if (found) return p.map(c => c.id === found.id ? review(c, good ? 4 : 0) : c);
+      return [...p, review(newCard({id:uid(),docId,front:q.question,back,page:q.page}), good ? 4 : 0)];
+    });
+  };
   const check = () => {
     if (!q || !answer.trim() || !doc) return;
     if (q.type === "essay") return void run("grading", async () => {
       const r = await geminiJSON<{score:number;feedback:string}>({contents:`Grade the answer 0-10 based on the document and rubric. Return JSON {"score":number,"feedback":string}. ${langHint(lang)}\nQUESTION: ${q.question}\nRUBRIC: ${q.rubric}\nANSWER: ${answer}\nDOCUMENT: ${docContext(doc,150000)}`});
-      const good = r.score >= 6; setFeedback({correct:good,text:`${r.score}/10 — ${r.feedback}`}); if(good) setCorrectCount(p => p+1);
+      const good = r.score >= 6; setFeedback({correct:good,text:`${r.score}/10 — ${r.feedback}`}); track(good); if(good) setCorrectCount(p => p+1);
     });
     const normalize = (s:string) => s.toLowerCase().replace(/[\s.,،؛:!?"'«»]/g, "").replace(/[أإآ]/g,"ا").replace(/ة/g,"ه");
     const good = q.type === "mcq" ? Number(answer) === Number(q.answer) : normalize(answer) === normalize(String(q.answer ?? ""));
-    setFeedback({correct:good,text: `${q.type === "fill" ? `${tr("الإجابة", "Answer")}: ${q.answer}. ` : ""}${q.explanation ?? ""}`}); if(good) setCorrectCount(p => p+1);
+    setFeedback({correct:good,text: `${q.type === "fill" ? `${tr("الإجابة", "Answer")}: ${q.answer}. ` : ""}${q.explanation ?? ""}`}); track(good); if(good) setCorrectCount(p => p+1);
   };
   const next = () => { if (index < filtered.length-1) { setIndex(index+1); setAnswer(""); setFeedback(null); setHint(false); } else if (filtered.length && index === filtered.length-1) { setResults(p => [...p,{id:uid(),docId,docTitle:doc?.title ?? "",date:Date.now(),right:correctCount,total:filtered.length}]); setIndex(index+1); } };
   const send = () => doc && chatInput.trim() && run("chat", async () => {

@@ -6,6 +6,7 @@ import { useI18n } from "@/lib/i18n";
 import { KEYS, uid, useDocs, useLocal, type Card, type StudyFolder } from "@/lib/store";
 import { gemini } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
+import { cardLevel } from "@/lib/srs";
 
 export const Route = createFileRoute("/")({
   head: () => meta("مجموعات المذاكرة — Studley AI", "نظّم موادك ومجلداتك وتابع تقدمك في كل مجموعة مذاكرة."),
@@ -51,7 +52,7 @@ function Home() {
     <section><div className="mb-4 flex items-center justify-between"><h2 className="font-display text-xl font-bold">{folder ? tr("الدروس", "Lessons") : tr("الأخيرة", "Recents")}</h2>{folder && <Btn variant="ghost" onClick={() => setFolder(null)}>{tr("عرض الكل", "See all")} <ChevronRight className="h-4 w-4" /></Btn>}</div>
       {visible.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{visible.map(d => {
         const deck = cards.filter(c => c.docId === d.id);
-        const counts = [deck.filter(c => c.reps === 0).length, deck.filter(c => c.reps > 0 && c.interval < 6).length, deck.filter(c => c.interval >= 6 && c.interval < 21).length, deck.filter(c => c.interval >= 21).length];
+        const counts = [0,1,2,3].map(l => deck.filter(c => cardLevel(c) === l).length);
         return <article key={d.id} className="group rounded-lg border border-border bg-card p-5 shadow-sm transition hover:border-primary/40 hover:shadow-md">
           <div className="mb-3 flex items-start justify-between gap-2"><div className="min-w-0"><Link to="/study/$docId" params={{ docId: d.id }} className="line-clamp-2 text-lg font-bold hover:text-primary">{d.title}</Link><p className="mt-1 text-xs text-muted-foreground">{d.pages.length} {tr("صفحة / قسم", "pages / sections")}</p></div><select aria-label={tr("نقل إلى مجلد", "Move to folder")} value={d.folderId ?? ""} onChange={e => setDocs(p => p.map(x => x.id === d.id ? { ...x, folderId: e.target.value || undefined } : x))} title={tr("نقل إلى مجلد", "Move to folder")} className="max-w-8 cursor-pointer appearance-none bg-transparent text-muted-foreground outline-none"><option value="">—</option>{folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select><MoreHorizontal className="h-5 w-5 shrink-0 text-muted-foreground" /></div>
           <div className="space-y-1.5 border-t border-border pt-3">{[tr("غير مألوف", "Unfamiliar"), tr("قيد التعلم", "Learning"), tr("مألوف", "Familiar"), tr("متقن", "Mastered")].map((label, i) => <div key={label} className="flex items-center gap-3 text-xs"><span className={`w-7 text-center font-semibold ${["text-destructive","text-accent-strong","text-info","text-success"][i]}`}>{counts[i]}</span><span className="text-muted-foreground">{label}</span></div>)}</div>
