@@ -8,3 +8,6 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- BYOK: Gemini key lives in localStorage and the browser calls Gemini directly (user requirement; no backend).
+- All study data (docs, cards, chats, plans) is stored in localStorage via src/lib/store.ts useLocal.
