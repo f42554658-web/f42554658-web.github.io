@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Sparkles, XCircle } from "lucide-react";
 import { Btn, DocPicker, ErrorNote, PageTitle } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { docContext, useDocs } from "@/lib/store";
+import { docContext, KEYS, uid, useDocs, useLocal, type QuizResult } from "@/lib/store";
 import { geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
 
@@ -77,6 +77,16 @@ function Quiz() {
 
   const done = Object.keys(fb).length;
   const right = Object.values(fb).filter((f) => f.correct).length;
+  const [, setResults] = useLocal<QuizResult[]>(KEYS.quizResults, []);
+  const saved = useRef(false);
+  useEffect(() => {
+    if (qs.length && done === qs.length && !saved.current && doc) {
+      saved.current = true;
+      setResults((p) => [...p, { id: uid(), docId: doc.id, docTitle: doc.title, date: Date.now(), right, total: qs.length }]);
+    }
+    if (done === 0) saved.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done, qs.length]);
 
   return (
     <div>

@@ -21,6 +21,7 @@ function Pomodoro() {
   const [left, setLeft] = useState(total);
   const [run, setRun] = useState(false);
   const [count, setCount] = useLocal<number>("studley.pomos", 0);
+  const [, setFocus] = useLocal<Record<string, number>>(KEYS.focus, {});
   useEffect(() => {
     if (!run) return;
     const id = setInterval(() => setLeft((l) => l - 1), 1000);
@@ -28,7 +29,11 @@ function Pomodoro() {
   }, [run]);
   useEffect(() => {
     if (left > 0) return;
-    if (mode === "focus") setCount((c) => c + 1);
+    if (mode === "focus") {
+      setCount((c) => c + 1);
+      const day = new Date().toISOString().slice(0, 10);
+      setFocus((f) => ({ ...f, [day]: (f[day] ?? 0) + 25 }));
+    }
     const next = mode === "focus" ? "break" : "focus";
     setMode(next);
     setLeft(next === "focus" ? 25 * 60 : 5 * 60);
