@@ -117,7 +117,7 @@ export function Btn({ children, variant = "primary", className = "", ...p }: Rea
 export function SpeakButton({ text }: { text: string }) {
   const { t, lang } = useI18n();
   const [on, setOn] = useState(false);
-  useEffect(() => () => window.speechSynthesis?.cancel(), []);
+  useEffect(() => () => { window.speechSynthesis?.cancel(); }, []);
   const toggle = () => {
     const s = window.speechSynthesis;
     if (!s) return;
