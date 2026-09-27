@@ -52,12 +52,15 @@ export type Doc = {
   id: string;
   title: string;
   type: "pdf" | "youtube" | "text";
+  folderId?: string | undefined;
   url?: string;
   pages: string[];
   summary?: string;
   questions?: string[];
   createdAt: number;
 };
+
+export type StudyFolder = { id: string; name: string; createdAt: number };
 
 export type Card = {
   id: string;
@@ -79,6 +82,7 @@ export type QuizResult = { id: string; docId: string; docTitle: string; date: nu
 export const KEYS = {
   apiKey: "studley.apiKey",
   docs: "studley.docs",
+  folders: "studley.folders",
   cards: "studley.cards",
   lang: "studley.lang",
   plan: "studley.plan",
