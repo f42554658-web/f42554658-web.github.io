@@ -19,6 +19,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [key, , ready] = useLocal<string>(KEYS.apiKey, "");
   const [searchOpen, setSearchOpen] = useState(false);
   const [audioOn, setAudioOn] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const loc = useLocation();
   const onHome = loc.pathname === "/";
   return (
@@ -64,10 +65,11 @@ export function Shell({ children }: { children: ReactNode }) {
             <Btn title={tr("بحث", "Search")} aria-label={tr("بحث", "Search")} onClick={() => {setSearchOpen(!searchOpen); if (!onHome) window.location.assign("/");}} className="!h-12 !w-12 !rounded-full !bg-foreground !p-0 !text-background shadow-lg"><Search className="h-5 w-5" /></Btn>
           </div>
           <div className="pointer-events-auto flex rounded-full bg-foreground p-1 text-background shadow-lg"><Link to="/" className={`flex min-w-20 flex-col items-center rounded-full px-3 py-1.5 text-[10px] ${onHome || loc.pathname.startsWith("/study/") ? "bg-background/20" : ""}`}><Grid2X2 className="mb-0.5 h-4 w-4" />{tr("المجموعات", "Study Sets")}</Link><Link to="/quiz" className={`flex min-w-20 flex-col items-center rounded-full px-3 py-1.5 text-[10px] ${loc.pathname === "/quiz" ? "bg-background/20" : ""}`}><ScanLine className="mb-0.5 h-4 w-4" />{tr("حل", "Solve")}</Link></div>
-          <Link to="/library" title={tr("إضافة درس أو مادة", "Add a lesson or subject")} aria-label={tr("إضافة درس أو مادة", "Add a lesson or subject")} className="pointer-events-auto grid h-12 w-12 shrink-0 place-items-center rounded-full bg-action text-action-foreground shadow-lg transition hover:scale-105"><Plus className="h-6 w-6" /></Link>
+          <Btn title={tr("إضافة درس أو مادة", "Add a lesson or subject")} aria-label={tr("إضافة درس أو مادة", "Add a lesson or subject")} onClick={() => setAddOpen(true)} className="pointer-events-auto !h-12 !w-12 shrink-0 !rounded-full !bg-action !p-0 !text-action-foreground shadow-lg hover:scale-105"><Plus className="h-6 w-6" /></Btn>
         </div>
       </div>
       {searchOpen && onHome && <div className="fixed inset-0 z-40 bg-foreground/30 p-4" onClick={() => setSearchOpen(false)}><form onSubmit={e => {e.preventDefault(); const value = (e.currentTarget.elements.namedItem("search") as HTMLInputElement).value; const target = document.querySelector<HTMLInputElement>('input[aria-label="Search study sets"], input[aria-label="ابحث في الدروس"]'); if(target) {const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")?.set; setter?.call(target,value); target.dispatchEvent(new Event("input",{bubbles:true})); target.focus();} setSearchOpen(false);}} onClick={e=>e.stopPropagation()} className="mx-auto mt-20 flex max-w-lg gap-2 rounded-lg bg-card p-3 shadow-lg"><input name="search" autoFocus placeholder={tr("ابحث في الدروس", "Search study sets")} className="min-w-0 flex-1 px-3 outline-none" /><Btn type="submit"><Search className="h-4 w-4" /></Btn></form></div>}
+      {addOpen && <div className="fixed inset-0 z-50 grid place-items-center bg-foreground/30 p-4" onClick={() => setAddOpen(false)}><div role="dialog" aria-label={tr("إضافة", "Add new")} className="w-full max-w-sm rounded-lg bg-card p-6 shadow-xl" onClick={e => e.stopPropagation()}><h2 className="mb-5 text-lg font-bold">{tr("ماذا تريد أن تضيف؟", "What would you like to add?")}</h2><div className="grid gap-2"><Link to="/library" onClick={() => setAddOpen(false)} className="rounded-md border border-border p-4 hover:bg-muted"><BookOpen className="me-2 inline h-5 w-5 text-primary" />{tr("درس جديد", "New lesson")}</Link><Link to="/" onClick={() => {setAddOpen(false); window.dispatchEvent(new Event("studley-create-folder"));}} className="rounded-md border border-border p-4 hover:bg-muted"><Plus className="me-2 inline h-5 w-5 text-action" />{tr("مجلد مادة", "Subject folder")}</Link></div><Btn variant="ghost" className="mt-3 w-full" onClick={() => setAddOpen(false)}>{tr("إلغاء", "Cancel")}</Btn></div></div>}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BookOpen, Check, ChevronRight, FilePlus2, Folder, FolderPlus, Headphones, KeyRound, Layers3, ListChecks, MoreHorizontal, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import { Btn, ErrorNote } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
@@ -26,6 +26,7 @@ function Home() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { const open = () => setShowFolder(true); window.addEventListener("studley-create-folder", open); return () => window.removeEventListener("studley-create-folder", open); }, []);
   const visible = useMemo(() => docs.filter((d) => (!folder || d.folderId === folder) && d.title.toLowerCase().includes(search.toLowerCase())).sort((a,b) => b.createdAt - a.createdAt), [docs, folder, search]);
   const createFolder = () => {
     if (!folderName.trim()) return;

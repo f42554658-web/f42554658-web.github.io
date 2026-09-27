@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { FileText, Printer, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
 import { Btn, ErrorNote, PageTitle, SpeakButton, printHtml } from "@/components/studley";
@@ -83,7 +83,7 @@ function Library() {
 
   return (
     <div>
-      <PageTitle title={t("library")} sub={tr("كل المعالجة تتم داخل متصفحك.", "All processing happens in your browser.")} />
+      <PageTitle title={tr("أضف درساً", "Add a lesson")} sub={tr("كل المعالجة تتم داخل متصفحك.", "All processing happens in your browser.")} />
       <div className="grid gap-4 md:grid-cols-2">
         <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-border bg-card p-8 text-center hover:border-primary">
           <Upload className="h-8 w-8 text-primary" />
@@ -111,6 +111,7 @@ function Library() {
                 </div>
               </button>
               <Btn variant="outline" disabled={!!busy} onClick={() => summarize(d)}><Sparkles className="h-4 w-4" /> {busy === d.id ? t("working") : tr("لخّص", "Summarize")}</Btn>
+              <Link to="/study/$docId" params={{docId:d.id}}><Btn variant="outline">{tr("افتح المجموعة", "Open study set")}</Btn></Link>
               <Btn variant="ghost" onClick={() => confirm(tr("حذف المستند؟", "Delete document?")) && setDocs((p) => p.filter((x) => x.id !== d.id))}><Trash2 className="h-4 w-4" /></Btn>
             </div>
             {open === d.id && d.summary ? (
