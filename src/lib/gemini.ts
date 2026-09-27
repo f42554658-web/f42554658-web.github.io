@@ -2,7 +2,7 @@ import { KEYS, readLocal } from "./store";
 
 // Ordered fallback chain: if a model is unavailable (404 / not found),
 // the next one is tried automatically.
-export const GEMINI_MODELS = ["gemini-1.5-flash", "gemini-2.0-flash", "gemini-2.5-flash"];
+export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.0-flash", "gemini-1.5-flash"];
 export const GEMINI_MODEL = GEMINI_MODELS[0];
 
 type Part = { text: string } | { file_data: { file_uri: string; mime_type?: string } };
