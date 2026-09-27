@@ -66,7 +66,7 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-export function PageTitle({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
+export function PageTitle({ title, sub, children }: { title: string; sub?: string | undefined; children?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>

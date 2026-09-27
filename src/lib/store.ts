@@ -64,7 +64,7 @@ export type Card = {
   docId: string;
   front: string;
   back: string;
-  page?: number;
+  page?: number | undefined;
   ease: number;
   interval: number;
   reps: number;

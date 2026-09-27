@@ -16,7 +16,7 @@ export function review(c: Card, grade: 0 | 3 | 4 | 5): Card {
   return { ...c, ease, reps, interval, due: now + interval * DAY };
 }
 
-export function newCard(p: Pick<Card, "id" | "docId" | "front" | "back"> & { page?: number }): Card {
+export function newCard(p: Pick<Card, "id" | "docId" | "front" | "back"> & { page?: number | undefined }): Card {
   return { ...p, ease: 2.5, interval: 0, reps: 0, due: Date.now(), lapses: 0 };
 }
 
