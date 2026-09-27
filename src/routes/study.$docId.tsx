@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, FilePenLine, Headphones, Layers3, Lightbulb, ListChecks, MessageCircle, Pause, Play, Plus, RotateCcw, Send, SkipBack, SkipForward, Sparkles, Volume2, X } from "lucide-react";
 import { Btn, ErrorNote, printHtml } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { docContext, KEYS, uid, useDocs, useLocal, type Card, type ChatMsg, type Doc, type QuizResult } from "@/lib/store";
+import { docChunks, docContext, KEYS, uid, useDocs, useLocal, type Card, type ChatMsg, type Doc, type QuizResult } from "@/lib/store";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 import { newCard, review } from "@/lib/srs";
 import { meta } from "@/lib/meta";
@@ -66,14 +66,26 @@ function Study() {
     setDocs(p => p.map(d => d.id === docId ? {...d, summary} : d));
   });
   const makeQuestions = () => doc && run("questions", async () => {
-    const result = await geminiJSON<{questions: Question[]}>({ contents: `Generate 12 grounded study questions: 5 mcq (four options; numeric 0-based answer index, explanation, page), 4 fill (a short answer, question containing ____ , explanation and hint that does NOT reveal answer), 3 essay (rubric and page). Return JSON {"questions":[{"type":"mcq|fill|essay","question":"...","options":["..."],"answer":0,"explanation":"...","hint":"...","rubric":"...","page":1}]}. ${langHint(lang)}\n\n${docContext(doc)}` });
-    if (!Array.isArray(result.questions)) throw new Error(tr("تعذر إنشاء الأسئلة. حاول مرة أخرى.", "Could not create questions. Try again."));
+    const all: Question[] = [];
+    for (const chunk of docChunks(doc)) {
+      const result = await geminiJSON<{questions: Question[]}>({ contents: `Extract EVERY possible study question from this part of the lesson — cover every sentence, fact, definition, number and concept; do not limit the count. Mix types: mostly mcq (four options; numeric 0-based answer index, explanation, page), plus fill (short answer, question containing ____ , explanation and hint that does NOT reveal answer) and some essay (rubric and page). Avoid repeating: ${all.map(x => x.question).join(" | ").slice(-1500)}. Return JSON {"questions":[{"type":"mcq|fill|essay","question":"...","options":["..."],"answer":0,"explanation":"...","hint":"...","rubric":"...","page":1}]}. ${langHint(lang)}\n\n${chunk}` });
+      if (Array.isArray(result.questions)) { all.push(...result.questions); setQuestions([...all]); }
+    }
+    if (!all.length) throw new Error(tr("تعذر إنشاء الأسئلة. حاول مرة أخرى.", "Could not create questions. Try again."));
+    const result = { questions: all };
     setQuestions(result.questions); setIndex(0); setFeedback(null); setAnswer(""); setCorrectCount(0);
   });
   const makeCards = () => doc && run("cards", async () => {
-    const result = await geminiJSON<{cards: {front:string;back:string;page?:number}[]}>({contents: `Create 15 concise flashcards from this lesson. Return JSON {"cards":[{"front":"...","back":"...","page":1}]}. Avoid duplicate fronts: ${deck.map(c => c.front).join(" | ").slice(0,2000)}. ${langHint(lang)}\n\n${docContext(doc)}`});
-    if (!Array.isArray(result.cards)) throw new Error(tr("تعذر إنشاء البطاقات.", "Could not create cards."));
-    setCards(p => [...p, ...result.cards.map(c => newCard({id:uid(),docId,front:c.front,back:c.back,page:c.page}))]); setNow(Date.now());
+    const fronts = deck.map(c => c.front);
+    let added = 0;
+    for (const chunk of docChunks(doc)) {
+      const result = await geminiJSON<{cards: {front:string;back:string;page?:number}[]}>({contents: `Create a flashcard for EVERY fact, definition, term, number and concept in this part of the lesson — cover every line; do not limit the count. Return JSON {"cards":[{"front":"...","back":"...","page":1}]}. Avoid duplicate fronts: ${fronts.join(" | ").slice(-2000)}. ${langHint(lang)}\n\n${chunk}`});
+      if (!Array.isArray(result.cards)) continue;
+      const fresh = result.cards.filter(c => c.front && !fronts.includes(c.front));
+      fronts.push(...fresh.map(c => c.front)); added += fresh.length;
+      setCards(p => [...p, ...fresh.map(c => newCard({id:uid(),docId,front:c.front,back:c.back,page:c.page}))]); setNow(Date.now());
+    }
+    if (!added) throw new Error(tr("تعذر إنشاء البطاقات.", "Could not create cards."));
   });
   const makePodcast = () => doc && run("podcast", async () => {
     const result = await geminiJSON<{lines:Line[]}>({contents: `Write a lively but accurate educational podcast dialogue between Hope and Corey about this lesson. 12-18 alternating turns, explaining key concepts and examples from the source only. Each turn should be 1-3 sentences. Return JSON {"lines":[{"speaker":"Hope","text":"..."},{"speaker":"Corey","text":"..."}]}. ${langHint(lang)}\n\n${docContext(doc,180000)}`});
@@ -81,20 +93,23 @@ function Study() {
     setPodcast(result.lines); setLineIndex(0);
   });
   const announceAudio = (active:boolean) => window.dispatchEvent(new CustomEvent("studley-audio",{detail:{active,title:doc?.title ?? ""}}));
-  const stop = () => { sessionRef.current++; window.speechSynthesis?.cancel(); setPlaying(false); announceAudio(false); };
+  const stop = () => { sessionRef.current++; if (window.speechSynthesis?.speaking || window.speechSynthesis?.pending) window.speechSynthesis.cancel(); setPlaying(false); announceAudio(false); };
   const speak = (at: number, session: number) => {
     const line = podcast[at];
     if (!line || session !== sessionRef.current) { setPlaying(false); announceAudio(false); return; }
     lineRef.current = at; setLineIndex(at); setPlaying(true); announceAudio(true);
-    const u = new SpeechSynthesisUtterance(line.text);
+    const synth = window.speechSynthesis;
+    if (!synth) { setError(tr("متصفحك لا يدعم القراءة الصوتية.", "Your browser does not support speech.")); return; }
+    const u = new SpeechSynthesisUtterance(line.text.replace(/[#*_`>]/g, ""));
     u.lang = /[\u0600-\u06FF]/.test(line.text) ? "ar-SA" : "en-US";
     u.rate = speed;
-    const voices = window.speechSynthesis.getVoices().filter(v => v.lang.startsWith(u.lang.slice(0,2)));
+    const voices = synth.getVoices().filter(v => v.lang.toLowerCase().startsWith(u.lang.slice(0,2)));
     const voice = voices[line.speaker === "Hope" ? 0 : Math.min(1, voices.length - 1)];
     if (voice) u.voice = voice;
     u.onend = () => { if (session === sessionRef.current) speak(at + 1, session); };
-    u.onerror = () => { if (session === sessionRef.current) {setPlaying(false); announceAudio(false);} };
-    window.speechSynthesis.speak(u);
+    u.onerror = (e) => { if (session === sessionRef.current && e.error !== "interrupted" && e.error !== "canceled") {setPlaying(false); announceAudio(false); setError(tr("تعذر تشغيل الصوت. تأكد من تثبيت صوت عربي/إنجليزي في إعدادات الجهاز (تحويل النص إلى كلام) ورفع مستوى الصوت.", "Could not play audio. Make sure a text-to-speech voice is installed on your device and volume is up."));} };
+    synth.resume();
+    synth.speak(u);
   };
   const start = (at = lineIndex) => { stop(); if (!podcast.length) return; const session = sessionRef.current; speak(Math.max(0,Math.min(at,podcast.length-1)),session); };
   const check = () => {
