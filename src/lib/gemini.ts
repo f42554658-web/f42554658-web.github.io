@@ -1,7 +1,7 @@
 import { KEYS, readLocal } from "./store";
 
-// Ordered fallback chain: if a model is unavailable (404 / not found),
-// the next one is tried automatically.
+// Ordered fallback chain: if a model is unavailable (404 / not found) or
+// temporarily overloaded (503 / high demand), the next one is tried automatically.
 export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.0-flash", "gemini-1.5-flash"];
 export const GEMINI_MODEL = GEMINI_MODELS[0];
 
@@ -10,6 +10,16 @@ type Content = { role: "user" | "model"; parts: Part[] };
 
 function isModelUnavailable(status: number, message: string) {
   return status === 404 || /not found|is not supported|no longer available/i.test(message);
+}
+
+// Temporary capacity problems on Google's side — retrying the same model
+// usually fails again, so fall through to the next model immediately.
+function isModelOverloaded(status: number, message: string) {
+  return (
+    status === 503 ||
+    status === 429 ||
+    /high demand|overloaded|capacity|resource.?exhausted|rate.?limit|too many requests|unavailable/i.test(message)
+  );
 }
 
 export async function gemini(opts: {
@@ -38,8 +48,9 @@ export async function gemini(opts: {
     if (!res.ok) {
       const msg: string = data?.error?.message || `HTTP ${res.status}`;
       lastErr = new Error(msg);
-      // Only fall back when the model itself is unavailable — not for bad keys, quotas, etc.
-      if (isModelUnavailable(res.status, msg)) continue;
+      // Fall back when the model is unavailable or temporarily overloaded —
+      // not for bad keys or other request errors.
+      if (isModelUnavailable(res.status, msg) || isModelOverloaded(res.status, msg)) continue;
       throw lastErr;
     }
     const text: string =
