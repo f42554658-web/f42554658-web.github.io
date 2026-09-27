@@ -52,7 +52,7 @@ export type Doc = {
   id: string;
   title: string;
   type: "pdf" | "youtube" | "text";
-  folderId?: string;
+  folderId?: string | undefined;
   url?: string;
   pages: string[];
   summary?: string;
