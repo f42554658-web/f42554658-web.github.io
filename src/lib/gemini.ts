@@ -48,8 +48,9 @@ export async function gemini(opts: {
     if (!res.ok) {
       const msg: string = data?.error?.message || `HTTP ${res.status}`;
       lastErr = new Error(msg);
-      // Only fall back when the model itself is unavailable — not for bad keys, quotas, etc.
-      if (isModelUnavailable(res.status, msg)) continue;
+      // Fall back when the model is unavailable or temporarily overloaded —
+      // not for bad keys or other request errors.
+      if (isModelUnavailable(res.status, msg) || isModelOverloaded(res.status, msg)) continue;
       throw lastErr;
     }
     const text: string =
