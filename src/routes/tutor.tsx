@@ -24,8 +24,8 @@ function Tutor() {
   const endRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
 
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), [msgs, busy]);
-  useEffect(() => taRef.current?.focus(), [docId, busy]);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
+  useEffect(() => { taRef.current?.focus(); }, [docId, busy]);
 
   const send = async () => {
     if (!doc || !input.trim()) return;
