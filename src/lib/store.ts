@@ -74,12 +74,16 @@ export type Card = {
 
 export type ChatMsg = { role: "user" | "model"; text: string };
 
+export type QuizResult = { id: string; docId: string; docTitle: string; date: number; right: number; total: number };
+
 export const KEYS = {
   apiKey: "studley.apiKey",
   docs: "studley.docs",
   cards: "studley.cards",
   lang: "studley.lang",
   plan: "studley.plan",
+  quizResults: "studley.quizResults",
+  focus: "studley.focus",
   chat: (docId: string) => `studley.chat.${docId}`,
 };
 

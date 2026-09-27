@@ -1,0 +1,136 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Award, Clock, Layers, ListChecks, Timer, TrendingUp } from "lucide-react";
+import { PageTitle } from "@/components/studley";
+import { useI18n } from "@/lib/i18n";
+import { KEYS, useDocs, useLocal, type Card, type QuizResult } from "@/lib/store";
+import { meta } from "@/lib/meta";
+
+export const Route = createFileRoute("/progress")({
+  head: () => meta("تقدّمي في المذاكرة — Studley AI", "لوحة تقدمك: البطاقات المتقنة، نتائج الاختبارات، ووقت التركيز."),
+  component: Progress,
+});
+
+function Stat({ icon: Icon, label, value, sub }: { icon: typeof Clock; label: string; value: string | number; sub?: string }) {
+  return (
+    <div className="rounded-3xl border border-border bg-card p-5">
+      <div className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
+        <span className="grid h-8 w-8 place-items-center rounded-lg bg-secondary text-secondary-foreground"><Icon className="h-4 w-4" /></span>
+        {label}
+      </div>
+      <div className="font-display text-3xl font-bold">{value}</div>
+      {sub ? <div className="mt-1 text-xs text-muted-foreground">{sub}</div> : null}
+    </div>
+  );
+}
+
+function Progress() {
+  const { t, tr, lang } = useI18n();
+  const [docs] = useDocs();
+  const [cards] = useLocal<Card[]>(KEYS.cards, []);
+  const [results] = useLocal<QuizResult[]>(KEYS.quizResults, []);
+  const [focus] = useLocal<Record<string, number>>(KEYS.focus, {});
+  const [pomos] = useLocal<number>("studley.pomos", 0);
+
+  const mastered = cards.filter((c) => c.interval >= 6).length;
+  const due = cards.filter((c) => c.due <= Date.now()).length;
+  const totalMin = Object.values(focus).reduce((s, m) => s + m, 0);
+  const hours = Math.floor(totalMin / 60);
+  const avg = results.length ? Math.round((results.reduce((s, r) => s + r.right / r.total, 0) / results.length) * 100) : 0;
+
+  // last 7 days focus
+  const days: { label: string; min: number }[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 86400000);
+    const key = d.toISOString().slice(0, 10);
+    days.push({
+      label: d.toLocaleDateString(lang === "ar" ? "ar-EG" : "en-US", { weekday: "short" }),
+      min: focus[key] ?? 0,
+    });
+  }
+  const maxMin = Math.max(25, ...days.map((d) => d.min));
+
+  const masteredPct = cards.length ? Math.round((mastered / cards.length) * 100) : 0;
+  const recent = [...results].sort((a, b) => b.date - a.date).slice(0, 8);
+
+  return (
+    <div>
+      <PageTitle title={t("progress")} sub={tr("نظرة شاملة على رحلة مذاكرتك.", "A full view of your study journey.")} />
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat icon={Layers} label={tr("بطاقات أتقنتها", "Cards mastered")} value={`${mastered}/${cards.length}`} sub={cards.length ? `${masteredPct}% · ${due} ${tr("مستحقة للمراجعة", "due for review")}` : tr("لا بطاقات بعد", "No cards yet")} />
+        <Stat icon={ListChecks} label={tr("متوسط الاختبارات", "Quiz average")} value={results.length ? `${avg}%` : "—"} sub={`${results.length} ${tr("اختباراً مكتملاً", "quizzes completed")}`} />
+        <Stat icon={Clock} label={tr("وقت التركيز", "Focus time")} value={hours ? `${hours}${tr("س", "h")} ${totalMin % 60}${tr("د", "m")}` : `${totalMin}${tr("د", "m")}`} sub={tr("إجمالي جلسات البومودورو", "Total pomodoro time")} />
+        <Stat icon={Timer} label={tr("جلسات التركيز", "Focus sessions")} value={pomos} sub={tr("جلسة مكتملة (25 دقيقة)", "completed 25-min sessions")} />
+      </div>
+
+      <div className="mt-6 grid gap-4 lg:grid-cols-2">
+        <div className="rounded-3xl border border-border bg-card p-5">
+          <h2 className="mb-4 flex items-center gap-2 font-display text-lg font-bold"><TrendingUp className="h-5 w-5 text-primary" /> {tr("وقت التركيز — آخر 7 أيام", "Focus time — last 7 days")}</h2>
+          <div className="flex h-40 items-end gap-2" dir="ltr">
+            {days.map((d, i) => (
+              <div key={i} className="flex flex-1 flex-col items-center gap-1">
+                <span className="text-[10px] text-muted-foreground">{d.min || ""}</span>
+                <div className="w-full rounded-t-lg bg-primary/80" style={{ height: `${Math.max(3, (d.min / maxMin) * 100)}%` }} />
+                <span className="text-[10px] text-muted-foreground">{d.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-3xl border border-border bg-card p-5">
+          <h2 className="mb-4 flex items-center gap-2 font-display text-lg font-bold"><Award className="h-5 w-5 text-primary" /> {tr("إتقان البطاقات حسب المستند", "Card mastery by document")}</h2>
+          {docs.length ? (
+            <div className="space-y-3">
+              {docs.map((d) => {
+                const dc = cards.filter((c) => c.docId === d.id);
+                const m = dc.filter((c) => c.interval >= 6).length;
+                const pct = dc.length ? Math.round((m / dc.length) * 100) : 0;
+                return (
+                  <div key={d.id}>
+                    <div className="mb-1 flex justify-between text-sm">
+                      <span className="truncate">{d.title}</span>
+                      <span className="text-muted-foreground">{m}/{dc.length}</span>
+                    </div>
+                    <div className="h-2.5 overflow-hidden rounded-full bg-muted">
+                      <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">{tr("أضف مستندات من المكتبة أولاً.", "Add documents from the Library first.")}</p>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-4 rounded-3xl border border-border bg-card p-5">
+        <h2 className="mb-4 flex items-center gap-2 font-display text-lg font-bold"><ListChecks className="h-5 w-5 text-primary" /> {tr("سجل الاختبارات", "Quiz history")}</h2>
+        {recent.length ? (
+          <div className="divide-y divide-border">
+            {recent.map((r) => {
+              const pct = Math.round((r.right / r.total) * 100);
+              return (
+                <div key={r.id} className="flex flex-wrap items-center gap-3 py-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-semibold">{r.docTitle}</div>
+                    <div className="text-xs text-muted-foreground">{new Date(r.date).toLocaleString(lang === "ar" ? "ar-EG" : "en-US", { dateStyle: "medium", timeStyle: "short" })}</div>
+                  </div>
+                  <div className="h-2.5 w-28 overflow-hidden rounded-full bg-muted">
+                    <div className={`h-full rounded-full ${pct >= 70 ? "bg-success" : pct >= 40 ? "bg-accent-strong" : "bg-destructive"}`} style={{ width: `${pct}%` }} />
+                  </div>
+                  <span className="w-16 text-end text-sm font-bold">{r.right}/{r.total} · {pct}%</span>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {tr("لم تكمل أي اختبار بعد. جرّب صفحة", "No completed quizzes yet. Try the")}{" "}
+            <Link to="/quiz" className="font-semibold text-primary underline">{t("quiz")}</Link>.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

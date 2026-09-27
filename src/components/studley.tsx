@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { BookOpen, Brain, CalendarClock, GraduationCap, Layers, ListChecks, Network, Volume2, Square, Languages, KeyRound } from "lucide-react";
+import { BookOpen, Brain, CalendarClock, GraduationCap, Layers, ListChecks, Network, TrendingUp, Volume2, Square, Languages, KeyRound } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, useDocs, useLocal } from "@/lib/store";
 
@@ -11,6 +11,7 @@ const NAV = [
   { to: "/quiz", k: "quiz", icon: ListChecks },
   { to: "/mindmap", k: "mindmap", icon: Network },
   { to: "/plan", k: "plan", icon: CalendarClock },
+  { to: "/progress", k: "progress", icon: TrendingUp },
 ] as const;
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -54,7 +55,7 @@ export function Shell({ children }: { children: ReactNode }) {
         ) : null}
         {children}
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-border bg-background lg:hidden print:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t border-border bg-background lg:hidden print:hidden">
         {NAV.map((n) => (
           <Link key={n.to} to={n.to} className="flex flex-col items-center gap-1 py-2 text-[10px] text-muted-foreground" activeProps={{ className: "!text-primary font-semibold" }}>
             <n.icon className="h-5 w-5" />

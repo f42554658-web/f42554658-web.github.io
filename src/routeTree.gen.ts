@@ -14,6 +14,7 @@ import { Route as FlashcardsRouteImport } from './routes/flashcards'
 import { Route as LibraryRouteImport } from './routes/library'
 import { Route as MindmapRouteImport } from './routes/mindmap'
 import { Route as PlanRouteImport } from './routes/plan'
+import { Route as ProgressRouteImport } from './routes/progress'
 import { Route as QuizRouteImport } from './routes/quiz'
 import { Route as TutorRouteImport } from './routes/tutor'
 
@@ -42,6 +43,11 @@ const PlanRoute = PlanRouteImport.update({
   path: '/plan',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProgressRoute = ProgressRouteImport.update({
+  id: '/progress',
+  path: '/progress',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const QuizRoute = QuizRouteImport.update({
   id: '/quiz',
   path: '/quiz',
@@ -59,6 +65,7 @@ export interface FileRoutesByFullPath {
   '/library': typeof LibraryRoute
   '/mindmap': typeof MindmapRoute
   '/plan': typeof PlanRoute
+  '/progress': typeof ProgressRoute
   '/quiz': typeof QuizRoute
   '/tutor': typeof TutorRoute
 }
@@ -68,6 +75,7 @@ export interface FileRoutesByTo {
   '/library': typeof LibraryRoute
   '/mindmap': typeof MindmapRoute
   '/plan': typeof PlanRoute
+  '/progress': typeof ProgressRoute
   '/quiz': typeof QuizRoute
   '/tutor': typeof TutorRoute
 }
@@ -78,16 +86,31 @@ export interface FileRoutesById {
   '/library': typeof LibraryRoute
   '/mindmap': typeof MindmapRoute
   '/plan': typeof PlanRoute
+  '/progress': typeof ProgressRoute
   '/quiz': typeof QuizRoute
   '/tutor': typeof TutorRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/flashcards' | '/library' | '/mindmap' | '/plan' | '/quiz' | '/tutor'
+    | '/'
+    | '/flashcards'
+    | '/library'
+    | '/mindmap'
+    | '/plan'
+    | '/progress'
+    | '/quiz'
+    | '/tutor'
   fileRoutesByTo: FileRoutesByTo
   to:
-    '/' | '/flashcards' | '/library' | '/mindmap' | '/plan' | '/quiz' | '/tutor'
+    | '/'
+    | '/flashcards'
+    | '/library'
+    | '/mindmap'
+    | '/plan'
+    | '/progress'
+    | '/quiz'
+    | '/tutor'
   id:
     | '__root__'
     | '/'
@@ -95,6 +118,7 @@ export interface FileRouteTypes {
     | '/library'
     | '/mindmap'
     | '/plan'
+    | '/progress'
     | '/quiz'
     | '/tutor'
   fileRoutesById: FileRoutesById
@@ -105,6 +129,7 @@ export interface RootRouteChildren {
   LibraryRoute: typeof LibraryRoute
   MindmapRoute: typeof MindmapRoute
   PlanRoute: typeof PlanRoute
+  ProgressRoute: typeof ProgressRoute
   QuizRoute: typeof QuizRoute
   TutorRoute: typeof TutorRoute
 }
@@ -146,6 +171,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlanRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/progress': {
+      id: '/progress'
+      path: '/progress'
+      fullPath: '/progress'
+      preLoaderRoute: typeof ProgressRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/quiz': {
       id: '/quiz'
       path: '/quiz'
@@ -169,6 +201,7 @@ const rootRouteChildren: RootRouteChildren = {
   LibraryRoute: LibraryRoute,
   MindmapRoute: MindmapRoute,
   PlanRoute: PlanRoute,
+  ProgressRoute: ProgressRoute,
   QuizRoute: QuizRoute,
   TutorRoute: TutorRoute,
 }
