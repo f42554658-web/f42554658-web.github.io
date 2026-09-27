@@ -80,11 +80,12 @@ function Study() {
     if (!Array.isArray(result.lines)) throw new Error(tr("تعذر إنشاء الحوار.", "Could not create dialogue."));
     setPodcast(result.lines); setLineIndex(0);
   });
-  const stop = () => { sessionRef.current++; window.speechSynthesis?.cancel(); setPlaying(false); };
+  const announceAudio = (active:boolean) => window.dispatchEvent(new CustomEvent("studley-audio",{detail:{active,title:doc?.title ?? ""}}));
+  const stop = () => { sessionRef.current++; window.speechSynthesis?.cancel(); setPlaying(false); announceAudio(false); };
   const speak = (at: number, session: number) => {
     const line = podcast[at];
-    if (!line || session !== sessionRef.current) { setPlaying(false); return; }
-    lineRef.current = at; setLineIndex(at); setPlaying(true);
+    if (!line || session !== sessionRef.current) { setPlaying(false); announceAudio(false); return; }
+    lineRef.current = at; setLineIndex(at); setPlaying(true); announceAudio(true);
     const u = new SpeechSynthesisUtterance(line.text);
     u.lang = /[\u0600-\u06FF]/.test(line.text) ? "ar-SA" : "en-US";
     u.rate = speed;
@@ -92,7 +93,7 @@ function Study() {
     const voice = voices[line.speaker === "Hope" ? 0 : Math.min(1, voices.length - 1)];
     if (voice) u.voice = voice;
     u.onend = () => { if (session === sessionRef.current) speak(at + 1, session); };
-    u.onerror = () => { if (session === sessionRef.current) setPlaying(false); };
+    u.onerror = () => { if (session === sessionRef.current) {setPlaying(false); announceAudio(false);} };
     window.speechSynthesis.speak(u);
   };
   const start = (at = lineIndex) => { stop(); if (!podcast.length) return; const session = sessionRef.current; speak(Math.max(0,Math.min(at,podcast.length-1)),session); };

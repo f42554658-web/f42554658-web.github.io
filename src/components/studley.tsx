@@ -19,9 +19,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const [key, , ready] = useLocal<string>(KEYS.apiKey, "");
   const [searchOpen, setSearchOpen] = useState(false);
   const [audioOn, setAudioOn] = useState(false);
+  const [audioTitle, setAudioTitle] = useState("");
   const [addOpen, setAddOpen] = useState(false);
   const loc = useLocation();
   const onHome = loc.pathname === "/";
+  useEffect(() => { const onAudio = (e: Event) => {const {active,title} = (e as CustomEvent<{active:boolean;title:string}>).detail; setAudioOn(active); setAudioTitle(active ? title : "");}; window.addEventListener("studley-audio",onAudio); return () => window.removeEventListener("studley-audio",onAudio); }, []);
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur print:hidden">
@@ -61,7 +63,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="fixed inset-x-0 bottom-0 z-30 pointer-events-none print:hidden">
         <div className="mx-auto flex max-w-6xl items-end justify-between gap-3 px-4 pb-5">
           <div className="pointer-events-auto flex flex-col gap-2">
-            <Btn variant="outline" title={tr("مشغل الصوت المصغر", "Mini-player")} onClick={() => {if (audioOn) window.speechSynthesis?.pause(); else window.speechSynthesis?.resume(); setAudioOn(!audioOn);}} className="!w-fit !rounded-full !bg-card !px-3 !py-2 shadow-md"><Headphones className="h-4 w-4 text-info" />{audioOn ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}</Btn>
+            {audioTitle && <Btn variant="outline" title={audioTitle} onClick={() => {if (audioOn) window.speechSynthesis?.pause(); else window.speechSynthesis?.resume(); setAudioOn(!audioOn);}} className="!max-w-44 !rounded-full !bg-card !px-3 !py-2 shadow-md"><Headphones className="h-4 w-4 shrink-0 text-info" /><span className="truncate text-xs">{audioTitle}</span>{audioOn ? <Pause className="h-3 w-3 shrink-0" /> : <Play className="h-3 w-3 shrink-0" />}</Btn>}
             <Btn title={tr("بحث", "Search")} aria-label={tr("بحث", "Search")} onClick={() => {setSearchOpen(!searchOpen); if (!onHome) window.location.assign("/");}} className="!h-12 !w-12 !rounded-full !bg-foreground !p-0 !text-background shadow-lg"><Search className="h-5 w-5" /></Btn>
           </div>
           <div className="pointer-events-auto flex rounded-full bg-foreground p-1 text-background shadow-lg"><Link to="/" className={`flex min-w-20 flex-col items-center rounded-full px-3 py-1.5 text-[10px] ${onHome || loc.pathname.startsWith("/study/") ? "bg-background/20" : ""}`}><Grid2X2 className="mb-0.5 h-4 w-4" />{tr("المجموعات", "Study Sets")}</Link><Link to="/quiz" className={`flex min-w-20 flex-col items-center rounded-full px-3 py-1.5 text-[10px] ${loc.pathname === "/quiz" ? "bg-background/20" : ""}`}><ScanLine className="mb-0.5 h-4 w-4" />{tr("حل", "Solve")}</Link></div>

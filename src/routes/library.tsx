@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { FileText, Printer, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
+import { FileText, Printer, Sparkles, Trash2, Upload, Youtube, Plus } from "lucide-react";
 import { Btn, ErrorNote, PageTitle, SpeakButton, printHtml } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { docContext, uid, useDocs, type Doc } from "@/lib/store";
@@ -17,6 +17,8 @@ function Library() {
   const { tr, t, lang } = useI18n();
   const [docs, setDocs] = useDocs();
   const [yt, setYt] = useState("");
+  const [title, setTitle] = useState("");
+  const [text, setText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -35,6 +37,12 @@ function Library() {
     } finally {
       setBusy(null);
     }
+  };
+
+  const addText = () => {
+    if (!title.trim() || !text.trim()) return;
+    const d: Doc = { id: uid(), title: title.trim(), type: "text", pages: [text.trim()], createdAt: Date.now() };
+    setDocs((p) => [d, ...p]); setOpen(d.id); setTitle(""); setText("");
   };
 
   const addYt = async () => {
@@ -98,6 +106,12 @@ function Library() {
           <p className="text-xs text-muted-foreground">{tr("الفيديوهات العامة فقط. قد تستغرق الفيديوهات الطويلة دقيقة أو أكثر.", "Public videos only. Long videos may take a minute or more.")}</p>
         </div>
       </div>
+      <form onSubmit={(e) => { e.preventDefault(); addText(); }} className="mt-4 space-y-3 border-t border-border pt-5">
+        <h2 className="flex items-center gap-2 font-semibold"><FileText className="h-5 w-5 text-primary" />{tr("أضف درساً نصياً", "Add a text lesson")}</h2>
+        <input value={title} onChange={e => setTitle(e.target.value)} placeholder={tr("اسم الدرس", "Lesson title")} className="w-full rounded-md border border-input bg-card px-3 py-2.5" />
+        <textarea value={text} onChange={e => setText(e.target.value)} rows={5} placeholder={tr("الصق ملاحظاتك أو محتوى الدرس هنا...", "Paste your notes or lesson content here...")} className="w-full resize-y rounded-md border border-input bg-card px-3 py-2.5" />
+        <Btn type="submit" disabled={!title.trim() || !text.trim()}><Plus className="h-4 w-4" />{tr("أضف الدرس", "Add lesson")}</Btn>
+      </form>
       <ErrorNote error={err} />
       <div className="mt-8 space-y-3">
         {docs.map((d) => (
