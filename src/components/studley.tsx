@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { BookOpen, Brain, CalendarClock, GraduationCap, Layers, ListChecks, Network, TrendingUp, Volume2, Square, Languages, KeyRound } from "lucide-react";
+import { BookOpen, Brain, CalendarClock, GraduationCap, Layers, ListChecks, Network, TrendingUp, Volume2, Square, Languages, KeyRound, Search, Plus, Grid2X2, ScanLine, Headphones, Pause, Play } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, useDocs, useLocal } from "@/lib/store";
 
@@ -15,16 +15,18 @@ const NAV = [
 ] as const;
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { t, lang, setLang } = useI18n();
+  const { t, tr, lang, setLang } = useI18n();
   const [key, , ready] = useLocal<string>(KEYS.apiKey, "");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [audioOn, setAudioOn] = useState(false);
   const loc = useLocation();
   const onHome = loc.pathname === "/";
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur print:hidden">
+      <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
           <Link to="/" className="flex items-center gap-2">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-foreground">
+            <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-primary-foreground">
               <Brain className="h-5 w-5" />
             </span>
             <span className="font-display text-xl font-bold tracking-tight">Studley<span className="text-accent-strong"> AI</span></span>
@@ -40,13 +42,13 @@ export function Shell({ children }: { children: ReactNode }) {
             <Link to="/" className="rounded-lg p-2 text-muted-foreground hover:bg-muted" title={t("goSetup")}>
               <KeyRound className="h-4 w-4" />
             </Link>
-            <button onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-muted">
+            <Btn variant="outline" onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="!px-3 !py-1.5">
               <Languages className="h-4 w-4" /> {lang === "ar" ? "EN" : "عربي"}
-            </button>
+            </Btn>
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 lg:pb-10">
+      <main className="mx-auto max-w-6xl px-4 pb-36 pt-6 lg:pb-28">
         {ready && !key && !onHome ? (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent-strong/40 bg-accent p-4 text-accent-foreground">
             <span>{t("needKey")}</span>
@@ -55,14 +57,17 @@ export function Shell({ children }: { children: ReactNode }) {
         ) : null}
         {children}
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t border-border bg-background lg:hidden print:hidden">
-        {NAV.map((n) => (
-          <Link key={n.to} to={n.to} className="flex flex-col items-center gap-1 py-2 text-[10px] text-muted-foreground" activeProps={{ className: "!text-primary font-semibold" }}>
-            <n.icon className="h-5 w-5" />
-            {t(n.k)}
-          </Link>
-        ))}
-      </nav>
+      <div className="fixed inset-x-0 bottom-0 z-30 pointer-events-none print:hidden">
+        <div className="mx-auto flex max-w-6xl items-end justify-between gap-3 px-4 pb-5">
+          <div className="pointer-events-auto flex flex-col gap-2">
+            <Btn variant="outline" title={tr("مشغل الصوت المصغر", "Mini-player")} onClick={() => {if (audioOn) window.speechSynthesis?.pause(); else window.speechSynthesis?.resume(); setAudioOn(!audioOn);}} className="!w-fit !rounded-full !bg-card !px-3 !py-2 shadow-md"><Headphones className="h-4 w-4 text-info" />{audioOn ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}</Btn>
+            <Btn title={tr("بحث", "Search")} aria-label={tr("بحث", "Search")} onClick={() => {setSearchOpen(!searchOpen); if (!onHome) window.location.assign("/");}} className="!h-12 !w-12 !rounded-full !bg-foreground !p-0 !text-background shadow-lg"><Search className="h-5 w-5" /></Btn>
+          </div>
+          <div className="pointer-events-auto flex rounded-full bg-foreground p-1 text-background shadow-lg"><Link to="/" className={`flex min-w-20 flex-col items-center rounded-full px-3 py-1.5 text-[10px] ${onHome || loc.pathname.startsWith("/study/") ? "bg-background/20" : ""}`}><Grid2X2 className="mb-0.5 h-4 w-4" />{tr("المجموعات", "Study Sets")}</Link><Link to="/quiz" className={`flex min-w-20 flex-col items-center rounded-full px-3 py-1.5 text-[10px] ${loc.pathname === "/quiz" ? "bg-background/20" : ""}`}><ScanLine className="mb-0.5 h-4 w-4" />{tr("حل", "Solve")}</Link></div>
+          <Link to="/library" title={tr("إضافة درس أو مادة", "Add a lesson or subject")} aria-label={tr("إضافة درس أو مادة", "Add a lesson or subject")} className="pointer-events-auto grid h-12 w-12 shrink-0 place-items-center rounded-full bg-action text-action-foreground shadow-lg transition hover:scale-105"><Plus className="h-6 w-6" /></Link>
+        </div>
+      </div>
+      {searchOpen && onHome && <div className="fixed inset-0 z-40 bg-foreground/30 p-4" onClick={() => setSearchOpen(false)}><form onSubmit={e => {e.preventDefault(); const value = (e.currentTarget.elements.namedItem("search") as HTMLInputElement).value; const target = document.querySelector<HTMLInputElement>('input[aria-label="Search study sets"], input[aria-label="ابحث في الدروس"]'); if(target) {const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")?.set; setter?.call(target,value); target.dispatchEvent(new Event("input",{bubbles:true})); target.focus();} setSearchOpen(false);}} onClick={e=>e.stopPropagation()} className="mx-auto mt-20 flex max-w-lg gap-2 rounded-lg bg-card p-3 shadow-lg"><input name="search" autoFocus placeholder={tr("ابحث في الدروس", "Search study sets")} className="min-w-0 flex-1 px-3 outline-none" /><Btn type="submit"><Search className="h-4 w-4" /></Btn></form></div>}
     </div>
   );
 }
@@ -108,7 +113,7 @@ export function Btn({ children, variant = "primary", className = "", ...p }: Rea
         ? "border border-border bg-card hover:bg-muted"
         : "hover:bg-muted";
   return (
-    <button {...p} className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${v} ${className}`}>
+    <button {...p} className={`inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${v} ${className}`}>
       {children}
     </button>
   );
