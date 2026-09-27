@@ -51,6 +51,13 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
+      <nav className="flex gap-1 overflow-x-auto border-b border-border bg-background px-4 py-2 lg:hidden print:hidden">
+        {NAV.map((n) => (
+          <Link key={n.to} to={n.to} className="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted" activeProps={{ className: "bg-muted !text-foreground font-semibold" }}>
+            <n.icon className="h-3.5 w-3.5" />{t(n.k)}
+          </Link>
+        ))}
+      </nav>
       <main className="mx-auto max-w-6xl px-4 pb-36 pt-6 lg:pb-28">
         {ready && !key && !onHome ? (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent-strong/40 bg-accent p-4 text-accent-foreground">
@@ -66,7 +73,7 @@ export function Shell({ children }: { children: ReactNode }) {
             {audioTitle && <Btn variant="outline" title={audioTitle} onClick={() => {if (audioOn) window.speechSynthesis?.pause(); else window.speechSynthesis?.resume(); setAudioOn(!audioOn);}} className="!max-w-44 !rounded-full !bg-card !px-3 !py-2 shadow-md"><Headphones className="h-4 w-4 shrink-0 text-info" /><span className="truncate text-xs">{audioTitle}</span>{audioOn ? <Pause className="h-3 w-3 shrink-0" /> : <Play className="h-3 w-3 shrink-0" />}</Btn>}
             <Btn title={tr("بحث", "Search")} aria-label={tr("بحث", "Search")} onClick={() => {setSearchOpen(!searchOpen); if (!onHome) window.location.assign("/");}} className="!h-12 !w-12 !rounded-full !bg-foreground !p-0 !text-background shadow-lg"><Search className="h-5 w-5" /></Btn>
           </div>
-          <div className="pointer-events-auto flex rounded-full bg-foreground p-1 text-background shadow-lg"><Link to="/" className={`flex min-w-20 flex-col items-center rounded-full px-3 py-1.5 text-[10px] ${onHome || loc.pathname.startsWith("/study/") ? "bg-background/20" : ""}`}><Grid2X2 className="mb-0.5 h-4 w-4" />{tr("المجموعات", "Study Sets")}</Link><Link to="/quiz" className={`flex min-w-20 flex-col items-center rounded-full px-3 py-1.5 text-[10px] ${loc.pathname === "/quiz" ? "bg-background/20" : ""}`}><ScanLine className="mb-0.5 h-4 w-4" />{tr("حل", "Solve")}</Link></div>
+          <div className="pointer-events-auto flex rounded-full bg-foreground p-1 text-background shadow-lg"><Link to="/" className={`flex min-w-20 flex-col items-center rounded-full px-3 py-1.5 text-[10px] ${onHome || loc.pathname.startsWith("/study/") ? "bg-background/20" : ""}`}><Grid2X2 className="mb-0.5 h-4 w-4" />{tr("المجموعات", "Study Sets")}</Link></div>
           <Btn title={tr("إضافة درس أو مادة", "Add a lesson or subject")} aria-label={tr("إضافة درس أو مادة", "Add a lesson or subject")} onClick={() => setAddOpen(true)} className="pointer-events-auto !h-12 !w-12 shrink-0 !rounded-full !bg-action !p-0 !text-action-foreground shadow-lg hover:scale-105"><Plus className="h-6 w-6" /></Btn>
         </div>
       </div>
