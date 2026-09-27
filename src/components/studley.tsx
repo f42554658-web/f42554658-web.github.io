@@ -1,0 +1,156 @@
+import { Link, useLocation } from "@tanstack/react-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { BookOpen, Brain, CalendarClock, GraduationCap, Layers, ListChecks, Network, Volume2, Square, Languages, KeyRound } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
+import { KEYS, useDocs, useLocal } from "@/lib/store";
+
+const NAV = [
+  { to: "/library", k: "library", icon: BookOpen },
+  { to: "/tutor", k: "tutor", icon: GraduationCap },
+  { to: "/flashcards", k: "flashcards", icon: Layers },
+  { to: "/quiz", k: "quiz", icon: ListChecks },
+  { to: "/mindmap", k: "mindmap", icon: Network },
+  { to: "/plan", k: "plan", icon: CalendarClock },
+] as const;
+
+export function Shell({ children }: { children: ReactNode }) {
+  const { t, lang, setLang } = useI18n();
+  const [key, , ready] = useLocal<string>(KEYS.apiKey, "");
+  const loc = useLocation();
+  const onHome = loc.pathname === "/";
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur print:hidden">
+        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
+          <Link to="/" className="flex items-center gap-2">
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-foreground">
+              <Brain className="h-5 w-5" />
+            </span>
+            <span className="font-display text-xl font-bold tracking-tight">Studley<span className="text-accent-strong"> AI</span></span>
+          </Link>
+          <nav className="ms-4 hidden flex-1 items-center gap-1 lg:flex">
+            {NAV.map((n) => (
+              <Link key={n.to} to={n.to} className="rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground" activeProps={{ className: "bg-muted !text-foreground font-semibold" }}>
+                {t(n.k)}
+              </Link>
+            ))}
+          </nav>
+          <div className="ms-auto flex items-center gap-2">
+            <Link to="/" className="rounded-lg p-2 text-muted-foreground hover:bg-muted" title={t("goSetup")}>
+              <KeyRound className="h-4 w-4" />
+            </Link>
+            <button onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-muted">
+              <Languages className="h-4 w-4" /> {lang === "ar" ? "EN" : "عربي"}
+            </button>
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 lg:pb-10">
+        {ready && !key && !onHome ? (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent-strong/40 bg-accent p-4 text-accent-foreground">
+            <span>{t("needKey")}</span>
+            <Link to="/" className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">{t("goSetup")}</Link>
+          </div>
+        ) : null}
+        {children}
+      </main>
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-border bg-background lg:hidden print:hidden">
+        {NAV.map((n) => (
+          <Link key={n.to} to={n.to} className="flex flex-col items-center gap-1 py-2 text-[10px] text-muted-foreground" activeProps={{ className: "!text-primary font-semibold" }}>
+            <n.icon className="h-5 w-5" />
+            {t(n.k)}
+          </Link>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+export function PageTitle({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 className="font-display text-3xl font-bold md:text-4xl">{title}</h1>
+        {sub ? <p className="mt-1 text-muted-foreground">{sub}</p> : null}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function DocPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const [docs] = useDocs();
+  const { t } = useI18n();
+  useEffect(() => {
+    if (!value && docs[0]) onChange(docs[0].id);
+  }, [docs, value, onChange]);
+  if (!docs.length)
+    return (
+      <div className="rounded-2xl border border-dashed border-border p-6 text-center text-muted-foreground">
+        {t("noDocs")} <Link to="/library" className="font-semibold text-primary underline">{t("library")}</Link>
+      </div>
+    );
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} className="w-full rounded-xl border border-input bg-card px-3 py-2.5 md:w-80">
+      {docs.map((d) => (
+        <option key={d.id} value={d.id}>{d.title}</option>
+      ))}
+    </select>
+  );
+}
+
+export function Btn({ children, variant = "primary", className = "", ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "outline" }) {
+  const v =
+    variant === "primary"
+      ? "bg-primary text-primary-foreground hover:opacity-90"
+      : variant === "outline"
+        ? "border border-border bg-card hover:bg-muted"
+        : "hover:bg-muted";
+  return (
+    <button {...p} className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${v} ${className}`}>
+      {children}
+    </button>
+  );
+}
+
+export function SpeakButton({ text }: { text: string }) {
+  const { t, lang } = useI18n();
+  const [on, setOn] = useState(false);
+  useEffect(() => () => window.speechSynthesis?.cancel(), []);
+  const toggle = () => {
+    const s = window.speechSynthesis;
+    if (!s) return;
+    if (on) {
+      s.cancel();
+      setOn(false);
+      return;
+    }
+    const u = new SpeechSynthesisUtterance(text.replace(/[#*_`>]/g, ""));
+    u.lang = /[\u0600-\u06FF]/.test(text) ? "ar-SA" : lang === "ar" ? "ar-SA" : "en-US";
+    u.onend = () => setOn(false);
+    s.cancel();
+    s.speak(u);
+    setOn(true);
+  };
+  return (
+    <Btn variant="outline" onClick={toggle} type="button">
+      {on ? <Square className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />} {on ? t("stop") : t("listen")}
+    </Btn>
+  );
+}
+
+export function ErrorNote({ error }: { error: string | null }) {
+  if (!error) return null;
+  return <div className="my-3 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</div>;
+}
+
+export function printHtml(title: string, text: string, dir: "rtl" | "ltr") {
+  const w = window.open("", "_blank");
+  if (!w) return;
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  w.document.write(`<!doctype html><html dir="${dir}"><head><meta charset="utf-8"><title>${esc(title)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;600&display=swap" rel="stylesheet">
+<style>body{font-family:'Readex Pro',sans-serif;max-width:760px;margin:40px auto;padding:0 24px;line-height:1.8;color:#1b2a24}h1{border-bottom:2px solid #c98a2b;padding-bottom:8px}pre{white-space:pre-wrap;font-family:inherit}</style></head>
+<body><h1>${esc(title)}</h1><pre>${esc(text)}</pre><script>setTimeout(()=>print(),600)</script></body></html>`);
+  w.document.close();
+}
