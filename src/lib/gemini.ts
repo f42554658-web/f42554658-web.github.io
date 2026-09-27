@@ -1,9 +1,16 @@
 import { KEYS, readLocal } from "./store";
 
-export const GEMINI_MODEL = "gemini-2.5-flash";
+// Ordered fallback chain: if a model is unavailable (404 / not found),
+// the next one is tried automatically.
+export const GEMINI_MODELS = ["gemini-1.5-flash", "gemini-2.0-flash", "gemini-2.5-flash"];
+export const GEMINI_MODEL = GEMINI_MODELS[0];
 
 type Part = { text: string } | { file_data: { file_uri: string; mime_type?: string } };
 type Content = { role: "user" | "model"; parts: Part[] };
+
+function isModelUnavailable(status: number, message: string) {
+  return status === 404 || /not found|is not supported|no longer available/i.test(message);
+}
 
 export async function gemini(opts: {
   contents: Content[] | string;
@@ -20,16 +27,30 @@ export async function gemini(opts: {
   const body: Record<string, unknown> = { contents };
   if (opts.system) body["systemInstruction"] = { parts: [{ text: opts.system }] };
   if (opts.json) body["generationConfig"] = { responseMimeType: "application/json" };
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(key)}`,
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
-  );
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
-  const text: string =
-    data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
-  if (!text) throw new Error("Empty response");
-  return text;
+
+  let lastErr: Error | null = null;
+  for (const model of GEMINI_MODELS) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg: string = data?.error?.message || `HTTP ${res.status}`;
+      lastErr = new Error(msg);
+      // Only fall back when the model itself is unavailable — not for bad keys, quotas, etc.
+      if (isModelUnavailable(res.status, msg)) continue;
+      throw lastErr;
+    }
+    const text: string =
+      data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+    if (!text) {
+      lastErr = new Error("Empty response");
+      continue;
+    }
+    return text;
+  }
+  throw lastErr ?? new Error("No Gemini model available");
 }
 
 export async function geminiJSON<T>(opts: Parameters<typeof gemini>[0]): Promise<T> {
