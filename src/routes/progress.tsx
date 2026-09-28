@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Award, Clock, Layers, ListChecks, Timer, TrendingUp } from "lucide-react";
 import { PageTitle } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { KEYS, useDocs, useLocal, type Card, type QuizResult } from "@/lib/store";
+import { ACTIVITY_KEY, KEYS, useDocs, useLocal, type Card, type DayActivity, type QuizResult } from "@/lib/store";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/progress")({
@@ -30,10 +30,14 @@ function Progress() {
   const [results] = useLocal<QuizResult[]>(KEYS.quizResults, []);
   const [focus] = useLocal<Record<string, number>>(KEYS.focus, {});
   const [pomos] = useLocal<number>("studley.pomos", 0);
+  const [act] = useLocal<Record<string, DayActivity>>(ACTIVITY_KEY, {});
+  const sum = (f: keyof DayActivity) => Object.values(act).reduce((s, d) => s + (d[f] ?? 0), 0);
+  const studyMin = sum("min"), answered = sum("answered"), correct = sum("correct"), reviewed = sum("cards"), msgs = sum("msgs");
+  const streak = (() => { let n = 0; for (let i = 0; ; i++) { const k = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10); const d = act[k]; if (d && (d.min || d.answered || d.cards || d.msgs)) n++; else if (i > 0) break; if (i > 365) break; } return n; })();
 
-  const mastered = cards.filter((c) => c.interval >= 6).length;
+  const mastered = cards.filter((c) => (c.interval >= 6 || c.reps >= 2)).length;
   const due = cards.filter((c) => c.due <= Date.now()).length;
-  const totalMin = Object.values(focus).reduce((s, m) => s + m, 0);
+  const totalMin = Object.values(focus).reduce((s, m) => s + m, 0) + studyMin;
   const hours = Math.floor(totalMin / 60);
   const avg = results.length ? Math.round((results.reduce((s, r) => s + r.right / r.total, 0) / results.length) * 100) : 0;
 
@@ -44,7 +48,7 @@ function Progress() {
     const key = d.toISOString().slice(0, 10);
     days.push({
       label: d.toLocaleDateString(lang === "ar" ? "ar-EG" : "en-US", { weekday: "short" }),
-      min: focus[key] ?? 0,
+      min: (focus[key] ?? 0) + (act[key]?.min ?? 0),
     });
   }
   const maxMin = Math.max(25, ...days.map((d) => d.min));
@@ -59,7 +63,10 @@ function Progress() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat icon={Layers} label={tr("بطاقات أتقنتها", "Cards mastered")} value={`${mastered}/${cards.length}`} sub={cards.length ? `${masteredPct}% · ${due} ${tr("مستحقة للمراجعة", "due for review")}` : tr("لا بطاقات بعد", "No cards yet")} />
         <Stat icon={ListChecks} label={tr("متوسط الاختبارات", "Quiz average")} value={results.length ? `${avg}%` : "—"} sub={`${results.length} ${tr("اختباراً مكتملاً", "quizzes completed")}`} />
-        <Stat icon={Clock} label={tr("وقت التركيز", "Focus time")} value={hours ? `${hours}${tr("س", "h")} ${totalMin % 60}${tr("د", "m")}` : `${totalMin}${tr("د", "m")}`} sub={tr("إجمالي جلسات البومودورو", "Total pomodoro time")} />
+        <Stat icon={Clock} label={tr("وقت التركيز", "Focus time")} value={hours ? `${hours}${tr("س", "h")} ${totalMin % 60}${tr("د", "m")}` : `${totalMin}${tr("د", "m")}`} sub={tr("مذاكرة داخل التطبيق + بومودورو", "In-app study + pomodoro")} />
+        <Stat icon={Award} label={tr("أسئلة أجبتها", "Questions answered")} value={answered} sub={answered ? `${Math.round((correct / answered) * 100)}% ${tr("صحيحة", "correct")}` : tr("ابدأ من بنك الأسئلة", "Start from the question bank")} />
+        <Stat icon={Layers} label={tr("مراجعات البطاقات", "Card reviews")} value={reviewed} />
+        <Stat icon={TrendingUp} label={tr("أيام متتالية", "Day streak")} value={streak} sub={`${msgs} ${tr("سؤالاً للمدرس", "tutor questions")}`} />
         <Stat icon={Timer} label={tr("جلسات التركيز", "Focus sessions")} value={pomos} sub={tr("جلسة مكتملة (25 دقيقة)", "completed 25-min sessions")} />
       </div>
 
@@ -83,7 +90,7 @@ function Progress() {
             <div className="space-y-3">
               {docs.map((d) => {
                 const dc = cards.filter((c) => c.docId === d.id);
-                const m = dc.filter((c) => c.interval >= 6).length;
+                const m = dc.filter((c) => (c.interval >= 6 || c.reps >= 2)).length;
                 const pct = dc.length ? Math.round((m / dc.length) * 100) : 0;
                 return (
                   <div key={d.id}>
