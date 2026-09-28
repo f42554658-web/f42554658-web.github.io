@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { GraduationCap, Send, Trash2 } from "lucide-react";
-import { Btn, DocPicker, ErrorNote, Md, PageTitle, SpeakButton } from "@/components/studley";
+import { Btn, DocPicker, ErrorNote, Md, MicButton, PageTitle, SpeakButton } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { AUTO_EXPLAIN_KEY, KEYS, docContext, logActivity, readLocal, useDocs, useLocal, writeLocal, type ChatMsg } from "@/lib/store";
 import { gemini, langHint } from "@/lib/gemini";
