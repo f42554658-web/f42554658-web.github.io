@@ -98,3 +98,18 @@ export function docContext(d: Doc, max = 400000) {
   if (s.length > max) s = s.slice(0, max);
   return s;
 }
+
+export type DayActivity = { min: number; cards: number; answered: number; correct: number; msgs: number };
+export const ACTIVITY_KEY = "studley.activity";
+export const todayKey = () => new Date().toISOString().slice(0, 10);
+export function logActivity(field: keyof DayActivity, n = 1) {
+  if (typeof window === "undefined") return;
+  const all = readLocal<Record<string, DayActivity>>(ACTIVITY_KEY, {});
+  const k = todayKey();
+  const d = all[k] ?? { min: 0, cards: 0, answered: 0, correct: 0, msgs: 0 };
+  d[field] += n;
+  all[k] = d;
+  writeLocal(ACTIVITY_KEY, all);
+}
+export const AUTO_EXPLAIN_KEY = "studley.autoExplain";
+export const bankKey = (docId: string) => `studley.bank.${docId}`;

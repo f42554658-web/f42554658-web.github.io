@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Sparkles, XCircle } from "lucide-react";
 import { Btn, DocPicker, ErrorNote, PageTitle } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { docContext, KEYS, uid, useDocs, useLocal, type QuizResult } from "@/lib/store";
+import { bankKey, KEYS, logActivity, readLocal, uid, useDocs, useLocal, writeLocal, docContext, type Doc, type QuizResult } from "@/lib/store";
 import { geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
 
@@ -30,23 +30,52 @@ function Quiz() {
   const [err, setErr] = useState<string | null>(null);
   const doc = docs.find((d) => d.id === docId);
 
+  const [prog, setProg] = useState("");
+  const [filter, setFilter] = useState<"all" | Q["type"]>("all");
+  useEffect(() => {
+    if (doc) { setQs(readLocal<Q[]>(bankKey(doc.id), [])); setAns({}); setFb({}); }
+  }, [doc?.id]);
+
+  const chunks = (d: Doc) => {
+    const out: { from: number; text: string }[] = [];
+    let cur = "", from = 1;
+    d.pages.forEach((p, i) => {
+      if (cur.length > 14000) { out.push({ from, text: cur }); cur = ""; from = i + 1; }
+      cur += `[Page ${i + 1}]\n${p}\n\n`;
+    });
+    if (cur.trim()) out.push({ from, text: cur });
+    return out;
+  };
+
   const gen = async () => {
     if (!doc) return;
     setBusy("gen");
     setErr(null);
+    const all: Q[] = [];
     try {
-      const r = await geminiJSON<{ questions: Q[] }>({
-        contents: `Create a practice quiz: 5 "mcq" (4 options, answer = 0-based index), 3 "fill" (question contains "____", answer is a short word/phrase), 2 "essay" (with a grading rubric). Include explanation and page (from [Page N]). Return JSON {"questions":[...]} with fields exactly: type, question, options, answer, explanation, rubric, page. ${langHint(lang)}\n\n${docContext(doc)}`,
-      });
-      setQs(r.questions);
+      const cs = chunks(doc);
+      for (let c = 0; c < cs.length; c++) {
+        setProg(`${c + 1}/${cs.length}`);
+        const r = await geminiJSON<{ questions: Q[] }>({
+          contents: `You are an expert exam writer. Analyze the following text LINE BY LINE and build an exhaustive question bank: every definition, fact, number, rule, cause/effect, comparison, example and process must be covered by at least one question. Mix recall, understanding, application and analysis levels (deep, exam-style, not superficial). Use types: "mcq" (4 plausible options, answer = 0-based index, tricky distractors), "fill" (question contains "____", answer is a short word/phrase), "essay" (analytical question with a grading rubric). Aim for roughly 60% mcq, 25% fill, 15% essay, and as many questions as the content supports (typically 15-30 for this part). Each question needs a detailed explanation and page (from [Page N]). Return JSON {"questions":[...]} with fields exactly: type, question, options, answer, explanation, rubric, page. ${langHint(lang)}\n\n${cs[c]!.text}`,
+        });
+        all.push(...(r.questions ?? []));
+        setQs([...all]);
+      }
+      writeLocal(bankKey(doc.id), all);
       setAns({});
       setFb({});
+      saved.current = false;
     } catch (e) {
+      if (all.length) writeLocal(bankKey(doc.id), all);
       setErr((e as Error).message);
     } finally {
       setBusy(null);
+      setProg("");
     }
   };
+
+  const record = (ok: boolean) => { logActivity("answered"); if (ok) logActivity("correct"); };
 
   const norm = (s: string) => s.toLowerCase().replace(/[\s.,،؛:!?"'«»]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه");
 
@@ -57,9 +86,11 @@ function Quiz() {
     if (q.type === "mcq") {
       const ok = Number(a) === q.answer;
       setFb((p) => ({ ...p, [i]: { correct: ok, text: q.explanation } }));
+      record(ok);
     } else if (q.type === "fill") {
       const ok = norm(a) === norm(q.answer) || (norm(a).length > 2 && norm(q.answer).includes(norm(a)));
       setFb((p) => ({ ...p, [i]: { correct: ok, text: `${tr("الإجابة:", "Answer:")} ${q.answer}. ${q.explanation}` } }));
+      record(ok);
     } else if (doc) {
       setBusy(String(i));
       try {
@@ -67,6 +98,7 @@ function Quiz() {
           contents: `Grade this student essay answer from 0-10 using the rubric and document. Give constructive feedback: strengths, what's missing, and a model answer outline. Return JSON {"score":number,"feedback":string}. ${langHint(lang)}\n\nQUESTION: ${q.question}\nRUBRIC: ${q.rubric}\nSTUDENT ANSWER: ${a}\n\nDOCUMENT:\n${docContext(doc, 150000)}`,
         });
         setFb((p) => ({ ...p, [i]: { correct: r.score >= 6, text: r.feedback, score: r.score } }));
+        record(r.score >= 6);
       } catch (e) {
         setErr((e as Error).message);
       } finally {
@@ -79,26 +111,39 @@ function Quiz() {
   const right = Object.values(fb).filter((f) => f.correct).length;
   const [, setResults] = useLocal<QuizResult[]>(KEYS.quizResults, []);
   const saved = useRef(false);
+  const finish = () => {
+    if (!doc || !done || saved.current) return;
+    saved.current = true;
+    setResults((p) => [...p, { id: uid(), docId: doc.id, docTitle: doc.title, date: Date.now(), right, total: done }]);
+  };
   useEffect(() => {
-    if (qs.length && done === qs.length && !saved.current && doc) {
-      saved.current = true;
-      setResults((p) => [...p, { id: uid(), docId: doc.id, docTitle: doc.title, date: Date.now(), right, total: qs.length }]);
-    }
+    if (qs.length && done === qs.length) finish();
     if (done === 0) saved.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done, qs.length]);
+  const retry = () => { finish(); setAns({}); setFb({}); saved.current = false; };
 
   return (
     <div>
-      <PageTitle title={t("quiz")} sub={done ? `${tr("النتيجة", "Score")}: ${right}/${done}` : undefined}>
+      <PageTitle title={t("quiz")} sub={qs.length ? `${qs.length} ${tr("سؤال في البنك", "questions in bank")}${done ? ` · ${tr("النتيجة", "Score")}: ${right}/${done}` : ""}` : undefined}>
         <div className="flex flex-wrap gap-2">
           <DocPicker value={docId} onChange={setDocId} />
-          <Btn onClick={gen} disabled={!doc || !!busy}><Sparkles className="h-4 w-4" /> {busy === "gen" ? t("working") : tr("اختبار جديد", "New quiz")}</Btn>
+          <Btn onClick={gen} disabled={!doc || !!busy}><Sparkles className="h-4 w-4" /> {busy === "gen" ? `${t("working")} ${prog}` : qs.length ? tr("إعادة بناء البنك", "Rebuild bank") : tr("ابنِ بنك الأسئلة", "Build question bank")}</Btn>
+          {done ? <Btn variant="outline" onClick={retry}>{tr("احفظ وابدأ من جديد", "Save & restart")}</Btn> : null}
         </div>
       </PageTitle>
       <ErrorNote error={err} />
+      {qs.length ? (
+        <div className="mb-4 flex flex-wrap gap-2">
+          {(["all", "mcq", "fill", "essay"] as const).map((f) => (
+            <button key={f} onClick={() => setFilter(f)} className={`rounded-full border px-3 py-1 text-sm ${filter === f ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}>
+              {f === "all" ? tr("الكل", "All") : f === "mcq" ? tr("اختيار من متعدد", "MCQ") : f === "fill" ? tr("ملء الفراغ", "Fill") : tr("مقالي", "Essay")} ({f === "all" ? qs.length : qs.filter((q) => q.type === f).length})
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="space-y-4">
-        {qs.map((q, i) => (
+        {qs.map((q, i) => filter !== "all" && q.type !== filter ? null : (
           <div key={i} className="rounded-3xl border border-border bg-card p-5">
             <div className="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
               <span className="rounded-full bg-secondary px-2 py-0.5 text-secondary-foreground">

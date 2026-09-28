@@ -1,9 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { FileText, Printer, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
-import { Btn, ErrorNote, PageTitle, SpeakButton, printHtml } from "@/components/studley";
+import { FileText, GraduationCap, Printer, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
+import { Btn, ErrorNote, Md, PageTitle, SpeakButton, printHtml } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { docContext, uid, useDocs, type Doc } from "@/lib/store";
+import { AUTO_EXPLAIN_KEY, docContext, uid, useDocs, writeLocal, type Doc } from "@/lib/store";
 import { extractPdfPages } from "@/lib/pdf";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
@@ -20,6 +20,11 @@ function Library() {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const nav = useNavigate();
+  const explain = (id: string) => {
+    writeLocal(AUTO_EXPLAIN_KEY, id);
+    nav({ to: "/tutor" });
+  };
 
   const addPdf = async (f: File) => {
     setBusy("pdf");
@@ -29,7 +34,7 @@ function Library() {
       if (!pages.join("").trim()) throw new Error(tr("لا يحتوي الملف على نص قابل للاستخراج.", "The file has no extractable text."));
       const d: Doc = { id: uid(), title: f.name.replace(/\.pdf$/i, ""), type: "pdf", pages, createdAt: Date.now() };
       setDocs((p) => [d, ...p]);
-      setOpen(d.id);
+      explain(d.id);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -57,7 +62,7 @@ function Library() {
       const d: Doc = { id: uid(), title: r.title || "YouTube", type: "youtube", url: yt.trim(), pages: r.transcript, summary: r.summary, questions: r.questions, createdAt: Date.now() };
       setDocs((p) => [d, ...p]);
       setYt("");
-      setOpen(d.id);
+      explain(d.id);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -110,6 +115,7 @@ function Library() {
                   <div className="text-xs text-muted-foreground">{d.pages.length} {d.type === "youtube" ? tr("مقطع", "sections") : tr("صفحة", "pages")}</div>
                 </div>
               </button>
+              <Btn variant="outline" onClick={() => explain(d.id)}><GraduationCap className="h-4 w-4" /> {tr("اشرح", "Explain")}</Btn>
               <Btn variant="outline" disabled={!!busy} onClick={() => summarize(d)}><Sparkles className="h-4 w-4" /> {busy === d.id ? t("working") : tr("لخّص", "Summarize")}</Btn>
               <Btn variant="ghost" onClick={() => confirm(tr("حذف المستند؟", "Delete document?")) && setDocs((p) => p.filter((x) => x.id !== d.id))}><Trash2 className="h-4 w-4" /></Btn>
             </div>
@@ -119,7 +125,7 @@ function Library() {
                   <SpeakButton text={d.summary} />
                   <Btn variant="outline" onClick={() => printHtml(d.title, d.summary + (d.questions?.length ? "\n\n" + d.questions.map((q, i) => `${i + 1}. ${q}`).join("\n") : ""), lang === "ar" ? "rtl" : "ltr")}><Printer className="h-4 w-4" /> PDF</Btn>
                 </div>
-                <div className="whitespace-pre-wrap leading-relaxed">{d.summary}</div>
+                <Md text={d.summary} />
                 {d.questions?.length ? (
                   <ol className="mt-4 list-decimal space-y-1 ps-6">{d.questions.map((q, i) => <li key={i}>{q}</li>)}</ol>
                 ) : null}
