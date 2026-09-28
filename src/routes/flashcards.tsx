@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { Download, RotateCcw, Sparkles } from "lucide-react";
 import { Btn, DocPicker, ErrorNote, PageTitle, SpeakButton } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { KEYS, docContext, uid, useDocs, useLocal, type Card } from "@/lib/store";
+import { KEYS, logActivity, docContext, uid, useDocs, useLocal, type Card } from "@/lib/store";
 import { geminiJSON, langHint } from "@/lib/gemini";
 import { exportAnki, newCard, review } from "@/lib/srs";
 import { meta } from "@/lib/meta";
@@ -48,11 +48,12 @@ function Flashcards() {
   const grade = (g: 0 | 3 | 4 | 5) => {
     if (!cur) return;
     setCards((p) => p.map((c) => (c.id === cur.id ? review(c, g) : c)));
+    logActivity("cards");
     setFlip(false);
     setNow(Date.now());
   };
 
-  const learned = deck.filter((c) => c.interval >= 6).length;
+  const learned = deck.filter((c) => (c.interval >= 6 || c.reps >= 2)).length;
 
   return (
     <div>

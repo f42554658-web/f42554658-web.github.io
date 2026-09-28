@@ -2,7 +2,7 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { BookOpen, Brain, CalendarClock, GraduationCap, Layers, ListChecks, Network, TrendingUp, Volume2, Square, Languages, KeyRound } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { KEYS, useDocs, useLocal } from "@/lib/store";
+import { KEYS, logActivity, useDocs, useLocal } from "@/lib/store";
 
 const NAV = [
   { to: "/library", k: "library", icon: BookOpen },
@@ -19,6 +19,12 @@ export function Shell({ children }: { children: ReactNode }) {
   const [key, , ready] = useLocal<string>(KEYS.apiKey, "");
   const loc = useLocation();
   const onHome = loc.pathname === "/";
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible" && !onHome) logActivity("min");
+    }, 60000);
+    return () => clearInterval(id);
+  }, [onHome]);
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur print:hidden">
@@ -154,4 +160,31 @@ export function printHtml(title: string, text: string, dir: "rtl" | "ltr") {
 <style>body{font-family:'Readex Pro',sans-serif;max-width:760px;margin:40px auto;padding:0 24px;line-height:1.8;color:#1b2a24}h1{border-bottom:2px solid #c98a2b;padding-bottom:8px}pre{white-space:pre-wrap;font-family:inherit}</style></head>
 <body><h1>${esc(title)}</h1><pre>${esc(text)}</pre><script>setTimeout(()=>print(),600)</script></body></html>`);
   w.document.close();
+}
+
+function inline(text: string, key: string): ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|==[^=]+==|`[^`]+`)/g);
+  return parts.map((p, i) => {
+    if (p.startsWith("**") && p.endsWith("**")) return <strong key={key + i} className="font-bold text-primary">{p.slice(2, -2)}</strong>;
+    if (p.startsWith("==") && p.endsWith("==")) return <mark key={key + i} className="rounded bg-accent px-1 text-accent-foreground">{p.slice(2, -2)}</mark>;
+    if (p.startsWith("`") && p.endsWith("`")) return <code key={key + i} className="rounded bg-muted px-1">{p.slice(1, -1)}</code>;
+    return p.replace(/\*/g, "");
+  });
+}
+
+export function Md({ text }: { text: string }) {
+  return (
+    <div className="space-y-2 leading-relaxed">
+      {text.split("\n").map((line, i) => {
+        const l = line.trim();
+        if (!l) return <div key={i} className="h-1" />;
+        const h = /^(#{1,4})\s+(.*)/.exec(l);
+        if (h) return <div key={i} className={`font-display font-bold ${h[1].length <= 2 ? "mt-3 text-lg" : "mt-2"}`}>{inline(h[2] ?? "", "h" + i)}</div>;
+        const b = /^([-*•]|\d+[.)])\s+(.*)/.exec(l);
+        if (b) return <div key={i} className="flex gap-2 ps-2"><span className="text-primary">{/\d/.test(b[1] ?? "") ? b[1] : "•"}</span><span>{inline(b[2] ?? "", "b" + i)}</span></div>;
+        if (l.startsWith(">")) return <div key={i} className="rounded-xl border-s-4 border-primary bg-secondary px-3 py-2">{inline(l.slice(1).trim(), "q" + i)}</div>;
+        return <p key={i}>{inline(l, "p" + i)}</p>;
+      })}
+    </div>
+  );
 }
