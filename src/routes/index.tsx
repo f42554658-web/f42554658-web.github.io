@@ -98,6 +98,7 @@ function Home() {
           </>
         )}
       </section>
+      <div className="lg:col-span-2"><BackupCard /></div>
     </div>
   );
 }
