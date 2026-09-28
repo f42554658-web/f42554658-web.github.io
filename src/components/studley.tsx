@@ -1,14 +1,16 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
-import { BookOpen, Brain, CalendarClock, GraduationCap, Layers, ListChecks, Network, TrendingUp, Volume2, Square, Languages, KeyRound } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { BookOpen, Brain, CalendarClock, Download, GraduationCap, Layers, ListChecks, Mic, MicOff, Network, Save, Timer, TrendingUp, Upload, Volume2, Square, Languages, KeyRound } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, logActivity, useDocs, useLocal } from "@/lib/store";
+import { downloadBackup, restoreBackup } from "@/lib/backup";
 
 const NAV = [
   { to: "/library", k: "library", icon: BookOpen },
   { to: "/tutor", k: "tutor", icon: GraduationCap },
   { to: "/flashcards", k: "flashcards", icon: Layers },
   { to: "/quiz", k: "quiz", icon: ListChecks },
+  { to: "/exam", k: "exam", icon: Timer },
   { to: "/mindmap", k: "mindmap", icon: Network },
   { to: "/plan", k: "plan", icon: CalendarClock },
   { to: "/progress", k: "progress", icon: TrendingUp },
@@ -52,7 +54,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 lg:pb-10">
+      <main className="mx-auto max-w-6xl px-4 pb-40 pt-6 lg:pb-10">
         {ready && !key && !onHome ? (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent-strong/40 bg-accent p-4 text-accent-foreground">
             <span>{t("needKey")}</span>
@@ -61,7 +63,7 @@ export function Shell({ children }: { children: ReactNode }) {
         ) : null}
         {children}
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t border-border bg-background lg:hidden print:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border bg-background lg:hidden print:hidden">
         {NAV.map((n) => (
           <Link key={n.to} to={n.to} className="flex flex-col items-center gap-1 py-2 text-[10px] text-muted-foreground" activeProps={{ className: "!text-primary font-semibold" }}>
             <n.icon className="h-5 w-5" />
@@ -149,6 +151,88 @@ export function SpeakButton({ text }: { text: string }) {
 export function ErrorNote({ error }: { error: string | null }) {
   if (!error) return null;
   return <div className="my-3 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</div>;
+}
+
+export function MicButton({ onText, disabled }: { onText: (t: string) => void; disabled?: boolean }) {
+  const { tr, lang } = useI18n();
+  const [on, setOn] = useState(false);
+  const recRef = useRef<any>(null);
+  useEffect(() => {
+    return () => {
+      try { recRef.current?.stop(); } catch { /* ignore */ }
+    };
+  }, []);
+  const toggle = () => {
+    const w = window as any;
+    const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SR) {
+      alert(tr("متصفحك لا يدعم الإدخال الصوتي. جرّب Chrome.", "Your browser does not support voice input. Try Chrome."));
+      return;
+    }
+    if (on) {
+      try { recRef.current?.stop(); } catch { /* ignore */ }
+      setOn(false);
+      return;
+    }
+    const rec = new SR();
+    recRef.current = rec;
+    rec.lang = lang === "ar" ? "ar-EG" : "en-US";
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.onresult = (e: any) => {
+      let s = "";
+      for (let i = 0; i < e.results.length; i++) s += e.results[i][0].transcript;
+      onText(s);
+    };
+    rec.onend = () => setOn(false);
+    rec.onerror = () => setOn(false);
+    rec.start();
+    setOn(true);
+  };
+  return (
+    <Btn type="button" variant="outline" disabled={disabled} onClick={toggle} className={`h-auto px-4 ${on ? "border-primary bg-secondary" : ""}`} title={tr("اسأل بصوتك", "Ask by voice")}>
+      {on ? <MicOff className="h-5 w-5 text-primary" /> : <Mic className="h-5 w-5" />}
+    </Btn>
+  );
+}
+
+export function BackupCard() {
+  const { tr } = useI18n();
+  const [note, setNote] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const load = async (f: File) => {
+    setErr(null);
+    setNote(null);
+    try {
+      const n = await restoreBackup(f);
+      setNote(tr(`تم استرجاع ${n} عنصراً. سيتم تحديث الصفحة…`, `Restored ${n} items. Reloading…`));
+      setTimeout(() => location.reload(), 900);
+    } catch {
+      setErr(tr("الملف غير صالح. اختر ملف نسخة احتياطية من Studley.", "Invalid file. Pick a Studley backup file."));
+    }
+  };
+  return (
+    <div className="rounded-3xl border border-border bg-card p-6">
+      <div className="mb-3 flex items-center gap-3">
+        <span className="grid h-11 w-11 place-items-center rounded-2xl bg-secondary text-secondary-foreground"><Save className="h-5 w-5" /></span>
+        <div>
+          <h2 className="text-lg font-bold">{tr("نسخة احتياطية من موادك", "Back up your material")}</h2>
+          <p className="text-sm text-muted-foreground">{tr("انقل ملفاتك وبطاقاتك وأسئلتك لأي جهاز آخر.", "Move your files, cards and questions to any other device.")}</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Btn variant="outline" onClick={() => { const n = downloadBackup(); setNote(tr(`تم تنزيل نسخة تحتوي ${n} عنصراً.`, `Downloaded a backup with ${n} items.`)); }}>
+          <Download className="h-4 w-4" /> {tr("تنزيل نسخة احتياطية", "Download backup")}
+        </Btn>
+        <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-semibold hover:bg-muted">
+          <Upload className="h-4 w-4" /> {tr("استرجاع نسخة", "Restore backup")}
+          <input type="file" accept="application/json" className="hidden" onChange={(e) => e.target.files?.[0] && load(e.target.files[0])} />
+        </label>
+      </div>
+      {note ? <div className="mt-3 rounded-xl bg-secondary p-3 text-sm text-secondary-foreground">{note}</div> : null}
+      <ErrorNote error={err} />
+    </div>
+  );
 }
 
 export function printHtml(title: string, text: string, dir: "rtl" | "ltr") {

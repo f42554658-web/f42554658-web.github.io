@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { GraduationCap, Send, Trash2 } from "lucide-react";
-import { Btn, DocPicker, ErrorNote, Md, PageTitle, SpeakButton } from "@/components/studley";
+import { Btn, DocPicker, ErrorNote, Md, MicButton, PageTitle, SpeakButton } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { AUTO_EXPLAIN_KEY, KEYS, docContext, logActivity, readLocal, useDocs, useLocal, writeLocal, type ChatMsg } from "@/lib/store";
 import { gemini, langHint } from "@/lib/gemini";
@@ -125,6 +125,7 @@ function Tutor() {
           placeholder={tr("اكتب سؤالك…", "Type your question…")}
           className="flex-1 resize-none rounded-2xl border border-input bg-card px-4 py-3"
         />
+        <MicButton onText={setInput} disabled={!doc || busy} />
         <Btn onClick={() => send()} disabled={!doc || busy || !input.trim()} className="h-auto px-5"><Send className="h-5 w-5 rtl:-scale-x-100" /></Btn>
       </div>
     </div>

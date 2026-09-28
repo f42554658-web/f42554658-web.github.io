@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { FileText, GraduationCap, Printer, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
+import { FileText, GraduationCap, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
 import { Btn, ErrorNote, Md, PageTitle, SpeakButton, printHtml } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { AUTO_EXPLAIN_KEY, docContext, uid, useDocs, writeLocal, type Doc } from "@/lib/store";
@@ -86,6 +86,22 @@ function Library() {
     }
   };
 
+  const cheat = async (d: Doc) => {
+    setBusy("cheat" + d.id);
+    setErr(null);
+    try {
+      const text = await gemini({
+        system: `You are a top student writing a one-page exam-night cheat sheet. Be extremely dense and concise: no filler, no intro, no conclusion. ${langHint(lang)}`,
+        contents: `From the document below, produce a ONE-PAGE cheat sheet to revise in 10 minutes, using these sections with "## " headings:\n1. Key terms & definitions (one line each)\n2. Formulas / rules / numbers to memorize\n3. Most likely exam questions (short list)\n4. Common traps and easily confused points\n5. Golden 10 facts you must not forget\nUse short bullet lines and cite pages like (p. 3).\n\n${docContext(d)}`,
+      });
+      printHtml(`${tr("ملخص ليلة الامتحان", "Exam-night cheat sheet")} — ${d.title}`, text, lang === "ar" ? "rtl" : "ltr");
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <div>
       <PageTitle title={t("library")} sub={tr("كل المعالجة تتم داخل متصفحك.", "All processing happens in your browser.")} />
@@ -117,6 +133,7 @@ function Library() {
               </button>
               <Btn variant="outline" onClick={() => explain(d.id)}><GraduationCap className="h-4 w-4" /> {tr("اشرح", "Explain")}</Btn>
               <Btn variant="outline" disabled={!!busy} onClick={() => summarize(d)}><Sparkles className="h-4 w-4" /> {busy === d.id ? t("working") : tr("لخّص", "Summarize")}</Btn>
+              <Btn variant="outline" disabled={!!busy} onClick={() => cheat(d)}><ScrollText className="h-4 w-4" /> {busy === "cheat" + d.id ? t("working") : tr("ملخص ليلة الامتحان", "Cheat sheet")}</Btn>
               <Btn variant="ghost" onClick={() => confirm(tr("حذف المستند؟", "Delete document?")) && setDocs((p) => p.filter((x) => x.id !== d.id))}><Trash2 className="h-4 w-4" /></Btn>
             </div>
             {open === d.id && d.summary ? (
