@@ -179,7 +179,7 @@ export function Md({ text }: { text: string }) {
         const l = line.trim();
         if (!l) return <div key={i} className="h-1" />;
         const h = /^(#{1,4})\s+(.*)/.exec(l);
-        if (h) return <div key={i} className={`font-display font-bold ${h[1].length <= 2 ? "mt-3 text-lg" : "mt-2"}`}>{inline(h[2] ?? "", "h" + i)}</div>;
+        if (h) return <div key={i} className={`font-display font-bold ${(h[1] ?? "").length <= 2 ? "mt-3 text-lg" : "mt-2"}`}>{inline(h[2] ?? "", "h" + i)}</div>;
         const b = /^([-*•]|\d+[.)])\s+(.*)/.exec(l);
         if (b) return <div key={i} className="flex gap-2 ps-2"><span className="text-primary">{/\d/.test(b[1] ?? "") ? b[1] : "•"}</span><span>{inline(b[2] ?? "", "b" + i)}</span></div>;
         if (l.startsWith(">")) return <div key={i} className="rounded-xl border-s-4 border-primary bg-secondary px-3 py-2">{inline(l.slice(1).trim(), "q" + i)}</div>;
