@@ -20,8 +20,13 @@ export function downloadBackup() {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `studley-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.style.display = "none";
+  document.body.appendChild(a);
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  setTimeout(() => {
+    URL.revokeObjectURL(a.href);
+    a.remove();
+  }, 2000);
   return Object.keys(b.data).length;
 }
 
