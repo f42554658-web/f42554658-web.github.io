@@ -86,6 +86,22 @@ function Library() {
     }
   };
 
+  const cheat = async (d: Doc) => {
+    setBusy("cheat" + d.id);
+    setErr(null);
+    try {
+      const text = await gemini({
+        system: `You are a top student writing a one-page exam-night cheat sheet. Be extremely dense and concise: no filler, no intro, no conclusion. ${langHint(lang)}`,
+        contents: `From the document below, produce a ONE-PAGE cheat sheet to revise in 10 minutes, using these sections with "## " headings:\n1. Key terms & definitions (one line each)\n2. Formulas / rules / numbers to memorize\n3. Most likely exam questions (short list)\n4. Common traps and easily confused points\n5. Golden 10 facts you must not forget\nUse short bullet lines and cite pages like (p. 3).\n\n${docContext(d)}`,
+      });
+      printHtml(`${tr("ملخص ليلة الامتحان", "Exam-night cheat sheet")} — ${d.title}`, text, lang === "ar" ? "rtl" : "ltr");
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <div>
       <PageTitle title={t("library")} sub={tr("كل المعالجة تتم داخل متصفحك.", "All processing happens in your browser.")} />
