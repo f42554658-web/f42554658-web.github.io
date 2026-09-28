@@ -125,6 +125,7 @@ function Tutor() {
           placeholder={tr("اكتب سؤالك…", "Type your question…")}
           className="flex-1 resize-none rounded-2xl border border-input bg-card px-4 py-3"
         />
+        <MicButton onText={setInput} disabled={!doc || busy} />
         <Btn onClick={() => send()} disabled={!doc || busy || !input.trim()} className="h-auto px-5"><Send className="h-5 w-5 rtl:-scale-x-100" /></Btn>
       </div>
     </div>
