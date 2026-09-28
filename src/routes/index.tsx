@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Check, ExternalLink, KeyRound, ShieldCheck, Trash2 } from "lucide-react";
-import { Btn, ErrorNote } from "@/components/studley";
+import { BackupCard, Btn, ErrorNote } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, useLocal } from "@/lib/store";
 import { gemini } from "@/lib/gemini";
