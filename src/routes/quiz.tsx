@@ -121,9 +121,6 @@ function Quiz() {
     if (done === 0) saved.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done, qs.length]);
-  useEffect(() => () => finish(), // save partial session when leaving
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [doc?.id, done]);
   const retry = () => { finish(); setAns({}); setFb({}); saved.current = false; };
 
   return (
