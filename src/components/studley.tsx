@@ -1,14 +1,16 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
-import { BookOpen, Brain, CalendarClock, GraduationCap, Layers, ListChecks, Network, TrendingUp, Volume2, Square, Languages, KeyRound } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { BookOpen, Brain, CalendarClock, Download, GraduationCap, Layers, ListChecks, Mic, MicOff, Network, Save, Timer, TrendingUp, Upload, Volume2, Square, Languages, KeyRound } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, logActivity, useDocs, useLocal } from "@/lib/store";
+import { downloadBackup, restoreBackup } from "@/lib/backup";
 
 const NAV = [
   { to: "/library", k: "library", icon: BookOpen },
   { to: "/tutor", k: "tutor", icon: GraduationCap },
   { to: "/flashcards", k: "flashcards", icon: Layers },
   { to: "/quiz", k: "quiz", icon: ListChecks },
+  { to: "/exam", k: "exam", icon: Timer },
   { to: "/mindmap", k: "mindmap", icon: Network },
   { to: "/plan", k: "plan", icon: CalendarClock },
   { to: "/progress", k: "progress", icon: TrendingUp },
