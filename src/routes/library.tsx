@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { FileText, GraduationCap, Printer, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
+import { FileText, GraduationCap, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
 import { Btn, ErrorNote, Md, PageTitle, SpeakButton, printHtml } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { AUTO_EXPLAIN_KEY, docContext, uid, useDocs, writeLocal, type Doc } from "@/lib/store";
