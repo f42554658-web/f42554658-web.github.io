@@ -13,6 +13,7 @@ const dict = {
   mindmap: { ar: "خريطة المفاهيم", en: "Mind Map" },
   plan: { ar: "خطة المذاكرة", en: "Study Plan" },
   progress: { ar: "تقدّمي", en: "Progress" },
+  exam: { ar: "محاكي الامتحان", en: "Exam Sim" },
   needKey: { ar: "أضف مفتاح Gemini أولاً للبدء.", en: "Add your Gemini key first to get started." },
   goSetup: { ar: "إعداد المفتاح", en: "Set up key" },
   pickDoc: { ar: "اختر مستنداً", en: "Choose a document" },
