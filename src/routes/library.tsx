@@ -133,6 +133,7 @@ function Library() {
               </button>
               <Btn variant="outline" onClick={() => explain(d.id)}><GraduationCap className="h-4 w-4" /> {tr("اشرح", "Explain")}</Btn>
               <Btn variant="outline" disabled={!!busy} onClick={() => summarize(d)}><Sparkles className="h-4 w-4" /> {busy === d.id ? t("working") : tr("لخّص", "Summarize")}</Btn>
+              <Btn variant="outline" disabled={!!busy} onClick={() => cheat(d)}><ScrollText className="h-4 w-4" /> {busy === "cheat" + d.id ? t("working") : tr("ملخص ليلة الامتحان", "Cheat sheet")}</Btn>
               <Btn variant="ghost" onClick={() => confirm(tr("حذف المستند؟", "Delete document?")) && setDocs((p) => p.filter((x) => x.id !== d.id))}><Trash2 className="h-4 w-4" /></Btn>
             </div>
             {open === d.id && d.summary ? (
