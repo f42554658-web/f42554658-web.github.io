@@ -17,16 +17,16 @@ type Q =
   | { type: "fill"; question: string; answer: string; explanation: string; page?: number }
   | { type: "essay"; question: string; rubric: string; page?: number };
 
-type Gradable = Extract<Q, { type: "mcq" | "fill" }>;
+type Gradable = Extract<Q, { type: "mcq" | "fill" }> & { docId?: string; docTitle?: string };
 
 const norm = (s: string) =>
   s.toLowerCase().replace(/[\s.,،؛:!?"'«»]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه");
 
 function Exam() {
   const { t, tr } = useI18n();
-  const [docId, setDocId] = useState("");
+  const [ids, setIds] = useState<string[]>([]);
   const [docs] = useDocs();
-  const doc = docs.find((d) => d.id === docId);
+  const sel = useMemo(() => docs.filter((d) => ids.includes(d.id)), [docs, ids]);
   const [mins, setMins] = useState(20);
   const [count, setCount] = useState(20);
   const [qs, setQs] = useState<Gradable[]>([]);
@@ -37,10 +37,19 @@ function Exam() {
   const [, setResults] = useLocal<QuizResult[]>(KEYS.quizResults, []);
   const savedRef = useRef(false);
 
-  const bank = useMemo(() => (doc ? readLocal<Q[]>(bankKey(doc.id), []).filter((q): q is Gradable => q.type === "mcq" || q.type === "fill") : []), [doc?.id, phase]);
+  const bank = useMemo(
+    () =>
+      sel.flatMap((d) =>
+        readLocal<Q[]>(bankKey(d.id), [])
+          .filter((q): q is Extract<Q, { type: "mcq" | "fill" }> => q.type === "mcq" || q.type === "fill")
+          .map((q) => ({ ...q, docId: d.id, docTitle: d.title })),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ids.join("+"), phase],
+  );
 
   const start = () => {
-    if (!doc) return;
+    if (!sel.length) return;
     if (bank.length < 3) {
       setErr(tr("ابنِ بنك الأسئلة من صفحة الاختبارات أولاً.", "Build the question bank from the Quizzes page first."));
       return;
@@ -53,6 +62,7 @@ function Exam() {
     savedRef.current = false;
     setPhase("running");
   };
+
 
   const grade = (q: Gradable, a: string) =>
     q.type === "mcq"
