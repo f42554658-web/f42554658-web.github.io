@@ -13,7 +13,7 @@ export const Route = createFileRoute("/flashcards")({
   component: Flashcards,
 });
 
-type Session = { again: number; hard: number; good: number; easy: number; weak: { front: string; back: string; page?: number }[] };
+type Session = { again: number; hard: number; good: number; easy: number; weak: { front: string; back: string; page?: number | undefined }[] };
 const EMPTY: Session = { again: 0, hard: 0, good: 0, easy: 0, weak: [] };
 
 function Flashcards() {

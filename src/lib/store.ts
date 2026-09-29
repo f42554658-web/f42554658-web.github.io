@@ -56,7 +56,7 @@ export type Doc = {
   pages: string[];
   summary?: string;
   questions?: string[];
-  subject?: string;
+  subject?: string | undefined;
   createdAt: number;
 };
 
