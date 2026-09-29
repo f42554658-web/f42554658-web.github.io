@@ -136,10 +136,11 @@ function Exam() {
             </div>
           </div>
           <ErrorNote error={err} />
-          <Btn onClick={start} disabled={!doc}><Timer className="h-4 w-4" /> {tr("ابدأ الامتحان", "Start exam")}</Btn>
-          {doc && bank.length < 3 ? (
-            <p className="text-sm text-muted-foreground">{tr("لا يوجد بنك أسئلة لهذا الملف بعد — ", "No question bank for this file yet — ")}<Link to="/quiz" className="font-semibold text-primary underline">{tr("ابنِه من هنا", "build it here")}</Link></p>
+          <Btn onClick={start} disabled={!sel.length}><Timer className="h-4 w-4" /> {tr("ابدأ الامتحان", "Start exam")}</Btn>
+          {sel.length && bank.length < 3 ? (
+            <p className="text-sm text-muted-foreground">{tr("لا يوجد بنك أسئلة لهذه الملفات بعد — ", "No question bank for these files yet — ")}<Link to="/quiz" className="font-semibold text-primary underline">{tr("ابنِه من هنا", "build it here")}</Link></p>
           ) : null}
+
         </div>
       </div>
     );
