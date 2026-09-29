@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { FileText, GraduationCap, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
-import { Btn, ErrorNote, Md, PageTitle, SpeakButton, printHtml } from "@/components/studley";
+import { FileText, FolderPlus, GraduationCap, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
+import { Btn, ErrorNote, Md, PageTitle, SpeakButton, printHtml, useSubjects } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { AUTO_EXPLAIN_KEY, docContext, uid, useDocs, writeLocal, type Doc } from "@/lib/store";
 import { extractPdfPages } from "@/lib/pdf";
@@ -9,7 +9,7 @@ import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/library")({
-  head: () => meta("المكتبة — Studley AI", "ارفع ملفات PDF وروابط محاضرات يوتيوب ولخّصها واستخرج منها الأسئلة."),
+  head: () => meta("المكتبة — Studley AI", "ارفع ملفات PDF وروابط محاضرات يوتيوب ونظّمها في مواد ولخّصها واستخرج منها الأسئلة."),
   component: Library,
 });
 
@@ -20,11 +20,18 @@ function Library() {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [subjects, setSubjects] = useSubjects();
+  const [newSub, setNewSub] = useState("");
+  const [filter, setFilter] = useState("*");
   const nav = useNavigate();
   const explain = (id: string) => {
     writeLocal(AUTO_EXPLAIN_KEY, id);
     nav({ to: "/tutor" });
   };
+  const setSubject = (id: string, s: string) =>
+    setDocs((p) => p.map((x) => (x.id === id ? { ...x, subject: s || undefined } : x)));
+  const shown = docs.filter((d) => filter === "*" || (d.subject ?? "") === filter);
+
 
   const addPdf = async (f: File) => {
     setBusy("pdf");
