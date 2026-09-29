@@ -101,6 +101,12 @@ export function docContext(d: Doc, max = 400000) {
   return s;
 }
 
+/** Context for several files at once, labelled so citations stay traceable. */
+export function multiContext(list: Doc[], max = 700000) {
+  const per = Math.max(20000, Math.floor(max / Math.max(1, list.length)));
+  return list.map((d) => `=== FILE: "${d.title}" ===\n${docContext(d, per)}`).join("\n\n");
+}
+
 export type DayActivity = { min: number; cards: number; answered: number; correct: number; msgs: number };
 export const ACTIVITY_KEY = "studley.activity";
 export const todayKey = () => new Date().toISOString().slice(0, 10);
@@ -115,3 +121,26 @@ export function logActivity(field: keyof DayActivity, n = 1) {
 }
 export const AUTO_EXPLAIN_KEY = "studley.autoExplain";
 export const bankKey = (docId: string) => `studley.bank.${docId}`;
+
+/** Subjects / study groups the user creates to group similar files. */
+export const SUBJECTS_KEY = "studley.subjects";
+/** A question handed from another page to the tutor (mind map, reports). */
+export const ASK_KEY = "studley.ask";
+/** Docs pre-selected for a shared multi-file tutor session. */
+export const MULTI_KEY = "studley.multiDocs";
+
+export type Weakness = { docId: string; docTitle: string; topic: string; page?: number | undefined; date: number };
+export const WEAK_KEY = "studley.weakness";
+export function logWeakness(items: Weakness[]) {
+  if (typeof window === "undefined" || !items.length) return;
+  const all = readLocal<Weakness[]>(WEAK_KEY, []);
+  writeLocal(WEAK_KEY, [...items, ...all].slice(0, 120));
+}
+export function weaknessSummary(max = 25) {
+  const all = readLocal<Weakness[]>(WEAK_KEY, []);
+  return all
+    .slice(0, max)
+    .map((w) => `- "${w.docTitle}": ${w.topic}${w.page ? ` (p. ${w.page})` : ""}`)
+    .join("\n");
+}
+
