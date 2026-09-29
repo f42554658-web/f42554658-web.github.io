@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Sparkles, XCircle } from "lucide-react";
-import { Btn, DocPicker, ErrorNote, PageTitle } from "@/components/studley";
+import { CheckCircle2, ClipboardList, Sparkles, XCircle } from "lucide-react";
+import { Btn, DocPicker, ErrorNote, Md, PageTitle, SpeakButton } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { bankKey, KEYS, logActivity, readLocal, uid, useDocs, useLocal, writeLocal, docContext, type Doc, type QuizResult } from "@/lib/store";
-import { geminiJSON, langHint } from "@/lib/gemini";
+import { bankKey, KEYS, logActivity, logWeakness, readLocal, uid, useDocs, useLocal, writeLocal, docContext, type Doc, type QuizResult } from "@/lib/store";
+import { gemini, geminiJSON, langHint } from "@/lib/gemini";
+
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/quiz")({
