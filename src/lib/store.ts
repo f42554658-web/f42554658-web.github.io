@@ -72,7 +72,12 @@ export type Card = {
   reps: number;
   due: number;
   lapses: number;
+  again?: number;
+  hard?: number;
+  good?: number;
+  easy?: number;
 };
+
 
 export type ChatMsg = { role: "user" | "model"; text: string };
 
