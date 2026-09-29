@@ -1,17 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { Download, RotateCcw, Sparkles } from "lucide-react";
-import { Btn, DocPicker, ErrorNote, PageTitle, SpeakButton } from "@/components/studley";
+import { ClipboardList, Download, RotateCcw, Sparkles } from "lucide-react";
+import { Btn, DocPicker, ErrorNote, Md, PageTitle, SpeakButton } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { KEYS, logActivity, docContext, uid, useDocs, useLocal, type Card } from "@/lib/store";
-import { geminiJSON, langHint } from "@/lib/gemini";
+import { KEYS, logActivity, logWeakness, docContext, uid, useDocs, useLocal, type Card } from "@/lib/store";
+import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 import { exportAnki, newCard, review } from "@/lib/srs";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/flashcards")({
-  head: () => meta("البطاقات الذكية — Studley AI", "بطاقات تعليمية مولّدة تلقائياً مع التكرار المتباعد وتصدير إلى Anki."),
+  head: () => meta("البطاقات الذكية — Studley AI", "بطاقات تعليمية مولّدة تلقائياً مع التكرار المتباعد وعدادات الصعب والسهل وتقرير مستوى بعد كل جلسة."),
   component: Flashcards,
 });
+
+type Session = { again: number; hard: number; good: number; easy: number; weak: { front: string; back: string; page?: number }[] };
+const EMPTY: Session = { again: 0, hard: 0, good: 0, easy: 0, weak: [] };
 
 function Flashcards() {
   const { t, tr, lang } = useI18n();
@@ -22,13 +25,16 @@ function Flashcards() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [ses, setSes] = useState<Session>(EMPTY);
+  const [report, setReport] = useState<string | null>(null);
 
+  const doc = docs.find((d) => d.id === docId);
   const deck = cards.filter((c) => c.docId === docId);
   const due = useMemo(() => deck.filter((c) => c.due <= now).sort((a, b) => a.due - b.due), [deck, now]);
   const cur = due[0];
+  const reviewed = ses.again + ses.hard + ses.good + ses.easy;
 
   const gen = async () => {
-    const doc = docs.find((d) => d.id === docId);
     if (!doc) return;
     setBusy(true);
     setErr(null);
@@ -47,25 +53,57 @@ function Flashcards() {
 
   const grade = (g: 0 | 3 | 4 | 5) => {
     if (!cur) return;
-    setCards((p) => p.map((c) => (c.id === cur.id ? review(c, g) : c)));
+    const field = g === 0 ? "again" : g === 3 ? "hard" : g === 4 ? "good" : "easy";
+    setCards((p) =>
+      p.map((c) => (c.id === cur.id ? { ...review(c, g), [field]: ((c as Record<string, unknown>)[field] as number | undefined ?? 0) + 1 } : c)),
+    );
+    setSes((s) => ({
+      ...s,
+      [field]: s[field] + 1,
+      weak: g <= 3 ? [...s.weak, { front: cur.front, back: cur.back, page: cur.page }] : s.weak,
+    }));
     logActivity("cards");
     setFlip(false);
     setNow(Date.now());
   };
 
-  const learned = deck.filter((c) => (c.interval >= 6 || c.reps >= 2)).length;
+  const makeReport = async () => {
+    if (!reviewed) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const acc = Math.round(((ses.good + ses.easy) / reviewed) * 100);
+      const txt = await gemini({
+        contents: `A student just finished a flashcard review session on "${doc?.title ?? ""}".
+Cards reviewed: ${reviewed}. Again: ${ses.again}, Hard: ${ses.hard}, Good: ${ses.good}, Easy: ${ses.easy}. Success rate: ${acc}%.
+Cards they struggled with:\n${ses.weak.map((w) => `- ${w.front} => ${w.back}${w.page ? ` (p. ${w.page})` : ""}`).join("\n") || "(none)"}
+
+Write a short markdown report: (1) "## مستواك" / "## Your level" one honest sentence plus a level label (ممتاز/جيد/يحتاج مراجعة), (2) "## نقاط الضعف" a bullet list of the exact weak topics with their page numbers, (3) "## خطة التطوير" 3-5 concrete next steps (what to re-read, how many minutes, when to review again). Be brief and practical. ${langHint(lang)}`,
+      });
+      setReport(txt);
+      logWeakness(
+        ses.weak.slice(0, 12).map((w) => ({ docId, docTitle: doc?.title ?? "", topic: w.front, page: w.page, date: Date.now() })),
+      );
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const learned = deck.filter((c) => c.interval >= 6 || c.reps >= 2).length;
 
   return (
     <div>
-      <PageTitle title={t("flashcards")} sub={tr("مراجعة بالتكرار المتباعد (SM-2)", "Spaced repetition review (SM-2)")}>
+      <PageTitle title={t("flashcards")} sub={tr("مراجعة بالتكرار المتباعد (SM-2) — الجدولة تتغير حسب مستواك.", "Spaced repetition review (SM-2) — scheduling adapts to your level.")}>
         <div className="flex flex-wrap gap-2">
-          <DocPicker value={docId} onChange={setDocId} />
+          <DocPicker value={docId} onChange={(id) => { setDocId(id); setSes(EMPTY); setReport(null); }} />
           <Btn onClick={gen} disabled={!docId || busy}><Sparkles className="h-4 w-4" /> {busy ? t("working") : t("generate")}</Btn>
-          <Btn variant="outline" disabled={!deck.length} onClick={() => exportAnki(deck, docs.find((d) => d.id === docId)?.title)}><Download className="h-4 w-4" /> Anki</Btn>
+          <Btn variant="outline" disabled={!deck.length} onClick={() => exportAnki(deck, doc?.title)}><Download className="h-4 w-4" /> Anki</Btn>
         </div>
       </PageTitle>
       <ErrorNote error={err} />
-      <div className="mb-6 grid grid-cols-3 gap-3">
+      <div className="mb-4 grid grid-cols-3 gap-3">
         {[
           [tr("الإجمالي", "Total"), deck.length],
           [tr("مستحقة الآن", "Due now"), due.length],
@@ -74,6 +112,19 @@ function Flashcards() {
           <div key={l as string} className="rounded-2xl border border-border bg-card p-4 text-center">
             <div className="text-2xl font-bold text-primary">{v}</div>
             <div className="text-xs text-muted-foreground">{l}</div>
+          </div>
+        ))}
+      </div>
+      <div className="mb-6 grid grid-cols-4 gap-2 text-center">
+        {([
+          [tr("مجدداً", "Again"), ses.again, "text-destructive"],
+          [tr("صعب", "Hard"), ses.hard, "text-foreground"],
+          [tr("جيد", "Good"), ses.good, "text-success"],
+          [tr("سهل", "Easy"), ses.easy, "text-primary"],
+        ] as const).map(([l, v, c]) => (
+          <div key={l} className="rounded-xl border border-border bg-card px-2 py-2">
+            <div className={`text-lg font-bold ${c}`}>{v}</div>
+            <div className="text-[11px] text-muted-foreground">{l}</div>
           </div>
         ))}
       </div>
@@ -106,6 +157,20 @@ function Flashcards() {
           )}
         </div>
       )}
+      {reviewed ? (
+        <div className="mt-6 text-center">
+          <Btn variant="outline" onClick={makeReport} disabled={busy}><ClipboardList className="h-4 w-4" /> {busy ? t("working") : tr("تقرير مستواي ومقترحات التطوير", "My level report & suggestions")}</Btn>
+        </div>
+      ) : null}
+      {report ? (
+        <div className="mt-4 rounded-3xl border border-border bg-card p-5">
+          <Md text={report} />
+          <div className="mt-3 flex flex-wrap gap-2">
+            <SpeakButton text={report} />
+            <Btn variant="ghost" onClick={() => { setReport(null); setSes(EMPTY); }}>{tr("ابدأ جلسة جديدة", "Start a new session")}</Btn>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
