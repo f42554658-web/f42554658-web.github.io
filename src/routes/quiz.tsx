@@ -92,11 +92,11 @@ function Quiz() {
     if (q.type === "mcq") {
       const ok = Number(a) === q.answer;
       setFb((p) => ({ ...p, [i]: { correct: ok, text: q.explanation } }));
-      record(ok);
+      record(ok, q);
     } else if (q.type === "fill") {
       const ok = norm(a) === norm(q.answer) || (norm(a).length > 2 && norm(q.answer).includes(norm(a)));
       setFb((p) => ({ ...p, [i]: { correct: ok, text: `${tr("الإجابة:", "Answer:")} ${q.answer}. ${q.explanation}` } }));
-      record(ok);
+      record(ok, q);
     } else if (doc) {
       setBusy(String(i));
       try {
@@ -104,7 +104,7 @@ function Quiz() {
           contents: `Grade this student essay answer from 0-10 using the rubric and document. Give constructive feedback: strengths, what's missing, and a model answer outline. Return JSON {"score":number,"feedback":string}. ${langHint(lang)}\n\nQUESTION: ${q.question}\nRUBRIC: ${q.rubric}\nSTUDENT ANSWER: ${a}\n\nDOCUMENT:\n${docContext(doc, 150000)}`,
         });
         setFb((p) => ({ ...p, [i]: { correct: r.score >= 6, text: r.feedback, score: r.score } }));
-        record(r.score >= 6);
+        record(r.score >= 6, q);
       } catch (e) {
         setErr((e as Error).message);
       } finally {
@@ -116,6 +116,7 @@ function Quiz() {
   const done = Object.keys(fb).length;
   const right = Object.values(fb).filter((f) => f.correct).length;
   const [, setResults] = useLocal<QuizResult[]>(KEYS.quizResults, []);
+  const [report, setReport] = useState<string | null>(null);
   const saved = useRef(false);
   const finish = () => {
     if (!doc || !done || saved.current) return;
@@ -127,7 +128,31 @@ function Quiz() {
     if (done === 0) saved.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done, qs.length]);
-  const retry = () => { finish(); setAns({}); setFb({}); saved.current = false; };
+  const retry = () => { finish(); setAns({}); setFb({}); setReport(null); saved.current = false; };
+
+  const makeReport = async () => {
+    if (!done) return;
+    setBusy("report");
+    setErr(null);
+    try {
+      const wrong = Object.entries(fb)
+        .filter(([, f]) => !f.correct)
+        .map(([i]) => qs[Number(i)])
+        .filter(Boolean) as Q[];
+      const txt = await gemini({
+        contents: `A student answered ${done} questions on "${doc?.title ?? ""}" and got ${right} right (${Math.round((right / done) * 100)}%).
+Questions they got wrong:\n${wrong.map((q) => `- ${q.question}${q.page ? ` (p. ${q.page})` : ""}`).join("\n") || "(none)"}
+
+Write a short markdown report: (1) "## مستواك" / "## Your level" one honest sentence with a level label, (2) "## نقاط الضعف" the exact weak topics with page numbers, (3) "## خطة التطوير" 3-5 concrete next steps (pages to re-read, minutes, when to re-test). Be brief and practical. ${langHint(lang)}`,
+      });
+      setReport(txt);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
 
   return (
     <div>
