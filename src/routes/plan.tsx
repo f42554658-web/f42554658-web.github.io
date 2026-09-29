@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Pause, Play, RotateCcw, Sparkles } from "lucide-react";
+import { CalendarClock, ImagePlus, Pause, Play, RotateCcw, Sparkles } from "lucide-react";
 import { Btn, ErrorNote, PageTitle } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { KEYS, useDocs, useLocal, type Card } from "@/lib/store";
+import { KEYS, WEAK_KEY, useDocs, useLocal, type Card, type QuizResult, type Weakness } from "@/lib/store";
+
 import { geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
 
