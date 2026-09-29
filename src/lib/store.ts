@@ -56,8 +56,10 @@ export type Doc = {
   pages: string[];
   summary?: string;
   questions?: string[];
+  subject?: string;
   createdAt: number;
 };
+
 
 export type Card = {
   id: string;
