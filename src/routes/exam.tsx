@@ -1,9 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlarmClock, Timer, Trophy } from "lucide-react";
-import { Btn, DocPicker, ErrorNote, PageTitle } from "@/components/studley";
+import { Btn, DocMultiPicker, ErrorNote, PageTitle } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { bankKey, KEYS, logActivity, readLocal, uid, useDocs, useLocal, type QuizResult } from "@/lib/store";
+import { bankKey, KEYS, logActivity, logWeakness, readLocal, uid, useDocs, useLocal, type QuizResult } from "@/lib/store";
+
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/exam")({
