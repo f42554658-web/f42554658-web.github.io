@@ -114,10 +114,11 @@ function Exam() {
   if (phase === "setup")
     return (
       <div>
-        <PageTitle title={t("exam")} sub={tr("جو امتحان حقيقي: مؤقت تنازلي وبدون إجابات حتى التسليم.", "A real exam feel: countdown timer and no answers until you submit.")} />
+        <PageTitle title={t("exam")} sub={tr("جو امتحان حقيقي: اختر ملفاً أو عدة ملفات من نفس المادة.", "A real exam feel: pick one file or several from the same subject.")} />
         <div className="max-w-xl space-y-4 rounded-3xl border border-border bg-card p-6">
-          <DocPicker value={docId} onChange={setDocId} />
-          <div className="text-sm text-muted-foreground">{doc ? `${bank.length} ${tr("سؤال متاح في البنك", "questions available in the bank")}` : ""}</div>
+          <DocMultiPicker value={ids} onChange={setIds} />
+          <div className="text-sm text-muted-foreground">{sel.length ? `${bank.length} ${tr("سؤال متاح في البنك", "questions available in the bank")}` : ""}</div>
+
           <div>
             <div className="mb-2 font-semibold">{tr("مدة الامتحان", "Exam length")}</div>
             <div className="flex flex-wrap gap-2">
