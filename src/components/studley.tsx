@@ -122,31 +122,113 @@ export function Btn({ children, variant = "primary", className = "", ...p }: Rea
   );
 }
 
+/**
+ * Built-in narration. Uses Gemini's own Arabic-capable speech model so the
+ * voice sounds the same on every device, and falls back to the browser voice
+ * only if that fails.
+ */
 export function SpeakButton({ text }: { text: string }) {
-  const { t, lang } = useI18n();
-  const [on, setOn] = useState(false);
-  useEffect(() => () => { window.speechSynthesis?.cancel(); }, []);
-  const toggle = () => {
+  const { t, tr, lang } = useI18n();
+  const [state, setState] = useState<"idle" | "loading" | "playing" | "paused">("idle");
+  const [fallback, setFallback] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const urlsRef = useRef<(string | undefined)[]>([]);
+  const chunksRef = useRef<string[]>([]);
+  const idxRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      audioRef.current?.pause();
+      window.speechSynthesis?.cancel();
+      urlsRef.current.forEach((u) => u && URL.revokeObjectURL(u));
+    };
+  }, []);
+
+  const browserVoice = () => {
     const s = window.speechSynthesis;
     if (!s) return;
-    if (on) {
-      s.cancel();
-      setOn(false);
-      return;
-    }
-    const u = new SpeechSynthesisUtterance(text.replace(/[#*_`>]/g, ""));
-    u.lang = /[\u0600-\u06FF]/.test(text) ? "ar-SA" : lang === "ar" ? "ar-SA" : "en-US";
-    u.onend = () => setOn(false);
+    const u = new SpeechSynthesisUtterance(speechText(text));
+    u.lang = /[\u0600-\u06FF]/.test(text) || lang === "ar" ? "ar-SA" : "en-US";
+    u.onend = () => setState("idle");
     s.cancel();
     s.speak(u);
-    setOn(true);
+    setFallback(true);
+    setState("playing");
   };
+
+  const playIdx = async (i: number) => {
+    const chunks = chunksRef.current;
+    if (i >= chunks.length) {
+      setState("idle");
+      return;
+    }
+    try {
+      if (!urlsRef.current[i]) {
+        setState("loading");
+        const blob = await geminiSpeech(chunks[i] ?? "", { voice: lang === "ar" ? "Kore" : "Puck" });
+        urlsRef.current[i] = URL.createObjectURL(blob);
+      }
+      const a = new Audio(urlsRef.current[i]!);
+      audioRef.current = a;
+      idxRef.current = i;
+      a.onended = () => void playIdx(i + 1);
+      await a.play();
+      setState("playing");
+    } catch {
+      browserVoice();
+    }
+  };
+
+  const toggle = () => {
+    if (state === "playing") {
+      if (fallback) {
+        window.speechSynthesis?.cancel();
+        setState("idle");
+      } else {
+        audioRef.current?.pause();
+        setState("paused");
+      }
+      return;
+    }
+    if (state === "paused") {
+      void audioRef.current?.play();
+      setState("playing");
+      return;
+    }
+    chunksRef.current = speechChunks(text);
+    void playIdx(idxRef.current < chunksRef.current.length ? idxRef.current : 0);
+  };
+
+  const restart = () => {
+    audioRef.current?.pause();
+    window.speechSynthesis?.cancel();
+    idxRef.current = 0;
+    setFallback(false);
+    chunksRef.current = speechChunks(text);
+    void playIdx(0);
+  };
+
   return (
-    <Btn variant="outline" onClick={toggle} type="button">
-      {on ? <Square className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />} {on ? t("stop") : t("listen")}
-    </Btn>
+    <div className="inline-flex items-center gap-1">
+      <Btn variant="outline" onClick={toggle} type="button" disabled={state === "loading"}>
+        {state === "loading" ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : state === "playing" ? (
+          <Pause className="h-4 w-4" />
+        ) : (
+          <Volume2 className="h-4 w-4" />
+        )}
+        {state === "loading" ? tr("جارٍ تحضير الصوت…", "Preparing audio…") : state === "playing" ? t("stop") : state === "paused" ? tr("متابعة", "Resume") : t("listen")}
+      </Btn>
+      {state !== "idle" ? (
+        <Btn variant="ghost" type="button" onClick={restart} title={tr("من البداية", "Restart")}>
+          <RotateCcw className="h-4 w-4" />
+        </Btn>
+      ) : null}
+    </div>
   );
 }
+
 
 export function ErrorNote({ error }: { error: string | null }) {
   if (!error) return null;
