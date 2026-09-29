@@ -76,7 +76,12 @@ function Quiz() {
     }
   };
 
-  const record = (ok: boolean) => { logActivity("answered"); if (ok) logActivity("correct"); };
+  const record = (ok: boolean, q?: Q) => {
+    logActivity("answered");
+    if (ok) logActivity("correct");
+    else if (q && doc) logWeakness([{ docId: doc.id, docTitle: doc.title, topic: q.question, page: q.page, date: Date.now() }]);
+  };
+
 
   const norm = (s: string) => s.toLowerCase().replace(/[\s.,،؛:!?"'«»]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه");
 
