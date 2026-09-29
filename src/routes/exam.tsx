@@ -75,13 +75,22 @@ function Exam() {
   const submit = () => {
     if (savedRef.current) return;
     savedRef.current = true;
+    const wrong: Gradable[] = [];
     qs.forEach((q, i) => {
       logActivity("answered");
       if (grade(q, ans[i] ?? "")) logActivity("correct");
+      else wrong.push(q);
     });
-    if (doc) setResults((p) => [...p, { id: uid(), docId: doc.id, docTitle: `${tr("امتحان", "Exam")}: ${doc.title}`, date: Date.now(), right, total: qs.length }]);
+    if (sel.length) {
+      const title = sel.length > 1 ? `${tr("امتحان شامل", "Full exam")}: ${sel.map((d) => d.title).join(" + ").slice(0, 60)}` : `${tr("امتحان", "Exam")}: ${sel[0]!.title}`;
+      setResults((p) => [...p, { id: uid(), docId: sel[0]!.id, docTitle: title, date: Date.now(), right, total: qs.length }]);
+      logWeakness(
+        wrong.slice(0, 15).map((q) => ({ docId: q.docId ?? sel[0]!.id, docTitle: q.docTitle ?? sel[0]!.title, topic: q.question, page: q.page, date: Date.now() })),
+      );
+    }
     setPhase("done");
   };
+
 
   useEffect(() => {
     if (phase !== "running") return;
