@@ -5,7 +5,13 @@ import { KEYS, readLocal } from "./store";
 export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.0-flash", "gemini-1.5-flash"];
 export const GEMINI_MODEL = GEMINI_MODELS[0];
 
-type Part = { text: string } | { file_data: { file_uri: string; mime_type?: string } };
+// Native speech models (Arabic-capable, device independent).
+export const TTS_MODELS = ["gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"];
+
+type Part =
+  | { text: string }
+  | { file_data: { file_uri: string; mime_type?: string } }
+  | { inline_data: { mime_type: string; data: string } };
 type Content = { role: "user" | "model"; parts: Part[] };
 
 function isModelUnavailable(status: number, message: string) {
@@ -22,24 +28,20 @@ function isModelOverloaded(status: number, message: string) {
   );
 }
 
-export async function gemini(opts: {
-  contents: Content[] | string;
-  system?: string;
-  json?: boolean;
-  key?: string;
-}): Promise<string> {
-  const key = opts.key ?? readLocal<string>(KEYS.apiKey, "");
+function apiKey(k?: string) {
+  const key = k ?? readLocal<string>(KEYS.apiKey, "");
   if (!key) throw new Error("NO_KEY");
-  const contents: Content[] =
-    typeof opts.contents === "string"
-      ? [{ role: "user", parts: [{ text: opts.contents }] }]
-      : opts.contents;
-  const body: Record<string, unknown> = { contents };
-  if (opts.system) body["systemInstruction"] = { parts: [{ text: opts.system }] };
-  if (opts.json) body["generationConfig"] = { responseMimeType: "application/json" };
+  return key;
+}
 
+async function callModels<T>(
+  models: string[],
+  body: Record<string, unknown>,
+  key: string,
+  pick: (data: any) => T | null,
+): Promise<T> {
   let lastErr: Error | null = null;
-  for (const model of GEMINI_MODELS) {
+  for (const model of models) {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
@@ -53,15 +55,33 @@ export async function gemini(opts: {
       if (isModelUnavailable(res.status, msg) || isModelOverloaded(res.status, msg)) continue;
       throw lastErr;
     }
-    const text: string =
-      data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
-    if (!text) {
+    const out = pick(data);
+    if (out === null) {
       lastErr = new Error("Empty response");
       continue;
     }
-    return text;
+    return out;
   }
   throw lastErr ?? new Error("No Gemini model available");
+}
+
+export async function gemini(opts: {
+  contents: Content[] | string;
+  system?: string;
+  json?: boolean;
+  key?: string;
+}): Promise<string> {
+  const key = apiKey(opts.key);
+  const contents: Content[] =
+    typeof opts.contents === "string" ? [{ role: "user", parts: [{ text: opts.contents }] }] : opts.contents;
+  const body: Record<string, unknown> = { contents };
+  if (opts.system) body["systemInstruction"] = { parts: [{ text: opts.system }] };
+  if (opts.json) body["generationConfig"] = { responseMimeType: "application/json" };
+  return callModels(GEMINI_MODELS, body, key, (data) => {
+    const text: string =
+      data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+    return text ? text : null;
+  });
 }
 
 export async function geminiJSON<T>(opts: Parameters<typeof gemini>[0]): Promise<T> {
@@ -72,3 +92,84 @@ export async function geminiJSON<T>(opts: Parameters<typeof gemini>[0]): Promise
 
 export const langHint = (lang: string) =>
   lang === "ar" ? "Respond in Arabic unless the source clearly requires otherwise." : "Respond in English.";
+
+/* ---------------- native speech (built-in Arabic narration) ---------------- */
+
+function b64ToBytes(b64: string) {
+  const bin = atob(b64);
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+
+function pcmToWav(pcm: Uint8Array, rate: number) {
+  const buf = new ArrayBuffer(44 + pcm.length);
+  const v = new DataView(buf);
+  const ws = (o: number, s: string) => {
+    for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i));
+  };
+  ws(0, "RIFF");
+  v.setUint32(4, 36 + pcm.length, true);
+  ws(8, "WAVE");
+  ws(12, "fmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  ws(36, "data");
+  v.setUint32(40, pcm.length, true);
+  new Uint8Array(buf).set(pcm, 44);
+  return new Blob([buf], { type: "audio/wav" });
+}
+
+/** Clean markdown so the narrator does not read symbols aloud. */
+export function speechText(s: string) {
+  return s
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/[*_`>#]/g, "")
+    .replace(/==/g, "")
+    .replace(/\[Page (\d+)\]/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Split long text into narration-sized chunks at sentence boundaries. */
+export function speechChunks(s: string, size = 1400, maxChunks = 8) {
+  const clean = speechText(s);
+  const out: string[] = [];
+  let cur = "";
+  for (const piece of clean.split(/(?<=[.!?،؛:\n])\s+/)) {
+    if ((cur + " " + piece).length > size && cur) {
+      out.push(cur.trim());
+      cur = "";
+    }
+    cur += piece + " ";
+    if (out.length >= maxChunks) break;
+  }
+  if (cur.trim() && out.length < maxChunks) out.push(cur.trim());
+  return out.length ? out : [clean.slice(0, size)];
+}
+
+/** Generate natural Arabic/English narration audio with Gemini's speech model. */
+export async function geminiSpeech(text: string, opts?: { voice?: string; key?: string }): Promise<Blob> {
+  const key = apiKey(opts?.key);
+  const voice = opts?.voice ?? "Kore";
+  const body: Record<string, unknown> = {
+    contents: [{ role: "user", parts: [{ text: speechText(text).slice(0, 4000) }] }],
+    generationConfig: {
+      responseModalities: ["AUDIO"],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
+    },
+  };
+  return callModels(TTS_MODELS, body, key, (data) => {
+    const parts: any[] = data?.candidates?.[0]?.content?.parts ?? [];
+    const audio = parts.map((p) => p?.inlineData ?? p?.inline_data).find((p) => p?.data);
+    if (!audio?.data) return null;
+    const mime: string = audio.mimeType ?? audio.mime_type ?? "audio/L16;rate=24000";
+    const rate = Number(/rate=(\d+)/.exec(mime)?.[1] ?? 24000);
+    return pcmToWav(b64ToBytes(audio.data), rate);
+  });
+}
