@@ -1,9 +1,11 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Brain, CalendarClock, Download, GraduationCap, Layers, ListChecks, Mic, MicOff, Network, Save, Timer, TrendingUp, Upload, Volume2, Square, Languages, KeyRound } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { BookOpen, Brain, CalendarClock, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Languages, KeyRound } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { KEYS, logActivity, useDocs, useLocal } from "@/lib/store";
+import { KEYS, logActivity, SUBJECTS_KEY, useDocs, useLocal } from "@/lib/store";
+import { geminiSpeech, speechChunks, speechText } from "@/lib/gemini";
 import { downloadBackup, restoreBackup } from "@/lib/backup";
+
 
 const NAV = [
   { to: "/library", k: "library", icon: BookOpen },
@@ -108,6 +110,67 @@ export function DocPicker({ value, onChange }: { value: string; onChange: (id: s
   );
 }
 
+/** All subject/group names: the ones the user created plus any used by a file. */
+export function useSubjects() {
+  const [docs] = useDocs();
+  const [saved, setSaved] = useLocal<string[]>(SUBJECTS_KEY, []);
+  const all = useMemo(() => {
+    const used = docs.map((d) => d.subject).filter((s): s is string => !!s);
+    return Array.from(new Set([...saved, ...used])).sort((a, b) => a.localeCompare(b));
+  }, [saved, docs]);
+  return [all, setSaved] as const;
+}
+
+/** Pick several files at once, filtered by subject, for a shared session. */
+export function DocMultiPicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
+  const [docs] = useDocs();
+  const { t, tr } = useI18n();
+  const [subjects] = useSubjects();
+  const [sub, setSub] = useState("*");
+  const list = useMemo(() => docs.filter((d) => sub === "*" || (d.subject ?? "") === sub), [docs, sub]);
+
+  if (!docs.length)
+    return (
+      <div className="rounded-2xl border border-dashed border-border p-6 text-center text-muted-foreground">
+        {t("noDocs")} <Link to="/library" className="font-semibold text-primary underline">{t("library")}</Link>
+      </div>
+    );
+
+  const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+
+  return (
+    <div className="w-full rounded-2xl border border-border bg-card p-3 md:w-96">
+      <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
+        <FolderOpen className="h-4 w-4 text-primary" /> {tr("اختر ملفاتك", "Choose your files")}
+        <span className="ms-auto text-xs font-normal text-muted-foreground">{value.length} {tr("محدد", "selected")}</span>
+      </div>
+      {subjects.length ? (
+        <div className="mb-2 flex flex-wrap gap-1.5">
+          {["*", ...subjects].map((s) => (
+            <button key={s} onClick={() => setSub(s)} className={`rounded-full border px-2.5 py-0.5 text-xs ${sub === s ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>
+              {s === "*" ? tr("كل المواد", "All subjects") : s}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div className="max-h-56 space-y-1 overflow-y-auto">
+        {list.map((d) => (
+          <label key={d.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
+            <input type="checkbox" checked={value.includes(d.id)} onChange={() => toggle(d.id)} className="h-4 w-4 accent-[var(--primary)]" />
+            <span className="flex-1 truncate">{d.title}</span>
+            {d.subject ? <span className="rounded-full bg-secondary px-2 text-[10px] text-secondary-foreground">{d.subject}</span> : null}
+          </label>
+        ))}
+      </div>
+      <div className="mt-2 flex gap-2 text-xs">
+        <button className="rounded-lg border border-border px-2 py-1 hover:bg-muted" onClick={() => onChange(list.map((d) => d.id))}>{tr("اختر الكل", "Select all")}</button>
+        <button className="rounded-lg border border-border px-2 py-1 hover:bg-muted" onClick={() => onChange([])}>{tr("إلغاء التحديد", "Clear")}</button>
+      </div>
+    </div>
+  );
+}
+
+
 export function Btn({ children, variant = "primary", className = "", ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "outline" }) {
   const v =
     variant === "primary"
@@ -122,31 +185,113 @@ export function Btn({ children, variant = "primary", className = "", ...p }: Rea
   );
 }
 
+/**
+ * Built-in narration. Uses Gemini's own Arabic-capable speech model so the
+ * voice sounds the same on every device, and falls back to the browser voice
+ * only if that fails.
+ */
 export function SpeakButton({ text }: { text: string }) {
-  const { t, lang } = useI18n();
-  const [on, setOn] = useState(false);
-  useEffect(() => () => { window.speechSynthesis?.cancel(); }, []);
-  const toggle = () => {
+  const { t, tr, lang } = useI18n();
+  const [state, setState] = useState<"idle" | "loading" | "playing" | "paused">("idle");
+  const [fallback, setFallback] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const urlsRef = useRef<(string | undefined)[]>([]);
+  const chunksRef = useRef<string[]>([]);
+  const idxRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      audioRef.current?.pause();
+      window.speechSynthesis?.cancel();
+      urlsRef.current.forEach((u) => u && URL.revokeObjectURL(u));
+    };
+  }, []);
+
+  const browserVoice = () => {
     const s = window.speechSynthesis;
     if (!s) return;
-    if (on) {
-      s.cancel();
-      setOn(false);
-      return;
-    }
-    const u = new SpeechSynthesisUtterance(text.replace(/[#*_`>]/g, ""));
-    u.lang = /[\u0600-\u06FF]/.test(text) ? "ar-SA" : lang === "ar" ? "ar-SA" : "en-US";
-    u.onend = () => setOn(false);
+    const u = new SpeechSynthesisUtterance(speechText(text));
+    u.lang = /[\u0600-\u06FF]/.test(text) || lang === "ar" ? "ar-SA" : "en-US";
+    u.onend = () => setState("idle");
     s.cancel();
     s.speak(u);
-    setOn(true);
+    setFallback(true);
+    setState("playing");
   };
+
+  const playIdx = async (i: number) => {
+    const chunks = chunksRef.current;
+    if (i >= chunks.length) {
+      setState("idle");
+      return;
+    }
+    try {
+      if (!urlsRef.current[i]) {
+        setState("loading");
+        const blob = await geminiSpeech(chunks[i] ?? "", { voice: lang === "ar" ? "Kore" : "Puck" });
+        urlsRef.current[i] = URL.createObjectURL(blob);
+      }
+      const a = new Audio(urlsRef.current[i]!);
+      audioRef.current = a;
+      idxRef.current = i;
+      a.onended = () => void playIdx(i + 1);
+      await a.play();
+      setState("playing");
+    } catch {
+      browserVoice();
+    }
+  };
+
+  const toggle = () => {
+    if (state === "playing") {
+      if (fallback) {
+        window.speechSynthesis?.cancel();
+        setState("idle");
+      } else {
+        audioRef.current?.pause();
+        setState("paused");
+      }
+      return;
+    }
+    if (state === "paused") {
+      void audioRef.current?.play();
+      setState("playing");
+      return;
+    }
+    chunksRef.current = speechChunks(text);
+    void playIdx(idxRef.current < chunksRef.current.length ? idxRef.current : 0);
+  };
+
+  const restart = () => {
+    audioRef.current?.pause();
+    window.speechSynthesis?.cancel();
+    idxRef.current = 0;
+    setFallback(false);
+    chunksRef.current = speechChunks(text);
+    void playIdx(0);
+  };
+
   return (
-    <Btn variant="outline" onClick={toggle} type="button">
-      {on ? <Square className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />} {on ? t("stop") : t("listen")}
-    </Btn>
+    <div className="inline-flex items-center gap-1">
+      <Btn variant="outline" onClick={toggle} type="button" disabled={state === "loading"}>
+        {state === "loading" ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : state === "playing" ? (
+          <Pause className="h-4 w-4" />
+        ) : (
+          <Volume2 className="h-4 w-4" />
+        )}
+        {state === "loading" ? tr("جارٍ تحضير الصوت…", "Preparing audio…") : state === "playing" ? t("stop") : state === "paused" ? tr("متابعة", "Resume") : t("listen")}
+      </Btn>
+      {state !== "idle" ? (
+        <Btn variant="ghost" type="button" onClick={restart} title={tr("من البداية", "Restart")}>
+          <RotateCcw className="h-4 w-4" />
+        </Btn>
+      ) : null}
+    </div>
   );
 }
+
 
 export function ErrorNote({ error }: { error: string | null }) {
   if (!error) return null;

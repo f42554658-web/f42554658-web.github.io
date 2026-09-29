@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { FileText, GraduationCap, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
-import { Btn, ErrorNote, Md, PageTitle, SpeakButton, printHtml } from "@/components/studley";
+import { FileText, FolderPlus, GraduationCap, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
+import { Btn, ErrorNote, Md, PageTitle, SpeakButton, printHtml, useSubjects } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { AUTO_EXPLAIN_KEY, docContext, uid, useDocs, writeLocal, type Doc } from "@/lib/store";
 import { extractPdfPages } from "@/lib/pdf";
@@ -9,7 +9,7 @@ import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/library")({
-  head: () => meta("المكتبة — Studley AI", "ارفع ملفات PDF وروابط محاضرات يوتيوب ولخّصها واستخرج منها الأسئلة."),
+  head: () => meta("المكتبة — Studley AI", "ارفع ملفات PDF وروابط محاضرات يوتيوب ونظّمها في مواد ولخّصها واستخرج منها الأسئلة."),
   component: Library,
 });
 
@@ -20,11 +20,18 @@ function Library() {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [subjects, setSubjects] = useSubjects();
+  const [newSub, setNewSub] = useState("");
+  const [filter, setFilter] = useState("*");
   const nav = useNavigate();
   const explain = (id: string) => {
     writeLocal(AUTO_EXPLAIN_KEY, id);
     nav({ to: "/tutor" });
   };
+  const setSubject = (id: string, s: string) =>
+    setDocs((p) => p.map((x) => (x.id === id ? { ...x, subject: s || undefined } : x)));
+  const shown = docs.filter((d) => filter === "*" || (d.subject ?? "") === filter);
+
 
   const addPdf = async (f: File) => {
     setBusy("pdf");
@@ -120,8 +127,42 @@ function Library() {
         </div>
       </div>
       <ErrorNote error={err} />
-      <div className="mt-8 space-y-3">
-        {docs.map((d) => (
+      <div className="mt-6 rounded-3xl border border-border bg-card p-4">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="font-semibold">{tr("موادي", "My subjects")}</span>
+          <input
+            value={newSub}
+            onChange={(e) => setNewSub(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && newSub.trim()) {
+                setSubjects((p) => Array.from(new Set([...p, newSub.trim()])));
+                setNewSub("");
+              }
+            }}
+            placeholder={tr("اسم مادة جديدة…", "New subject name…")}
+            className="rounded-xl border border-input bg-background px-3 py-2 text-sm"
+          />
+          <Btn
+            variant="outline"
+            disabled={!newSub.trim()}
+            onClick={() => {
+              setSubjects((p) => Array.from(new Set([...p, newSub.trim()])));
+              setNewSub("");
+            }}
+          >
+            <FolderPlus className="h-4 w-4" /> {tr("أضف مادة", "Add subject")}
+          </Btn>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {["*", ...subjects].map((s) => (
+            <button key={s} onClick={() => setFilter(s)} className={`rounded-full border px-3 py-1 text-sm ${filter === s ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>
+              {s === "*" ? tr("كل الملفات", "All files") : s} ({s === "*" ? docs.length : docs.filter((d) => d.subject === s).length})
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="mt-6 space-y-3">
+        {shown.map((d) => (
           <div key={d.id} className="rounded-2xl border border-border bg-card">
             <div className="flex flex-wrap items-center gap-3 p-4">
               <button className="flex flex-1 items-center gap-3 text-start" onClick={() => setOpen(open === d.id ? null : d.id)}>
@@ -131,6 +172,13 @@ function Library() {
                   <div className="text-xs text-muted-foreground">{d.pages.length} {d.type === "youtube" ? tr("مقطع", "sections") : tr("صفحة", "pages")}</div>
                 </div>
               </button>
+              <select value={d.subject ?? ""} onChange={(e) => setSubject(d.id, e.target.value)} className="rounded-xl border border-input bg-background px-2 py-2 text-sm">
+                <option value="">{tr("بدون مادة", "No subject")}</option>
+                {subjects.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+
               <Btn variant="outline" onClick={() => explain(d.id)}><GraduationCap className="h-4 w-4" /> {tr("اشرح", "Explain")}</Btn>
               <Btn variant="outline" disabled={!!busy} onClick={() => summarize(d)}><Sparkles className="h-4 w-4" /> {busy === d.id ? t("working") : tr("لخّص", "Summarize")}</Btn>
               <Btn variant="outline" disabled={!!busy} onClick={() => cheat(d)}><ScrollText className="h-4 w-4" /> {busy === "cheat" + d.id ? t("working") : tr("ملخص ليلة الامتحان", "Cheat sheet")}</Btn>

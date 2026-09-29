@@ -1,9 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlarmClock, Timer, Trophy } from "lucide-react";
-import { Btn, DocPicker, ErrorNote, PageTitle } from "@/components/studley";
+import { Btn, DocMultiPicker, ErrorNote, PageTitle } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { bankKey, KEYS, logActivity, readLocal, uid, useDocs, useLocal, type QuizResult } from "@/lib/store";
+import { bankKey, KEYS, logActivity, logWeakness, readLocal, uid, useDocs, useLocal, type QuizResult } from "@/lib/store";
+
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/exam")({
@@ -16,16 +17,16 @@ type Q =
   | { type: "fill"; question: string; answer: string; explanation: string; page?: number }
   | { type: "essay"; question: string; rubric: string; page?: number };
 
-type Gradable = Extract<Q, { type: "mcq" | "fill" }>;
+type Gradable = Extract<Q, { type: "mcq" | "fill" }> & { docId?: string; docTitle?: string };
 
 const norm = (s: string) =>
   s.toLowerCase().replace(/[\s.,،؛:!?"'«»]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه");
 
 function Exam() {
   const { t, tr } = useI18n();
-  const [docId, setDocId] = useState("");
+  const [ids, setIds] = useState<string[]>([]);
   const [docs] = useDocs();
-  const doc = docs.find((d) => d.id === docId);
+  const sel = useMemo(() => docs.filter((d) => ids.includes(d.id)), [docs, ids]);
   const [mins, setMins] = useState(20);
   const [count, setCount] = useState(20);
   const [qs, setQs] = useState<Gradable[]>([]);
@@ -36,10 +37,19 @@ function Exam() {
   const [, setResults] = useLocal<QuizResult[]>(KEYS.quizResults, []);
   const savedRef = useRef(false);
 
-  const bank = useMemo(() => (doc ? readLocal<Q[]>(bankKey(doc.id), []).filter((q): q is Gradable => q.type === "mcq" || q.type === "fill") : []), [doc?.id, phase]);
+  const bank = useMemo(
+    () =>
+      sel.flatMap((d) =>
+        readLocal<Q[]>(bankKey(d.id), [])
+          .filter((q): q is Extract<Q, { type: "mcq" | "fill" }> => q.type === "mcq" || q.type === "fill")
+          .map((q) => ({ ...q, docId: d.id, docTitle: d.title })),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ids.join("+"), phase],
+  );
 
   const start = () => {
-    if (!doc) return;
+    if (!sel.length) return;
     if (bank.length < 3) {
       setErr(tr("ابنِ بنك الأسئلة من صفحة الاختبارات أولاً.", "Build the question bank from the Quizzes page first."));
       return;
@@ -53,6 +63,7 @@ function Exam() {
     setPhase("running");
   };
 
+
   const grade = (q: Gradable, a: string) =>
     q.type === "mcq"
       ? Number(a) === q.answer
@@ -64,13 +75,22 @@ function Exam() {
   const submit = () => {
     if (savedRef.current) return;
     savedRef.current = true;
+    const wrong: Gradable[] = [];
     qs.forEach((q, i) => {
       logActivity("answered");
       if (grade(q, ans[i] ?? "")) logActivity("correct");
+      else wrong.push(q);
     });
-    if (doc) setResults((p) => [...p, { id: uid(), docId: doc.id, docTitle: `${tr("امتحان", "Exam")}: ${doc.title}`, date: Date.now(), right, total: qs.length }]);
+    if (sel.length) {
+      const title = sel.length > 1 ? `${tr("امتحان شامل", "Full exam")}: ${sel.map((d) => d.title).join(" + ").slice(0, 60)}` : `${tr("امتحان", "Exam")}: ${sel[0]!.title}`;
+      setResults((p) => [...p, { id: uid(), docId: sel[0]!.id, docTitle: title, date: Date.now(), right, total: qs.length }]);
+      logWeakness(
+        wrong.slice(0, 15).map((q) => ({ docId: q.docId ?? sel[0]!.id, docTitle: q.docTitle ?? sel[0]!.title, topic: q.question, page: q.page, date: Date.now() })),
+      );
+    }
     setPhase("done");
   };
+
 
   useEffect(() => {
     if (phase !== "running") return;
@@ -94,10 +114,11 @@ function Exam() {
   if (phase === "setup")
     return (
       <div>
-        <PageTitle title={t("exam")} sub={tr("جو امتحان حقيقي: مؤقت تنازلي وبدون إجابات حتى التسليم.", "A real exam feel: countdown timer and no answers until you submit.")} />
+        <PageTitle title={t("exam")} sub={tr("جو امتحان حقيقي: اختر ملفاً أو عدة ملفات من نفس المادة.", "A real exam feel: pick one file or several from the same subject.")} />
         <div className="max-w-xl space-y-4 rounded-3xl border border-border bg-card p-6">
-          <DocPicker value={docId} onChange={setDocId} />
-          <div className="text-sm text-muted-foreground">{doc ? `${bank.length} ${tr("سؤال متاح في البنك", "questions available in the bank")}` : ""}</div>
+          <DocMultiPicker value={ids} onChange={setIds} />
+          <div className="text-sm text-muted-foreground">{sel.length ? `${bank.length} ${tr("سؤال متاح في البنك", "questions available in the bank")}` : ""}</div>
+
           <div>
             <div className="mb-2 font-semibold">{tr("مدة الامتحان", "Exam length")}</div>
             <div className="flex flex-wrap gap-2">
@@ -115,10 +136,11 @@ function Exam() {
             </div>
           </div>
           <ErrorNote error={err} />
-          <Btn onClick={start} disabled={!doc}><Timer className="h-4 w-4" /> {tr("ابدأ الامتحان", "Start exam")}</Btn>
-          {doc && bank.length < 3 ? (
-            <p className="text-sm text-muted-foreground">{tr("لا يوجد بنك أسئلة لهذا الملف بعد — ", "No question bank for this file yet — ")}<Link to="/quiz" className="font-semibold text-primary underline">{tr("ابنِه من هنا", "build it here")}</Link></p>
+          <Btn onClick={start} disabled={!sel.length}><Timer className="h-4 w-4" /> {tr("ابدأ الامتحان", "Start exam")}</Btn>
+          {sel.length && bank.length < 3 ? (
+            <p className="text-sm text-muted-foreground">{tr("لا يوجد بنك أسئلة لهذه الملفات بعد — ", "No question bank for these files yet — ")}<Link to="/quiz" className="font-semibold text-primary underline">{tr("ابنِه من هنا", "build it here")}</Link></p>
           ) : null}
+
         </div>
       </div>
     );
