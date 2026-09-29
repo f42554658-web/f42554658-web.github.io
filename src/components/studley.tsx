@@ -110,6 +110,67 @@ export function DocPicker({ value, onChange }: { value: string; onChange: (id: s
   );
 }
 
+/** All subject/group names: the ones the user created plus any used by a file. */
+export function useSubjects() {
+  const [docs] = useDocs();
+  const [saved, setSaved] = useLocal<string[]>(SUBJECTS_KEY, []);
+  const all = useMemo(() => {
+    const used = docs.map((d) => d.subject).filter((s): s is string => !!s);
+    return Array.from(new Set([...saved, ...used])).sort((a, b) => a.localeCompare(b));
+  }, [saved, docs]);
+  return [all, setSaved] as const;
+}
+
+/** Pick several files at once, filtered by subject, for a shared session. */
+export function DocMultiPicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
+  const [docs] = useDocs();
+  const { t, tr } = useI18n();
+  const [subjects] = useSubjects();
+  const [sub, setSub] = useState("*");
+  const list = useMemo(() => docs.filter((d) => sub === "*" || (d.subject ?? "") === sub), [docs, sub]);
+
+  if (!docs.length)
+    return (
+      <div className="rounded-2xl border border-dashed border-border p-6 text-center text-muted-foreground">
+        {t("noDocs")} <Link to="/library" className="font-semibold text-primary underline">{t("library")}</Link>
+      </div>
+    );
+
+  const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+
+  return (
+    <div className="w-full rounded-2xl border border-border bg-card p-3 md:w-96">
+      <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
+        <FolderOpen className="h-4 w-4 text-primary" /> {tr("اختر ملفاتك", "Choose your files")}
+        <span className="ms-auto text-xs font-normal text-muted-foreground">{value.length} {tr("محدد", "selected")}</span>
+      </div>
+      {subjects.length ? (
+        <div className="mb-2 flex flex-wrap gap-1.5">
+          {["*", ...subjects].map((s) => (
+            <button key={s} onClick={() => setSub(s)} className={`rounded-full border px-2.5 py-0.5 text-xs ${sub === s ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>
+              {s === "*" ? tr("كل المواد", "All subjects") : s}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div className="max-h-56 space-y-1 overflow-y-auto">
+        {list.map((d) => (
+          <label key={d.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
+            <input type="checkbox" checked={value.includes(d.id)} onChange={() => toggle(d.id)} className="h-4 w-4 accent-[var(--primary)]" />
+            <span className="flex-1 truncate">{d.title}</span>
+            {d.subject ? <span className="rounded-full bg-secondary px-2 text-[10px] text-secondary-foreground">{d.subject}</span> : null}
+          </label>
+        ))}
+      </div>
+      <div className="mt-2 flex gap-2 text-xs">
+        <button className="rounded-lg border border-border px-2 py-1 hover:bg-muted" onClick={() => onChange(list.map((d) => d.id))}>{tr("اختر الكل", "Select all")}</button>
+        <button className="rounded-lg border border-border px-2 py-1 hover:bg-muted" onClick={() => onChange([])}>{tr("إلغاء التحديد", "Clear")}</button>
+      </div>
+    </div>
+  );
+}
+
+
 export function Btn({ children, variant = "primary", className = "", ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "outline" }) {
   const v =
     variant === "primary"
