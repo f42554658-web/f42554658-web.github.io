@@ -161,9 +161,17 @@ Write a short markdown report: (1) "## مستواك" / "## Your level" one hones
           <DocPicker value={docId} onChange={setDocId} />
           <Btn onClick={gen} disabled={!doc || !!busy}><Sparkles className="h-4 w-4" /> {busy === "gen" ? `${t("working")} ${prog}` : qs.length ? tr("إعادة بناء البنك", "Rebuild bank") : tr("ابنِ بنك الأسئلة", "Build question bank")}</Btn>
           {done ? <Btn variant="outline" onClick={retry}>{tr("احفظ وابدأ من جديد", "Save & restart")}</Btn> : null}
+          {done ? <Btn variant="outline" onClick={makeReport} disabled={!!busy}><ClipboardList className="h-4 w-4" /> {busy === "report" ? t("working") : tr("تقرير مستواي", "My level report")}</Btn> : null}
         </div>
       </PageTitle>
       <ErrorNote error={err} />
+      {report ? (
+        <div className="mb-4 rounded-3xl border border-border bg-card p-5">
+          <Md text={report} />
+          <div className="mt-3"><SpeakButton text={report} /></div>
+        </div>
+      ) : null}
+
       {qs.length ? (
         <div className="mb-4 flex flex-wrap gap-2">
           {(["all", "mcq", "fill", "essay"] as const).map((f) => (
