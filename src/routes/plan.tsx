@@ -50,8 +50,9 @@ function Plan() {
   const [weak] = useLocal<Weakness[]>(WEAK_KEY, []);
   const [exam, setExam] = useState("");
   const [hours, setHours] = useState(2);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [read, setRead] = useLocal<Read | null>("studley.schedRead", null);
 
   const addImage = (f: File) => {
     const r = new FileReader();
@@ -62,8 +63,31 @@ function Plan() {
     r.readAsDataURL(f);
   };
 
-  const gen = async () => {
-    setBusy(true);
+  const imgPart = () => (sched.img ? [{ inline_data: { mime_type: sched.img.mime, data: sched.img.data } }] : []);
+
+  /** Read the timetable photo / notes and show what was understood. */
+  const scan = async () => {
+    setBusy("scan");
+    setErr(null);
+    try {
+      const prompt = `You are reading a student's own timetable. It may be a photo of a printed lecture/exam table or handwritten notes, plus typed text. Extract exactly what it says.
+Typed notes: ${sched.text || "none"}
+Return JSON {"busy":[string],"free":[string],"exams":[string],"notes":[string]} where busy = the hours/days they are occupied (lectures, work, sections), free = the day+time windows left for studying, exams = any exam or deadline dates you can see, notes = other useful remarks. Use short lines. ${langHint(lang)}`;
+      const r = await geminiJSON<Read>({ contents: [{ role: "user", parts: [{ text: prompt }, ...imgPart()] }] });
+      setRead(r);
+      const firstExam = r.exams?.map((s) => /(\d{4}-\d{2}-\d{2})/.exec(s)?.[1]).find(Boolean);
+      if (firstExam && !exam) setExam(firstExam);
+      return r;
+    } catch (e) {
+      setErr((e as Error).message);
+      return null;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const gen = async (info?: Read | null) => {
+    setBusy("plan");
     setErr(null);
     try {
       const stats = docs.map((d) => {
@@ -73,24 +97,34 @@ function Plan() {
       const done = plan.flatMap((d) => d.tasks.filter((x) => x.done).map((x) => x.text));
       const quiz = results.slice(0, 10).map((r) => `- "${r.docTitle}": ${r.right}/${r.total}`).join("\n") || "none";
       const weakTxt = weak.slice(0, 25).map((w) => `- "${w.docTitle}": ${w.topic}${w.page ? ` (p. ${w.page})` : ""}`).join("\n") || "none";
-      const prompt = `Today is ${new Date().toISOString().slice(0, 10)}. Exam date: ${exam}. Available: ${hours} hours/day.
+      const info2 = info ?? read;
+      const readTxt = info2
+        ? `Busy: ${(info2.busy ?? []).join("; ") || "-"}\nFree slots: ${(info2.free ?? []).join("; ") || "-"}\nExams/deadlines: ${(info2.exams ?? []).join("; ") || "-"}\nNotes: ${(info2.notes ?? []).join("; ") || "-"}`
+        : "not analysed yet";
+      const prompt = `Today is ${new Date().toISOString().slice(0, 10)}. Exam date: ${exam || "unknown"}. Available: ${hours} hours/day.
 Create an adaptive day-by-day study plan up to the exam (max 21 days). Respect the student's own timetable below: never schedule study during their busy hours, and fit sessions into their free slots. Prioritise their recorded weak points, then material with few mastered cards and many lapses. Mix reading, flashcard review, quizzes and pomodoro-sized tasks (25 min blocks) and add review days before the exam. Mention the weak topic and page number inside the task text when relevant.
 Already completed: ${done.join("; ") || "none"}.
+Timetable understood from their notes/photo:\n${readTxt}
 Recorded weak points:\n${weakTxt}
 Recent quiz scores:\n${quiz}
 Materials:\n${stats.join("\n") || "none"}
 Student's timetable (text): ${sched.text || "not provided"}${sched.img ? "\nA photo of their timetable is attached — read it carefully and use it." : ""}
 Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"text":string,"minutes":number}]}]}. ${langHint(lang)}`;
-      const parts: ({ text: string } | { inline_data: { mime_type: string; data: string } })[] = [{ text: prompt }];
-      if (sched.img) parts.push({ inline_data: { mime_type: sched.img.mime, data: sched.img.data } });
-      const r = await geminiJSON<{ days: Day[] }>({ contents: [{ role: "user", parts }] });
+      const r = await geminiJSON<{ days: Day[] }>({ contents: [{ role: "user", parts: [{ text: prompt }, ...imgPart()] }] });
       setPlan(r.days);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
+
+  /** One tap: read the photo/notes, then build the plan from them. */
+  const scanAndPlan = async () => {
+    const r = await scan();
+    if (r) await gen(r);
+  };
+
 
   const toggle = (di: number, ti: number) =>
     setPlan((p) => p.map((d, i) => (i !== di ? d : { ...d, tasks: d.tasks.map((x, j) => (j === ti ? { ...x, done: !x.done } : x)) })));
