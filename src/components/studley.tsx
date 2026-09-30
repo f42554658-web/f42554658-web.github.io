@@ -4,7 +4,9 @@ import { BookOpen, Brain, CalendarClock, Download, FolderOpen, GraduationCap, La
 import { useI18n } from "@/lib/i18n";
 import { KEYS, logActivity, SUBJECTS_KEY, useDocs, useLocal } from "@/lib/store";
 import { geminiSpeech, speechChunks, speechText } from "@/lib/gemini";
+import { mmss, usePomodoro } from "@/lib/pomodoro";
 import { downloadBackup, restoreBackup } from "@/lib/backup";
+
 
 
 const NAV = [
