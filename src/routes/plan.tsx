@@ -1,12 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { CalendarClock, ImagePlus, Pause, Play, RotateCcw, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { CalendarClock, ImagePlus, Pause, Play, RotateCcw, ScanText, Sparkles } from "lucide-react";
 import { Btn, ErrorNote, PageTitle } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, WEAK_KEY, useDocs, useLocal, type Card, type QuizResult, type Weakness } from "@/lib/store";
+import { mmss, usePomodoro } from "@/lib/pomodoro";
 
 import { geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
+
 
 export const Route = createFileRoute("/plan")({
   head: () => meta("خطة المذاكرة — Studley AI", "خطة مذاكرة تكيفية حسب موعد الامتحان ومستواك مع مؤقت بومودورو."),
