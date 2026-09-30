@@ -39,6 +39,8 @@ function Pomodoro() {
 
 
 type Schedule = { text: string; img?: { mime: string; data: string } };
+type Read = { busy?: string[]; free?: string[]; exams?: string[]; notes?: string[] };
+
 
 function Plan() {
   const { t, tr, lang } = useI18n();
