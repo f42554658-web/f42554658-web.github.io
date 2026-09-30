@@ -87,6 +87,8 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
+      <FocusBar />
+
       <main className="mx-auto max-w-6xl px-4 pb-40 pt-6 lg:pb-10">
         {ready && !key && !onHome ? (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent-strong/40 bg-accent p-4 text-accent-foreground">
