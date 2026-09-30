@@ -17,47 +17,24 @@ type Day = { date: string; tasks: { text: string; minutes: number; done?: boolea
 
 function Pomodoro() {
   const { tr } = useI18n();
-  const [mode, setMode] = useState<"focus" | "break">("focus");
-  const total = mode === "focus" ? 25 * 60 : 5 * 60;
-  const [left, setLeft] = useState(total);
-  const [run, setRun] = useState(false);
-  const [count, setCount] = useLocal<number>("studley.pomos", 0);
-  const [, setFocus] = useLocal<Record<string, number>>(KEYS.focus, {});
-  useEffect(() => {
-    if (!run) return;
-    const id = setInterval(() => setLeft((l) => l - 1), 1000);
-    return () => clearInterval(id);
-  }, [run]);
-  useEffect(() => {
-    if (left > 0) return;
-    if (mode === "focus") {
-      setCount((c) => c + 1);
-      const day = new Date().toISOString().slice(0, 10);
-      setFocus((f) => ({ ...f, [day]: (f[day] ?? 0) + 25 }));
-    }
-    const next = mode === "focus" ? "break" : "focus";
-    setMode(next);
-    setLeft(next === "focus" ? 25 * 60 : 5 * 60);
-    try { new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=").play(); } catch { /* noop */ }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [left]);
-  const pct = 1 - left / total;
-  const mm = String(Math.floor(Math.max(left, 0) / 60)).padStart(2, "0");
-  const ss = String(Math.max(left, 0) % 60).padStart(2, "0");
+  const p = usePomodoro();
+  const pct = 1 - p.left / p.total;
   return (
     <div className="rounded-3xl border border-border bg-card p-6 text-center">
-      <div className="mb-2 text-sm font-semibold text-muted-foreground">{mode === "focus" ? tr("تركيز", "Focus") : tr("استراحة", "Break")}</div>
-      <div className="relative mx-auto grid h-48 w-48 place-items-center rounded-full" style={{ background: `conic-gradient(var(--${mode === "focus" ? "primary" : "accent-strong"}) ${pct * 360}deg, var(--muted) 0)` }}>
-        <div className="grid h-40 w-40 place-items-center rounded-full bg-card font-display text-4xl font-bold" dir="ltr">{mm}:{ss}</div>
+      <div className="mb-2 text-sm font-semibold text-muted-foreground">{p.mode === "focus" ? tr("تركيز", "Focus") : tr("استراحة", "Break")}</div>
+      <div className="relative mx-auto grid h-48 w-48 place-items-center rounded-full" style={{ background: `conic-gradient(var(--${p.mode === "focus" ? "primary" : "accent-strong"}) ${pct * 360}deg, var(--muted) 0)` }}>
+        <div className="grid h-40 w-40 place-items-center rounded-full bg-card font-display text-4xl font-bold" dir="ltr">{mmss(p.left)}</div>
       </div>
       <div className="mt-4 flex justify-center gap-2">
-        <Btn onClick={() => setRun(!run)}>{run ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</Btn>
-        <Btn variant="outline" onClick={() => { setRun(false); setLeft(total); }}><RotateCcw className="h-4 w-4" /></Btn>
+        <Btn onClick={p.toggle}>{p.running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</Btn>
+        <Btn variant="outline" onClick={p.reset}><RotateCcw className="h-4 w-4" /></Btn>
       </div>
-      <div className="mt-3 text-sm text-muted-foreground">{tr("جلسات مكتملة:", "Sessions done:")} {count}</div>
+      <p className="mt-3 text-xs text-muted-foreground">{tr("المؤقت يكمل معك في كل الصفحات.", "The timer keeps running on every page.")}</p>
+      <div className="mt-1 text-sm text-muted-foreground">{tr("جلسات مكتملة:", "Sessions done:")} {p.count}</div>
     </div>
   );
 }
+
 
 type Schedule = { text: string; img?: { mime: string; data: string } };
 
