@@ -77,16 +77,45 @@ function MindMap() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
   const [openSet, setOpenSet] = useState<Record<string, boolean>>({});
   const [pick, setPick] = useState<Node | null>(null);
   const [q, setQ] = useState("");
+  // Panning writes the transform straight to the DOM inside one animation
+  // frame, so dragging a big map never re-renders the branches.
+  const innerRef = useRef<HTMLDivElement | null>(null);
+  const panRef = useRef({ x: 0, y: 0 });
+  const zoomRef = useRef(1);
+  const frameRef = useRef(0);
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const nav = useNavigate();
 
+  const apply = () => {
+    const el = innerRef.current;
+    if (el) el.style.transform = `translate3d(${panRef.current.x}px, ${panRef.current.y}px, 0) scale(${zoomRef.current})`;
+  };
+  const schedule = () => {
+    if (frameRef.current) return;
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = 0;
+      apply();
+    });
+  };
+  useEffect(() => {
+    zoomRef.current = zoom;
+    apply();
+  }, [zoom]);
+  const resetView = () => {
+    panRef.current = { x: 0, y: 0 };
+    zoomRef.current = 1;
+    setZoom(1);
+    apply();
+  };
+
   const map = maps[docId];
   const doc = docs.find((d) => d.id === docId);
-  useEffect(() => { setPick(null); setOpenSet({}); setZoom(1); setPan({ x: 0, y: 0 }); }, [docId]);
+  useEffect(() => { setPick(null); setOpenSet({}); resetView(); }, [docId]);
+  useEffect(() => { apply(); }, [map, openSet]);
+
 
   const gen = async () => {
     if (!doc) return;
