@@ -139,7 +139,7 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"text":string,"minutes":numb
         <div className="mb-4 flex flex-wrap items-end gap-3 rounded-3xl border border-border bg-card p-4">
           <label className="text-sm">{tr("موعد الامتحان", "Exam date")}<input type="date" value={exam} onChange={(e) => setExam(e.target.value)} className="mt-1 block rounded-xl border border-input bg-background px-3 py-2" /></label>
           <label className="text-sm">{tr("ساعات يومياً", "Hours/day")}<input type="number" min={1} max={12} value={hours} onChange={(e) => setHours(+e.target.value)} className="mt-1 block w-24 rounded-xl border border-input bg-background px-3 py-2" /></label>
-          <Btn onClick={gen} disabled={!exam || busy}><Sparkles className="h-4 w-4" /> {busy ? t("working") : plan.length ? tr("أعد التكييف حسب مستواي", "Re-adapt to my level") : t("generate")}</Btn>
+          <Btn onClick={() => void gen()} disabled={!exam || !!busy}><Sparkles className="h-4 w-4" /> {busy === "plan" ? t("working") : plan.length ? tr("أعد التكييف حسب مستواي", "Re-adapt to my level") : t("generate")}</Btn>
         </div>
         <div className="mb-4 rounded-3xl border border-border bg-card p-4">
           <div className="mb-2 flex items-center gap-2 font-semibold"><CalendarClock className="h-4 w-4 text-primary" /> {tr("جدولي (كتابة أو صورة أو الاثنين)", "My timetable (text, photo, or both)")}</div>
