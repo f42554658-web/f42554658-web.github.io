@@ -1,12 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { CalendarClock, ImagePlus, Pause, Play, RotateCcw, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { CalendarClock, ImagePlus, Pause, Play, RotateCcw, ScanText, Sparkles } from "lucide-react";
 import { Btn, ErrorNote, PageTitle } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, WEAK_KEY, useDocs, useLocal, type Card, type QuizResult, type Weakness } from "@/lib/store";
+import { mmss, usePomodoro } from "@/lib/pomodoro";
 
 import { geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
+
 
 export const Route = createFileRoute("/plan")({
   head: () => meta("خطة المذاكرة — Studley AI", "خطة مذاكرة تكيفية حسب موعد الامتحان ومستواك مع مؤقت بومودورو."),
@@ -17,49 +19,28 @@ type Day = { date: string; tasks: { text: string; minutes: number; done?: boolea
 
 function Pomodoro() {
   const { tr } = useI18n();
-  const [mode, setMode] = useState<"focus" | "break">("focus");
-  const total = mode === "focus" ? 25 * 60 : 5 * 60;
-  const [left, setLeft] = useState(total);
-  const [run, setRun] = useState(false);
-  const [count, setCount] = useLocal<number>("studley.pomos", 0);
-  const [, setFocus] = useLocal<Record<string, number>>(KEYS.focus, {});
-  useEffect(() => {
-    if (!run) return;
-    const id = setInterval(() => setLeft((l) => l - 1), 1000);
-    return () => clearInterval(id);
-  }, [run]);
-  useEffect(() => {
-    if (left > 0) return;
-    if (mode === "focus") {
-      setCount((c) => c + 1);
-      const day = new Date().toISOString().slice(0, 10);
-      setFocus((f) => ({ ...f, [day]: (f[day] ?? 0) + 25 }));
-    }
-    const next = mode === "focus" ? "break" : "focus";
-    setMode(next);
-    setLeft(next === "focus" ? 25 * 60 : 5 * 60);
-    try { new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=").play(); } catch { /* noop */ }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [left]);
-  const pct = 1 - left / total;
-  const mm = String(Math.floor(Math.max(left, 0) / 60)).padStart(2, "0");
-  const ss = String(Math.max(left, 0) % 60).padStart(2, "0");
+  const p = usePomodoro();
+  const pct = 1 - p.left / p.total;
   return (
     <div className="rounded-3xl border border-border bg-card p-6 text-center">
-      <div className="mb-2 text-sm font-semibold text-muted-foreground">{mode === "focus" ? tr("تركيز", "Focus") : tr("استراحة", "Break")}</div>
-      <div className="relative mx-auto grid h-48 w-48 place-items-center rounded-full" style={{ background: `conic-gradient(var(--${mode === "focus" ? "primary" : "accent-strong"}) ${pct * 360}deg, var(--muted) 0)` }}>
-        <div className="grid h-40 w-40 place-items-center rounded-full bg-card font-display text-4xl font-bold" dir="ltr">{mm}:{ss}</div>
+      <div className="mb-2 text-sm font-semibold text-muted-foreground">{p.mode === "focus" ? tr("تركيز", "Focus") : tr("استراحة", "Break")}</div>
+      <div className="relative mx-auto grid h-48 w-48 place-items-center rounded-full" style={{ background: `conic-gradient(var(--${p.mode === "focus" ? "primary" : "accent-strong"}) ${pct * 360}deg, var(--muted) 0)` }}>
+        <div className="grid h-40 w-40 place-items-center rounded-full bg-card font-display text-4xl font-bold" dir="ltr">{mmss(p.left)}</div>
       </div>
       <div className="mt-4 flex justify-center gap-2">
-        <Btn onClick={() => setRun(!run)}>{run ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</Btn>
-        <Btn variant="outline" onClick={() => { setRun(false); setLeft(total); }}><RotateCcw className="h-4 w-4" /></Btn>
+        <Btn onClick={p.toggle}>{p.running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</Btn>
+        <Btn variant="outline" onClick={p.reset}><RotateCcw className="h-4 w-4" /></Btn>
       </div>
-      <div className="mt-3 text-sm text-muted-foreground">{tr("جلسات مكتملة:", "Sessions done:")} {count}</div>
+      <p className="mt-3 text-xs text-muted-foreground">{tr("المؤقت يكمل معك في كل الصفحات.", "The timer keeps running on every page.")}</p>
+      <div className="mt-1 text-sm text-muted-foreground">{tr("جلسات مكتملة:", "Sessions done:")} {p.count}</div>
     </div>
   );
 }
 
+
 type Schedule = { text: string; img?: { mime: string; data: string } };
+type Read = { busy?: string[]; free?: string[]; exams?: string[]; notes?: string[] };
+
 
 function Plan() {
   const { t, tr, lang } = useI18n();
@@ -71,8 +52,9 @@ function Plan() {
   const [weak] = useLocal<Weakness[]>(WEAK_KEY, []);
   const [exam, setExam] = useState("");
   const [hours, setHours] = useState(2);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [read, setRead] = useLocal<Read | null>("studley.schedRead", null);
 
   const addImage = (f: File) => {
     const r = new FileReader();
@@ -83,8 +65,31 @@ function Plan() {
     r.readAsDataURL(f);
   };
 
-  const gen = async () => {
-    setBusy(true);
+  const imgPart = () => (sched.img ? [{ inline_data: { mime_type: sched.img.mime, data: sched.img.data } }] : []);
+
+  /** Read the timetable photo / notes and show what was understood. */
+  const scan = async () => {
+    setBusy("scan");
+    setErr(null);
+    try {
+      const prompt = `You are reading a student's own timetable. It may be a photo of a printed lecture/exam table or handwritten notes, plus typed text. Extract exactly what it says.
+Typed notes: ${sched.text || "none"}
+Return JSON {"busy":[string],"free":[string],"exams":[string],"notes":[string]} where busy = the hours/days they are occupied (lectures, work, sections), free = the day+time windows left for studying, exams = any exam or deadline dates you can see, notes = other useful remarks. Use short lines. ${langHint(lang)}`;
+      const r = await geminiJSON<Read>({ contents: [{ role: "user", parts: [{ text: prompt }, ...imgPart()] }] });
+      setRead(r);
+      const firstExam = r.exams?.map((s) => /(\d{4}-\d{2}-\d{2})/.exec(s)?.[1]).find(Boolean);
+      if (firstExam && !exam) setExam(firstExam);
+      return r;
+    } catch (e) {
+      setErr((e as Error).message);
+      return null;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const gen = async (info?: Read | null) => {
+    setBusy("plan");
     setErr(null);
     try {
       const stats = docs.map((d) => {
@@ -94,24 +99,34 @@ function Plan() {
       const done = plan.flatMap((d) => d.tasks.filter((x) => x.done).map((x) => x.text));
       const quiz = results.slice(0, 10).map((r) => `- "${r.docTitle}": ${r.right}/${r.total}`).join("\n") || "none";
       const weakTxt = weak.slice(0, 25).map((w) => `- "${w.docTitle}": ${w.topic}${w.page ? ` (p. ${w.page})` : ""}`).join("\n") || "none";
-      const prompt = `Today is ${new Date().toISOString().slice(0, 10)}. Exam date: ${exam}. Available: ${hours} hours/day.
+      const info2 = info ?? read;
+      const readTxt = info2
+        ? `Busy: ${(info2.busy ?? []).join("; ") || "-"}\nFree slots: ${(info2.free ?? []).join("; ") || "-"}\nExams/deadlines: ${(info2.exams ?? []).join("; ") || "-"}\nNotes: ${(info2.notes ?? []).join("; ") || "-"}`
+        : "not analysed yet";
+      const prompt = `Today is ${new Date().toISOString().slice(0, 10)}. Exam date: ${exam || "unknown"}. Available: ${hours} hours/day.
 Create an adaptive day-by-day study plan up to the exam (max 21 days). Respect the student's own timetable below: never schedule study during their busy hours, and fit sessions into their free slots. Prioritise their recorded weak points, then material with few mastered cards and many lapses. Mix reading, flashcard review, quizzes and pomodoro-sized tasks (25 min blocks) and add review days before the exam. Mention the weak topic and page number inside the task text when relevant.
 Already completed: ${done.join("; ") || "none"}.
+Timetable understood from their notes/photo:\n${readTxt}
 Recorded weak points:\n${weakTxt}
 Recent quiz scores:\n${quiz}
 Materials:\n${stats.join("\n") || "none"}
 Student's timetable (text): ${sched.text || "not provided"}${sched.img ? "\nA photo of their timetable is attached — read it carefully and use it." : ""}
 Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"text":string,"minutes":number}]}]}. ${langHint(lang)}`;
-      const parts: ({ text: string } | { inline_data: { mime_type: string; data: string } })[] = [{ text: prompt }];
-      if (sched.img) parts.push({ inline_data: { mime_type: sched.img.mime, data: sched.img.data } });
-      const r = await geminiJSON<{ days: Day[] }>({ contents: [{ role: "user", parts }] });
+      const r = await geminiJSON<{ days: Day[] }>({ contents: [{ role: "user", parts: [{ text: prompt }, ...imgPart()] }] });
       setPlan(r.days);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
+
+  /** One tap: read the photo/notes, then build the plan from them. */
+  const scanAndPlan = async () => {
+    const r = await scan();
+    if (r) await gen(r);
+  };
+
 
   const toggle = (di: number, ti: number) =>
     setPlan((p) => p.map((d, i) => (i !== di ? d : { ...d, tasks: d.tasks.map((x, j) => (j === ti ? { ...x, done: !x.done } : x)) })));
@@ -124,7 +139,7 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"text":string,"minutes":numb
         <div className="mb-4 flex flex-wrap items-end gap-3 rounded-3xl border border-border bg-card p-4">
           <label className="text-sm">{tr("موعد الامتحان", "Exam date")}<input type="date" value={exam} onChange={(e) => setExam(e.target.value)} className="mt-1 block rounded-xl border border-input bg-background px-3 py-2" /></label>
           <label className="text-sm">{tr("ساعات يومياً", "Hours/day")}<input type="number" min={1} max={12} value={hours} onChange={(e) => setHours(+e.target.value)} className="mt-1 block w-24 rounded-xl border border-input bg-background px-3 py-2" /></label>
-          <Btn onClick={gen} disabled={!exam || busy}><Sparkles className="h-4 w-4" /> {busy ? t("working") : plan.length ? tr("أعد التكييف حسب مستواي", "Re-adapt to my level") : t("generate")}</Btn>
+          <Btn onClick={() => void gen()} disabled={!exam || !!busy}><Sparkles className="h-4 w-4" /> {busy === "plan" ? t("working") : plan.length ? tr("أعد التكييف حسب مستواي", "Re-adapt to my level") : t("generate")}</Btn>
         </div>
         <div className="mb-4 rounded-3xl border border-border bg-card p-4">
           <div className="mb-2 flex items-center gap-2 font-semibold"><CalendarClock className="h-4 w-4 text-primary" /> {tr("جدولي (كتابة أو صورة أو الاثنين)", "My timetable (text, photo, or both)")}</div>
@@ -143,11 +158,35 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"text":string,"minutes":numb
             {sched.img ? (
               <>
                 <img src={`data:${sched.img.mime};base64,${sched.img.data}`} alt="timetable" className="h-16 rounded-lg border border-border object-cover" />
-                <Btn variant="ghost" onClick={() => setSched((p) => ({ text: p.text }))}>{tr("احذف الصورة", "Remove photo")}</Btn>
+                <Btn variant="ghost" onClick={() => { setSched((p) => ({ text: p.text })); setRead(null); }}>{tr("احذف الصورة", "Remove photo")}</Btn>
               </>
             ) : null}
           </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Btn onClick={() => void scanAndPlan()} disabled={!!busy || (!sched.img && !sched.text.trim())}>
+              <ScanText className="h-4 w-4" /> {busy === "scan" ? tr("جارٍ قراءة الجدول…", "Reading your timetable…") : busy === "plan" ? t("working") : tr("حلّل الجدول ونظّم خطتي فوراً", "Analyse my timetable & build the plan")}
+            </Btn>
+            <Btn variant="outline" onClick={() => void scan()} disabled={!!busy || (!sched.img && !sched.text.trim())}>{tr("حلّل فقط", "Analyse only")}</Btn>
+          </div>
+          {read ? (
+            <div className="mt-3 grid gap-2 rounded-2xl bg-secondary p-3 text-sm text-secondary-foreground sm:grid-cols-2">
+              {([
+                [tr("أوقات انشغالك", "Your busy hours"), read.busy],
+                [tr("أوقات فراغك", "Your free windows"), read.free],
+                [tr("امتحانات ومواعيد", "Exams & deadlines"), read.exams],
+                [tr("ملاحظات", "Notes"), read.notes],
+              ] as const).map(([label, list]) =>
+                list?.length ? (
+                  <div key={label}>
+                    <div className="font-semibold">{label}</div>
+                    <ul className="list-disc ps-5">{list.slice(0, 8).map((x, i) => <li key={i}>{x}</li>)}</ul>
+                  </div>
+                ) : null,
+              )}
+            </div>
+          ) : null}
         </div>
+
         {weak.length ? (
           <div className="mb-4 rounded-3xl border border-border bg-card p-4">
             <div className="mb-2 font-semibold">{tr("نقاط ضعفي المسجّلة", "My recorded weak points")}</div>

@@ -77,16 +77,45 @@ function MindMap() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
   const [openSet, setOpenSet] = useState<Record<string, boolean>>({});
   const [pick, setPick] = useState<Node | null>(null);
   const [q, setQ] = useState("");
+  // Panning writes the transform straight to the DOM inside one animation
+  // frame, so dragging a big map never re-renders the branches.
+  const innerRef = useRef<HTMLDivElement | null>(null);
+  const panRef = useRef({ x: 0, y: 0 });
+  const zoomRef = useRef(1);
+  const frameRef = useRef(0);
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const nav = useNavigate();
 
+  const apply = () => {
+    const el = innerRef.current;
+    if (el) el.style.transform = `translate3d(${panRef.current.x}px, ${panRef.current.y}px, 0) scale(${zoomRef.current})`;
+  };
+  const schedule = () => {
+    if (frameRef.current) return;
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = 0;
+      apply();
+    });
+  };
+  useEffect(() => {
+    zoomRef.current = zoom;
+    apply();
+  }, [zoom]);
+  const resetView = () => {
+    panRef.current = { x: 0, y: 0 };
+    zoomRef.current = 1;
+    setZoom(1);
+    apply();
+  };
+
   const map = maps[docId];
   const doc = docs.find((d) => d.id === docId);
-  useEffect(() => { setPick(null); setOpenSet({}); setZoom(1); setPan({ x: 0, y: 0 }); }, [docId]);
+  useEffect(() => { setPick(null); setOpenSet({}); resetView(); }, [docId]);
+  useEffect(() => { apply(); }, [map, openSet]);
+
 
   const gen = async () => {
     if (!doc) return;
@@ -134,7 +163,7 @@ function MindMap() {
             <button onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.1).toFixed(2)))} className="rounded-lg p-1 hover:bg-muted"><Minus className="h-4 w-4" /></button>
             <span className="w-12 text-center text-sm">{Math.round(zoom * 100)}%</span>
             <button onClick={() => setZoom((z) => Math.min(2, +(z + 0.1).toFixed(2)))} className="rounded-lg p-1 hover:bg-muted"><Plus className="h-4 w-4" /></button>
-            <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} className="rounded-lg p-1 hover:bg-muted" title={tr("إعادة الضبط", "Reset")}><Maximize2 className="h-4 w-4" /></button>
+            <button onClick={resetView} className="rounded-lg p-1 hover:bg-muted" title={tr("إعادة الضبط", "Reset")}><Maximize2 className="h-4 w-4" /></button>
           </div>
           <Btn variant="outline" onClick={() => setAll(true)}>{tr("افرد الكل", "Expand all")}</Btn>
           <Btn variant="outline" onClick={() => setAll(false)}>{tr("اطوِ الكل", "Collapse all")}</Btn>
@@ -147,23 +176,34 @@ function MindMap() {
       ) : null}
       <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
         <div
-          className="relative h-[34rem] cursor-grab overflow-hidden rounded-3xl border border-border bg-card active:cursor-grabbing"
-          onPointerDown={(e) => { drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }; }}
+          className="relative h-[34rem] cursor-grab touch-none overflow-hidden rounded-3xl border border-border bg-card active:cursor-grabbing"
+          onPointerDown={(e) => {
+            drag.current = { x: e.clientX, y: e.clientY, px: panRef.current.x, py: panRef.current.y };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
           onPointerMove={(e) => {
             const d = drag.current;
-            if (d) setPan({ x: d.px + (e.clientX - d.x), y: d.py + (e.clientY - d.y) });
+            if (!d) return;
+            panRef.current = { x: d.px + (e.clientX - d.x), y: d.py + (e.clientY - d.y) };
+            schedule();
           }}
-          onPointerUp={() => { drag.current = null; }}
-          onPointerLeave={() => { drag.current = null; }}
+          onPointerUp={(e) => { drag.current = null; e.currentTarget.releasePointerCapture(e.pointerId); }}
+          onPointerCancel={() => { drag.current = null; }}
+          onWheel={(e) => {
+            if (!e.ctrlKey) return;
+            e.preventDefault();
+            setZoom((z) => Math.min(2, Math.max(0.4, +(z - e.deltaY * 0.002).toFixed(2))));
+          }}
         >
           {map ? (
-            <div className="absolute p-6" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: "top left" }}>
+            <div ref={innerRef} className="absolute p-6 will-change-transform" style={{ transform: `translate3d(${panRef.current.x}px, ${panRef.current.y}px, 0) scale(${zoom})`, transformOrigin: "top left" }}>
               <ul><Branch n={map} depth={0} path="0" openSet={openSet} setOpen={(p, v) => setOpenSet((o) => ({ ...o, [p]: v }))} onPick={setPick} q={q} /></ul>
             </div>
           ) : (
             <p className="grid h-full place-items-center px-6 text-center text-muted-foreground">{tr("ولّد خريطة للمستند المختار.", "Generate a map for the selected document.")}</p>
           )}
         </div>
+
         <div className="rounded-3xl border border-border bg-card p-4">
           {pick ? (
             <div>

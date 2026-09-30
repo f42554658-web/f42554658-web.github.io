@@ -1,10 +1,12 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Brain, CalendarClock, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Languages, KeyRound } from "lucide-react";
+import { BookOpen, Brain, CalendarClock, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, Play, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Languages, KeyRound } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, logActivity, SUBJECTS_KEY, useDocs, useLocal } from "@/lib/store";
 import { geminiSpeech, speechChunks, speechText } from "@/lib/gemini";
+import { mmss, usePomodoro } from "@/lib/pomodoro";
 import { downloadBackup, restoreBackup } from "@/lib/backup";
+
 
 
 const NAV = [
@@ -17,6 +19,35 @@ const NAV = [
   { to: "/plan", k: "plan", icon: CalendarClock },
   { to: "/progress", k: "progress", icon: TrendingUp },
 ] as const;
+
+/** Always-visible focus timer: keeps counting while moving between pages. */
+export function FocusBar() {
+  const { tr } = useI18n();
+  const p = usePomodoro();
+  const idle = !p.running && p.left >= p.total;
+  if (idle) return null;
+  const pct = 1 - p.left / p.total;
+  return (
+    <div className="sticky top-[57px] z-20 border-b border-border bg-secondary/95 backdrop-blur print:hidden">
+      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2 text-secondary-foreground">
+        <Timer className="h-4 w-4 shrink-0" />
+        <span className="text-xs font-semibold">{p.mode === "focus" ? tr("تركيز", "Focus") : tr("استراحة", "Break")}</span>
+        <span className="font-display text-lg font-bold tabular-nums" dir="ltr">{mmss(p.left)}</span>
+        <div className="mx-1 h-1.5 flex-1 overflow-hidden rounded-full bg-background/60">
+          <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${pct * 100}%` }} />
+        </div>
+        <button onClick={p.toggle} className="rounded-lg p-1.5 hover:bg-background/60" title={p.running ? tr("إيقاف مؤقت", "Pause") : tr("تشغيل", "Resume")}>
+          {p.running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+        </button>
+        <button onClick={p.reset} className="rounded-lg p-1.5 hover:bg-background/60" title={tr("إعادة الضبط", "Reset")}>
+          <RotateCcw className="h-4 w-4" />
+        </button>
+        <span className="hidden text-xs sm:inline">{tr("جلسات:", "Sessions:")} {p.count}</span>
+      </div>
+    </div>
+  );
+}
+
 
 export function Shell({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useI18n();
@@ -56,6 +87,8 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
+      <FocusBar />
+
       <main className="mx-auto max-w-6xl px-4 pb-40 pt-6 lg:pb-10">
         {ready && !key && !onHome ? (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent-strong/40 bg-accent p-4 text-accent-foreground">
