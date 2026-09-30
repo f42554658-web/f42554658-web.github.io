@@ -158,11 +158,35 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"text":string,"minutes":numb
             {sched.img ? (
               <>
                 <img src={`data:${sched.img.mime};base64,${sched.img.data}`} alt="timetable" className="h-16 rounded-lg border border-border object-cover" />
-                <Btn variant="ghost" onClick={() => setSched((p) => ({ text: p.text }))}>{tr("احذف الصورة", "Remove photo")}</Btn>
+                <Btn variant="ghost" onClick={() => { setSched((p) => ({ text: p.text })); setRead(null); }}>{tr("احذف الصورة", "Remove photo")}</Btn>
               </>
             ) : null}
           </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Btn onClick={() => void scanAndPlan()} disabled={!!busy || (!sched.img && !sched.text.trim())}>
+              <ScanText className="h-4 w-4" /> {busy === "scan" ? tr("جارٍ قراءة الجدول…", "Reading your timetable…") : busy === "plan" ? t("working") : tr("حلّل الجدول ونظّم خطتي فوراً", "Analyse my timetable & build the plan")}
+            </Btn>
+            <Btn variant="outline" onClick={() => void scan()} disabled={!!busy || (!sched.img && !sched.text.trim())}>{tr("حلّل فقط", "Analyse only")}</Btn>
+          </div>
+          {read ? (
+            <div className="mt-3 grid gap-2 rounded-2xl bg-secondary p-3 text-sm text-secondary-foreground sm:grid-cols-2">
+              {([
+                [tr("أوقات انشغالك", "Your busy hours"), read.busy],
+                [tr("أوقات فراغك", "Your free windows"), read.free],
+                [tr("امتحانات ومواعيد", "Exams & deadlines"), read.exams],
+                [tr("ملاحظات", "Notes"), read.notes],
+              ] as const).map(([label, list]) =>
+                list?.length ? (
+                  <div key={label}>
+                    <div className="font-semibold">{label}</div>
+                    <ul className="list-disc ps-5">{list.slice(0, 8).map((x, i) => <li key={i}>{x}</li>)}</ul>
+                  </div>
+                ) : null,
+              )}
+            </div>
+          ) : null}
         </div>
+
         {weak.length ? (
           <div className="mb-4 rounded-3xl border border-border bg-card p-4">
             <div className="mb-2 font-semibold">{tr("نقاط ضعفي المسجّلة", "My recorded weak points")}</div>
