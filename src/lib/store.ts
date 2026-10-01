@@ -149,3 +149,36 @@ export function weaknessSummary(max = 25) {
     .join("\n");
 }
 
+
+/** Mistake notebook: every objective question the user got wrong, until mastered. */
+export type Mistake = {
+  id: string;
+  docId: string;
+  docTitle: string;
+  type: "mcq" | "fill";
+  question: string;
+  options?: string[] | undefined;
+  answer: number | string;
+  explanation?: string | undefined;
+  page?: number | undefined;
+  yours?: string | undefined;
+  streak: number;
+  misses: number;
+  date: number;
+};
+export const MISTAKES_KEY = "studley.mistakes";
+type MQ = { type: string; question: string; options?: string[]; answer?: number | string; explanation?: string; page?: number };
+export function logMistake(q: MQ, doc: { id: string; title: string }, yours?: string) {
+  if (typeof window === "undefined" || (q.type !== "mcq" && q.type !== "fill") || q.answer === undefined) return;
+  const all = readLocal<Mistake[]>(MISTAKES_KEY, []);
+  const ex = all.find((m) => m.question === q.question && m.docId === doc.id);
+  if (ex) {
+    ex.misses++;
+    ex.streak = 0;
+    ex.date = Date.now();
+    ex.yours = yours;
+  } else {
+    all.unshift({ id: uid(), docId: doc.id, docTitle: doc.title, type: q.type, question: q.question, options: q.options, answer: q.answer, explanation: q.explanation, page: q.page, yours, streak: 0, misses: 1, date: Date.now() });
+  }
+  writeLocal(MISTAKES_KEY, all.slice(0, 300));
+}
