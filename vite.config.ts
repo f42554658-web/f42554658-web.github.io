@@ -22,7 +22,9 @@ export default defineConfig({
         devOptions: { enabled: false },
         filename: "sw.js",
         manifest: false,
+        outDir: "dist/client",
         workbox: {
+          globDirectory: "dist/client",
           globPatterns: ["**/*.{js,css,woff2,svg,ico,png,mjs}"],
           navigateFallback: null,
           cleanupOutdatedCaches: true,
