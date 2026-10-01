@@ -167,7 +167,7 @@ export type Mistake = {
   date: number;
 };
 export const MISTAKES_KEY = "studley.mistakes";
-type MQ = { type: string; question: string; options?: string[]; answer?: number | string; explanation?: string; page?: number };
+type MQ = { type: string; question: string; options?: string[] | undefined; answer?: number | string | undefined; explanation?: string | undefined; page?: number | undefined };
 export function logMistake(q: MQ, doc: { id: string; title: string }, yours?: string) {
   if (typeof window === "undefined" || (q.type !== "mcq" && q.type !== "fill") || q.answer === undefined) return;
   const all = readLocal<Mistake[]>(MISTAKES_KEY, []);
