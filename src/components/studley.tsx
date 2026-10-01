@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Brain, CalendarClock, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, Play, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Languages, KeyRound } from "lucide-react";
+import { BookOpen, Brain, CalendarClock, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, Play, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Target, Languages, KeyRound } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, logActivity, SUBJECTS_KEY, useDocs, useLocal } from "@/lib/store";
 import { geminiSpeech, speechChunks, speechText } from "@/lib/gemini";
@@ -15,6 +15,7 @@ const NAV = [
   { to: "/flashcards", k: "flashcards", icon: Layers },
   { to: "/quiz", k: "quiz", icon: ListChecks },
   { to: "/exam", k: "exam", icon: Timer },
+  { to: "/drill", k: "drill", icon: Target },
   { to: "/mindmap", k: "mindmap", icon: Network },
   { to: "/plan", k: "plan", icon: CalendarClock },
   { to: "/progress", k: "progress", icon: TrendingUp },
@@ -98,7 +99,7 @@ export function Shell({ children }: { children: ReactNode }) {
         ) : null}
         {children}
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border bg-background lg:hidden print:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-background lg:hidden print:hidden">
         {NAV.map((n) => (
           <Link key={n.to} to={n.to} className="flex flex-col items-center gap-1 py-2 text-[10px] text-muted-foreground" activeProps={{ className: "!text-primary font-semibold" }}>
             <n.icon className="h-5 w-5" />
