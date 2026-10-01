@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, ClipboardList, Sparkles, XCircle } from "lucide-react";
 import { Btn, DocPicker, ErrorNote, Md, PageTitle, SpeakButton } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { bankKey, KEYS, logActivity, logWeakness, readLocal, uid, useDocs, useLocal, writeLocal, docContext, type Doc, type QuizResult } from "@/lib/store";
+import { bankKey, KEYS, logActivity, logMistake, logWeakness, readLocal, uid, useDocs, useLocal, writeLocal, docContext, type Doc, type QuizResult } from "@/lib/store";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 
 import { meta } from "@/lib/meta";
@@ -76,10 +76,11 @@ function Quiz() {
     }
   };
 
-  const record = (ok: boolean, q?: Q) => {
+  const record = (ok: boolean, q?: Q, yours?: string) => {
     logActivity("answered");
     if (ok) logActivity("correct");
-    else if (q && doc) logWeakness([{ docId: doc.id, docTitle: doc.title, topic: q.question, page: q.page, date: Date.now() }]);
+    else if (q && doc) logMistake(q as never, doc, yours);
+    if (!ok && q && doc) logWeakness([{ docId: doc.id, docTitle: doc.title, topic: q.question, page: q.page, date: Date.now() }]);
   };
 
 
@@ -92,11 +93,11 @@ function Quiz() {
     if (q.type === "mcq") {
       const ok = Number(a) === q.answer;
       setFb((p) => ({ ...p, [i]: { correct: ok, text: q.explanation } }));
-      record(ok, q);
+      record(ok, q, a);
     } else if (q.type === "fill") {
       const ok = norm(a) === norm(q.answer) || (norm(a).length > 2 && norm(q.answer).includes(norm(a)));
       setFb((p) => ({ ...p, [i]: { correct: ok, text: `${tr("الإجابة:", "Answer:")} ${q.answer}. ${q.explanation}` } }));
-      record(ok, q);
+      record(ok, q, a);
     } else if (doc) {
       setBusy(String(i));
       try {

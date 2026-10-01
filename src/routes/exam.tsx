@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlarmClock, ClipboardList, Printer, Sparkles, Timer, Trophy } from "lucide-react";
 import { Btn, DocMultiPicker, ErrorNote, Md, MicButton, PageTitle, printHtml } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { bankKey, docContext, KEYS, logActivity, logWeakness, readLocal, uid, useDocs, useLocal, writeLocal, type Doc, type QuizResult } from "@/lib/store";
+import { bankKey, docContext, KEYS, logActivity, logMistake, logWeakness, readLocal, uid, useDocs, useLocal, writeLocal, type Doc, type QuizResult } from "@/lib/store";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 
 import { meta } from "@/lib/meta";
@@ -159,7 +159,11 @@ function Exam() {
     objIdx.forEach((x) => {
       logActivity("answered");
       if (gradeObj(x.q as Obj, ans[x.i] ?? "")) logActivity("correct");
-      else wrong.push(x.q);
+      else {
+        wrong.push(x.q);
+        const d = sel.find((d) => d.id === x.q.docId) ?? sel[0];
+        if (d) logMistake(x.q as never, d, ans[x.i]);
+      }
     });
     essayIdx.forEach((x) => {
       logActivity("answered");

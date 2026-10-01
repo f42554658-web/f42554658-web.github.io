@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Award, Clock, Layers, ListChecks, Timer, TrendingUp } from "lucide-react";
 import { PageTitle } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { ACTIVITY_KEY, KEYS, useDocs, useLocal, type Card, type DayActivity, type QuizResult } from "@/lib/store";
+import { ACTIVITY_KEY, KEYS, MISTAKES_KEY, WEAK_KEY, type Mistake, type Weakness, useDocs, useLocal, type Card, type DayActivity, type QuizResult } from "@/lib/store";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/progress")({
@@ -56,6 +56,21 @@ function Progress() {
   const masteredPct = cards.length ? Math.round((mastered / cards.length) * 100) : 0;
   const recent = [...results].sort((a, b) => b.date - a.date).slice(0, 8);
 
+  const [mistakes] = useLocal<Mistake[]>(MISTAKES_KEY, []);
+  const [weak] = useLocal<Weakness[]>(WEAK_KEY, []);
+  const readiness = docs.map((d) => {
+    const dc = cards.filter((c) => c.docId === d.id);
+    const cardPct = dc.length ? dc.filter((c) => c.interval >= 6 || c.reps >= 2).length / dc.length : null;
+    const rs = results.filter((r) => r.docId === d.id || r.docTitle.includes(d.title));
+    const quizPct = rs.length ? rs.slice(-5).reduce((s, r) => s + r.right / Math.max(1, r.total), 0) / Math.min(5, rs.length) : null;
+    const parts = [cardPct, quizPct].filter((x): x is number => x !== null);
+    const base = parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : 0;
+    const miss = mistakes.filter((m) => m.docId === d.id).length;
+    const pct = Math.max(0, Math.min(100, Math.round(base * 100 - Math.min(20, miss * 2))));
+    const pages = [...new Set([...mistakes.filter((m) => m.docId === d.id), ...weak.filter((w) => w.docId === d.id)].map((x) => x.page).filter(Boolean))].slice(0, 8);
+    return { d, pct, miss, pages, has: parts.length > 0 };
+  });
+
   return (
     <div>
       <PageTitle title={t("progress")} sub={tr("نظرة شاملة على رحلة مذاكرتك.", "A full view of your study journey.")} />
@@ -68,6 +83,28 @@ function Progress() {
         <Stat icon={Layers} label={tr("مراجعات البطاقات", "Card reviews")} value={reviewed} />
         <Stat icon={TrendingUp} label={tr("أيام متتالية", "Day streak")} value={streak} sub={`${msgs} ${tr("سؤالاً للمدرس", "tutor questions")}`} />
         <Stat icon={Timer} label={tr("جلسات التركيز", "Focus sessions")} value={pomos} sub={tr("جلسة مكتملة (25 دقيقة)", "completed 25-min sessions")} />
+      </div>
+
+      <div className="mt-6 rounded-3xl border border-border bg-card p-5">
+        <h2 className="mb-4 flex items-center gap-2 font-display text-lg font-bold"><Award className="h-5 w-5 text-primary" /> {tr("جاهزيتك للامتحان", "Exam readiness")}</h2>
+        {readiness.length ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {readiness.map(({ d, pct, miss, pages, has }) => (
+              <div key={d.id} className="rounded-2xl border border-border p-4">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="truncate font-semibold">{d.title}</span>
+                  <span className={`font-display text-2xl font-bold ${pct >= 75 ? "text-success" : pct >= 45 ? "text-accent-strong" : "text-destructive"}`}>{has ? `${pct}%` : "—"}</span>
+                </div>
+                <div className="h-2.5 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${pct >= 75 ? "bg-success" : pct >= 45 ? "bg-accent-strong" : "bg-destructive"}`} style={{ width: `${pct}%` }} /></div>
+                <div className="mt-2 text-xs text-muted-foreground">
+                  {has ? `${miss} ${tr("خطأ في الكشكول", "mistakes in notebook")}` : tr("راجع بطاقات أو حل اختباراً لحساب الجاهزية", "Review cards or take a quiz to measure readiness")}
+                  {pages.length ? ` · ${tr("راجع صفحات:", "Review pages:")} ${pages.join("، ")}` : ""}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : <p className="text-sm text-muted-foreground">{tr("أضف مستندات من المكتبة أولاً.", "Add documents from the Library first.")}</p>}
+        <Link to="/drill" className="mt-4 inline-block text-sm font-semibold text-primary underline">{tr("افتح التدريب الذكي وكشكول الأخطاء", "Open Smart Drill & mistake notebook")}</Link>
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
