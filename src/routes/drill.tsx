@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { AlertTriangle, BookX, Brain, Check, Mic, PenLine, Printer, Scale, Sparkles, Trash2, X, Zap } from "lucide-react";
-import { Btn, DocPicker, ErrorNote, Md, MicButton, PageTitle, SpeakButton, printHtml } from "@/components/studley";
+import { AlertTriangle, BookX, Brain, Check, Mic, PenLine, Scale, Trash2, X, Zap } from "lucide-react";
+import { Btn, DocPicker, ErrorNote, Md, MicButton, PageTitle, SpeakButton } from "@/components/studley";
+import { Compare, Reverse, Stylist } from "@/components/drill-tools";
 import { useI18n } from "@/lib/i18n";
-import { bankKey, docContext, KEYS, logActivity, logMistake, MISTAKES_KEY, readLocal, uid, useDocs, useLocal, writeLocal, type Card, type Mistake } from "@/lib/store";
+import { bankKey, docContext, logActivity, logMistake, MISTAKES_KEY, readLocal, uid, useDocs, useLocal, type Mistake } from "@/lib/store";
 import { geminiJSON, langHint } from "@/lib/gemini";
-import { newCard } from "@/lib/srs";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/drill")({
