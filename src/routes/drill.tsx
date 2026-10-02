@@ -1,4 +1,19 @@
-PLACEHOLDER
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { AlertTriangle, BookX, Brain, Check, Mic, PenLine, Printer, Scale, Sparkles, Trash2, X, Zap } from "lucide-react";
+import { Btn, DocPicker, ErrorNote, Md, MicButton, PageTitle, SpeakButton, printHtml } from "@/components/studley";
+import { useI18n } from "@/lib/i18n";
+import { bankKey, docContext, KEYS, logActivity, logMistake, MISTAKES_KEY, readLocal, uid, useDocs, useLocal, writeLocal, type Card, type Mistake } from "@/lib/store";
+import { geminiJSON, langHint } from "@/lib/gemini";
+import { newCard } from "@/lib/srs";
+import { meta } from "@/lib/meta";
+
+export const Route = createFileRoute("/drill")({
+  head: () => meta("التدريب الذكي — Studley AI", "كشكول الأخطاء، تحدي الدقيقتين، فخاخ الامتحان، المقارنات، فكّر كواضع الامتحان، ودكتور الإجابات."),
+  component: Drill,
+});
+
+type Tab = "mistakes" | "blitz" | "traps" | "oral" | "compare" | "reverse" | "stylist";
 type QItem = Mistake & { trap?: string };
 
 const norm = (s: string) => s.toLowerCase().replace(/[\s.,،؛:!?"'«»]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه");
