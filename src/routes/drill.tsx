@@ -1,18 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { AlertTriangle, BookX, Check, Mic, Trash2, X, Zap } from "lucide-react";
-import { Btn, DocPicker, ErrorNote, Md, MicButton, PageTitle, SpeakButton } from "@/components/studley";
-import { useI18n } from "@/lib/i18n";
-import { bankKey, docContext, logActivity, logMistake, MISTAKES_KEY, readLocal, uid, useDocs, useLocal, type Mistake } from "@/lib/store";
-import { geminiJSON, langHint } from "@/lib/gemini";
-import { meta } from "@/lib/meta";
-
-export const Route = createFileRoute("/drill")({
-  head: () => meta("التدريب الذكي — كشكول الأخطاء وفخاخ الامتحان | Studley AI", "اختبر نفسك في أخطائك، تحدي الدقيقتين، فخاخ الامتحانات، والامتحان الشفوي."),
-  component: Drill,
-});
-
-type Tab = "mistakes" | "blitz" | "traps" | "oral";
+PLACEHOLDER
 type QItem = Mistake & { trap?: string };
 
 const norm = (s: string) => s.toLowerCase().replace(/[\s.,،؛:!?"'«»]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه");
@@ -28,6 +14,9 @@ function Drill() {
     { k: "blitz", label: tr("تحدي الدقيقتين", "2-min Blitz"), icon: Zap },
     { k: "traps", label: tr("فخاخ الامتحان", "Exam traps"), icon: AlertTriangle },
     { k: "oral", label: tr("الامتحان الشفوي", "Oral exam"), icon: Mic },
+    { k: "compare", label: tr("مولّد المقارنات", "Compare"), icon: Scale },
+    { k: "reverse", label: tr("فكّر كواضع الامتحان", "Think like the examiner"), icon: Brain },
+    { k: "stylist", label: tr("دكتور الإجابات", "Answer doctor"), icon: PenLine },
   ];
   return (
     <div>
@@ -39,7 +28,7 @@ function Drill() {
           </button>
         ))}
       </div>
-      {tab === "mistakes" ? <Mistakes /> : tab === "blitz" ? <Blitz /> : tab === "traps" ? <Traps /> : <Oral />}
+      {tab === "mistakes" ? <Mistakes /> : tab === "blitz" ? <Blitz /> : tab === "traps" ? <Traps /> : tab === "oral" ? <Oral /> : tab === "compare" ? <Compare /> : tab === "reverse" ? <Reverse /> : <Stylist />}
     </div>
   );
 }

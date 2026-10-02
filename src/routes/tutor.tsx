@@ -118,7 +118,15 @@ function Tutor() {
             ) : (
               <div className="max-w-[95%]">
                 <Md text={m.text} />
-                <div className="mt-2"><SpeakButton text={m.text} /></div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <SpeakButton text={m.text} />
+                  {!busy ? (
+                    <>
+                      <button onClick={() => send(tr("احكِ لي آخر شرح كقصة ممتعة بشخصيات وأحداث تثبّت المفاهيم في ذهني، واربط كل حدث بالمفهوم العلمي الحقيقي ورقم الصفحة.", "Retell your last explanation as a fun story with characters and events that lock the concepts in my memory; map every event to the real concept and page."))} className="rounded-full border border-border bg-background px-3 py-1 text-sm hover:bg-muted">📖 {tr("احكِها كقصة", "Tell it as a story")}</button>
+                      <button onClick={() => send(tr("اشرح آخر فكرة بتشبيه واقعي من الحياة اليومية، ثم وضّح أين ينطبق التشبيه وأين ينكسر.", "Explain the last idea with a real-life analogy, then show where the analogy holds and where it breaks."))} className="rounded-full border border-border bg-background px-3 py-1 text-sm hover:bg-muted">💡 {tr("تشبيه من الواقع", "Real-life analogy")}</button>
+                    </>
+                  ) : null}
+                </div>
               </div>
             )}
           </div>
