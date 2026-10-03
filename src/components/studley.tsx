@@ -49,6 +49,113 @@ export function FocusBar() {
   );
 }
 
+// ============= Laser Focus Pointer =============
+const LASER_KEY = "studley.laser";
+const LASER_COLORS = ["#ff2d2d", "#22ff88", "#38bdf8"] as const;
+type LaserState = { on: boolean; color: number; spot: boolean };
+
+export function useLaser() {
+  return useLocal<LaserState>(LASER_KEY, { on: false, color: 0, spot: false });
+}
+
+export function LaserToggle() {
+  const { tr } = useI18n();
+  const [laser, setLaser] = useLaser();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+      if (e.key.toLowerCase() === "l" && !e.ctrlKey && !e.metaKey && !e.altKey)
+        setLaser((s) => ({ ...s, on: !s.on }));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [setLaser]);
+  return (
+    <button
+      onClick={() => setLaser((s) => ({ ...s, on: !s.on }))}
+      className={`rounded-lg p-2 hover:bg-muted ${laser.on ? "bg-muted text-primary" : "text-muted-foreground"}`}
+      title={tr("ليزر التركيز (L)", "Focus laser (L)")}
+    >
+      <Crosshair className="h-4 w-4" />
+    </button>
+  );
+}
+
+export function LaserFocus() {
+  const { tr } = useI18n();
+  const [laser, setLaser] = useLaser();
+  const dotRef = useRef<HTMLDivElement>(null);
+  const spotRef = useRef<HTMLDivElement>(null);
+  const pos = useRef({ x: -100, y: -100 });
+  const pinned = useRef<{ x: number; y: number } | null>(null);
+  const color = LASER_COLORS[laser.color % LASER_COLORS.length];
+
+  useEffect(() => {
+    if (!laser.on) return;
+    let raf = 0;
+    const paint = () => {
+      const p = pinned.current ?? pos.current;
+      if (dotRef.current) dotRef.current.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -50%)`;
+      if (spotRef.current)
+        spotRef.current.style.background = `radial-gradient(circle 130px at ${p.x}px ${p.y}px, transparent 0, transparent 100px, rgba(0,0,0,0.38) 170px)`;
+    };
+    const loop = () => { paint(); raf = requestAnimationFrame(loop); };
+    const onMove = (e: PointerEvent) => {
+      if (!pinned.current) { pos.current = { x: e.clientX, y: e.clientY }; }
+    };
+    const onClick = (e: MouseEvent) => {
+      const el = e.target as HTMLElement;
+      if (el.closest("button, a, input, textarea, select, [role=button], [data-no-laser]")) return;
+      if (pinned.current) { pinned.current = null; pos.current = { x: e.clientX, y: e.clientY }; }
+      else pinned.current = { x: e.clientX, y: e.clientY };
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("click", onClick);
+    raf = requestAnimationFrame(loop);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("click", onClick);
+      cancelAnimationFrame(raf);
+      pinned.current = null;
+    };
+  }, [laser.on]);
+
+  if (!laser.on) return null;
+  return (
+    <>
+      {laser.spot ? <div ref={spotRef} className="pointer-events-none fixed inset-0 z-[60] print:hidden" /> : null}
+      <div
+        ref={dotRef}
+        className="laser-dot pointer-events-none fixed left-0 top-0 z-[61] h-5 w-5 rounded-full print:hidden"
+        style={{ background: color, boxShadow: `0 0 12px 4px ${color}, 0 0 30px 10px ${color}55` }}
+      />
+      <div data-no-laser className="fixed bottom-20 left-1/2 z-[62] flex -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-card/95 px-3 py-2 shadow-lg backdrop-blur lg:bottom-6 print:hidden">
+        {LASER_COLORS.map((c, i) => (
+          <button
+            key={c}
+            onClick={() => setLaser((s) => ({ ...s, color: i }))}
+            className={`h-5 w-5 rounded-full border-2 ${i === laser.color ? "border-foreground" : "border-transparent"}`}
+            style={{ background: c }}
+            aria-label={c}
+          />
+        ))}
+        <button
+          onClick={() => setLaser((s) => ({ ...s, spot: !s.spot }))}
+          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${laser.spot ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
+        >
+          {tr("تسليط الضوء", "Spotlight")}
+        </button>
+        <button
+          onClick={() => setLaser((s) => ({ ...s, on: false }))}
+          className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground"
+        >
+          {tr("إيقاف", "Off")}
+        </button>
+      </div>
+    </>
+  );
+}
 
 export function Shell({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useI18n();
