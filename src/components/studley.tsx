@@ -405,7 +405,7 @@ export function BackupCard() {
         </Btn>
         <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-semibold hover:bg-muted">
           <Upload className="h-4 w-4" /> {tr("استرجاع نسخة", "Restore backup")}
-          <input type="file" accept="application/json" className="hidden" onChange={(e) => e.target.files?.[0] && load(e.target.files[0])} />
+          <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => e.target.files?.[0] && load(e.target.files[0])} />
         </label>
       </div>
       {note ? <div className="mt-3 rounded-xl bg-secondary p-3 text-sm text-secondary-foreground">{note}</div> : null}
