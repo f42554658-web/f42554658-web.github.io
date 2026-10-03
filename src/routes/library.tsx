@@ -5,6 +5,7 @@ import { Btn, ErrorNote, Md, PageTitle, SpeakButton, printHtml, useSubjects } fr
 import { useI18n } from "@/lib/i18n";
 import { AUTO_EXPLAIN_KEY, docContext, uid, useDocs, writeLocal, type Doc } from "@/lib/store";
 import { extractPdfPages } from "@/lib/pdf";
+import { extractPptxSlides } from "@/lib/pptx";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
 
@@ -37,9 +38,11 @@ function Library() {
     setBusy("pdf");
     setErr(null);
     try {
-      const pages = await extractPdfPages(f);
+      const isPpt = /\.pptx?$/i.test(f.name);
+      if (/\.ppt$/i.test(f.name)) throw new Error(tr("صيغة .ppt القديمة غير مدعومة — احفظ الملف كـ .pptx أو PDF ثم ارفعه.", "Old .ppt is not supported — save as .pptx or PDF."));
+      const pages = isPpt ? await extractPptxSlides(f) : await extractPdfPages(f);
       if (!pages.join("").trim()) throw new Error(tr("لا يحتوي الملف على نص قابل للاستخراج.", "The file has no extractable text."));
-      const d: Doc = { id: uid(), title: f.name.replace(/\.pdf$/i, ""), type: "pdf", pages, createdAt: Date.now() };
+      const d: Doc = { id: uid(), title: f.name.replace(/\.(pdf|pptx)$/i, ""), type: isPpt ? "pptx" : "pdf", pages, createdAt: Date.now() };
       setDocs((p) => [d, ...p]);
       explain(d.id);
     } catch (e) {
@@ -115,9 +118,9 @@ function Library() {
       <div className="grid gap-4 md:grid-cols-2">
         <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-border bg-card p-8 text-center hover:border-primary">
           <Upload className="h-8 w-8 text-primary" />
-          <span className="font-semibold">{busy === "pdf" ? t("working") : tr("ارفع ملف PDF", "Upload a PDF")}</span>
-          <span className="text-sm text-muted-foreground">{tr("محاضرات، كتب، ملخصات", "Lectures, books, notes")}</span>
-          <input type="file" accept="application/pdf" className="hidden" disabled={!!busy} onChange={(e) => e.target.files?.[0] && addPdf(e.target.files[0])} />
+          <span className="font-semibold">{busy === "pdf" ? t("working") : tr("ارفع ملفك (PDF أو عرض PPTX)", "Upload a file (PDF or PPTX)")}</span>
+          <span className="text-sm text-muted-foreground">{tr("محاضرات، كتب، ملخصات، سلايدات", "Lectures, books, notes, slides")}</span>
+          <input type="file" accept="application/pdf,.pdf,.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="hidden" disabled={!!busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) addPdf(f); }} />
         </label>
         <div className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-6">
           <div className="flex items-center gap-2 font-semibold"><Youtube className="h-5 w-5 text-destructive" /> {tr("محاضرة يوتيوب", "YouTube lecture")}</div>
