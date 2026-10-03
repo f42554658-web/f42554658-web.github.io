@@ -186,6 +186,7 @@ export function Shell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="ms-auto flex items-center gap-2">
+            <LaserToggle />
             <Link to="/" className="rounded-lg p-2 text-muted-foreground hover:bg-muted" title={t("goSetup")}>
               <KeyRound className="h-4 w-4" />
             </Link>
@@ -196,6 +197,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <FocusBar />
+      <LaserFocus />
 
       <main className="mx-auto max-w-6xl px-4 pb-40 pt-6 lg:pb-10">
         {ready && !key && !onHome ? (
