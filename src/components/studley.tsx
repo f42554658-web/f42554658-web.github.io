@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Brain, CalendarClock, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, Play, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Target, Languages, KeyRound } from "lucide-react";
+import { BookOpen, Brain, CalendarClock, Crosshair, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, Play, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Target, Languages, KeyRound } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, logActivity, SUBJECTS_KEY, useDocs, useLocal } from "@/lib/store";
 import { geminiSpeech, speechChunks, speechText } from "@/lib/gemini";
