@@ -6,7 +6,7 @@ const decode = (s: string) =>
 function xmlText(xml: string): string {
   const paras = xml.split(/<\/a:p>/);
   return paras
-    .map((p) => Array.from(p.matchAll(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g)).map((m) => decode(m[1])).join(""))
+    .map((p) => Array.from(p.matchAll(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g)).map((m) => decode(m[1] ?? "")).join(""))
     .map((s) => s.trim())
     .filter(Boolean)
     .join("\n");
@@ -20,7 +20,7 @@ export async function extractPptxSlides(file: File): Promise<string[]> {
     .filter((k) => /^ppt\/slides\/slide\d+\.xml$/.test(k))
     .sort((a, b) => num(a) - num(b));
   return slides.map((k) => {
-    const body = xmlText(strFromU8(files[k]));
+    const body = xmlText(strFromU8(files[k]!));
     const rels = files[`ppt/slides/_rels/slide${num(k)}.xml.rels`];
     let notes = "";
     if (rels) {
