@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { FileText, FolderPlus, GraduationCap, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
+import { FileText, FolderPlus, GraduationCap, Presentation, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
 import { Btn, ErrorNote, Md, PageTitle, SpeakButton, printHtml, useSubjects } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { AUTO_EXPLAIN_KEY, docContext, uid, useDocs, writeLocal, type Doc } from "@/lib/store";
@@ -169,10 +169,10 @@ function Library() {
           <div key={d.id} className="rounded-2xl border border-border bg-card">
             <div className="flex flex-wrap items-center gap-3 p-4">
               <button className="flex flex-1 items-center gap-3 text-start" onClick={() => setOpen(open === d.id ? null : d.id)}>
-                {d.type === "youtube" ? <Youtube className="h-5 w-5 text-destructive" /> : <FileText className="h-5 w-5 text-primary" />}
+                {d.type === "youtube" ? <Youtube className="h-5 w-5 text-destructive" /> : d.type === "pptx" ? <Presentation className="h-5 w-5 text-accent-foreground" /> : <FileText className="h-5 w-5 text-primary" />}
                 <div>
                   <div className="font-semibold">{d.title}</div>
-                  <div className="text-xs text-muted-foreground">{d.pages.length} {d.type === "youtube" ? tr("مقطع", "sections") : tr("صفحة", "pages")}</div>
+                  <div className="text-xs text-muted-foreground">{d.pages.length} {d.type === "youtube" ? tr("مقطع", "sections") : d.type === "pptx" ? tr("شريحة · PPTX", "slides · PPTX") : tr("صفحة", "pages")}</div>
                 </div>
               </button>
               <select value={d.subject ?? ""} onChange={(e) => setSubject(d.id, e.target.value)} className="rounded-xl border border-input bg-background px-2 py-2 text-sm">
