@@ -209,3 +209,105 @@ export function Stylist({ initialQ = "", initialA = "", docId: fixedDoc }: { ini
     </div>
   );
 }
+
+type EssayQ = { id: string; question: string; answer: string; keywords: string[]; marks?: string; kind?: string; page?: number; source: "file" | "generated" };
+
+export function EssayBank() {
+  const { lang, tr, t } = useI18n();
+  const [docs] = useDocs();
+  const [docId, setDocId] = useState("");
+  const doc = docs.find((d) => d.id === docId);
+  const [store, setStore] = useState<Record<string, EssayQ[]>>(() => readLocal("studley.essays", {}));
+  const list = (docId && store[docId]) || [];
+  const [count, setCount] = useState(10);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [practice, setPractice] = useState<EssayQ | null>(null);
+  const [busy, setBusy] = useState<"" | "extract" | "generate">("");
+  const [err, setErr] = useState<string | null>(null);
+  const [msg, setMsg] = useState("");
+  const dir = lang === "ar" ? "rtl" : "ltr";
+
+  const save = (next: EssayQ[]) => {
+    const all = { ...readLocal<Record<string, EssayQ[]>>("studley.essays", {}), [docId]: next };
+    writeLocal("studley.essays", all); setStore(all);
+  };
+  const shape = `Return JSON {"questions":[{"question":string,"answer":"complete model answer in markdown, organised as clear bullet points with **bold** key terms","keywords":[the terms a marker looks for],"marks":"short mark distribution e.g. definition 2, conditions 2, example 1","kind":"explain|justify|compare|process|effect|define","page":number from [Page N]}]}`;
+  const run = async (mode: "extract" | "generate") => {
+    if (!doc) return;
+    setBusy(mode); setErr(null); setMsg("");
+    try {
+      const contents = mode === "extract"
+        ? `Scan the document and EXTRACT ONLY the essay/open-ended questions that ALREADY EXIST in it (review questions, end-of-chapter questions, exercises, past exam questions, "explain/justify/compare/discuss" prompts). Copy each question text as written. Ignore MCQ, true/false and fill-in-the-blank. Write a complete model answer for each based on the document. If none exist return {"questions":[]}. ${shape}. ${langHint(lang)}\n\n${docContext(doc, 300000)}`
+        : `Write exactly ${count} NEW university-style ESSAY exam questions (no MCQ/fill) covering the document: mix justify (علّل), explain mechanisms/processes, compare, what-happens-if/effects, define-with-conditions. Avoid repeating these: ${list.map((q) => q.question).join(" | ").slice(0, 4000)}. ${shape}. ${langHint(lang)}\n\n${docContext(doc, 300000)}`;
+      const r = await geminiJSON<{ questions: Omit<EssayQ, "id" | "source">[] }>({ contents });
+      const fresh = (r.questions ?? []).filter((q) => q?.question).map((q) => ({ ...q, keywords: q.keywords ?? [], id: uid(), source: mode === "extract" ? "file" as const : "generated" as const }));
+      save([...list, ...fresh]);
+      setMsg(fresh.length ? tr(`تمت إضافة ${fresh.length} سؤالاً مقالياً.`, `Added ${fresh.length} essay questions.`) : tr("لم أجد أسئلة مقالية مكتوبة داخل الملف — جرّب «ولّد أسئلة جديدة».", "No essay questions found in the file — try “Generate new”."));
+      logActivity("answered", 0);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
+  };
+  const print = (withAnswers: boolean) => {
+    const body = list.map((q, i) => {
+      const head = `<div class="q"><b>${i + 1}. ${q.question.replace(/</g, "&lt;")}</b>${q.page ? ` <span class="muted">(${tr("ص", "p.")} ${q.page})</span>` : ""}</div>`;
+      if (!withAnswers) return `${head}\n<div class="lines"></div>`;
+      return `${head}\n${q.answer}\n\n| ${tr("الكلمات المفتاحية", "Keywords")} | ${tr("توزيع الدرجات", "Marks")} |\n|---|---|\n| ${q.keywords.join("، ")} | ${q.marks ?? "-"} |\n`;
+    }).join("\n\n");
+    printHtml(`${withAnswers ? tr("ملزمة المقالي بالإجابات النموذجية", "Essay study sheet") : tr("ورقة امتحان مقالي", "Essay exam paper")} — ${doc?.title ?? ""}`, body, dir);
+  };
+
+  if (practice) return (
+    <div className="space-y-3">
+      <Btn variant="outline" onClick={() => setPractice(null)}>{tr("← رجوع للبنك", "← Back to bank")}</Btn>
+      <Stylist key={practice.id} initialQ={practice.question} docId={docId} />
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-3 rounded-3xl border border-border bg-card p-5">
+        <DocPicker value={docId} onChange={setDocId} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Btn disabled={!doc || !!busy} onClick={() => run("extract")}><Sparkles className="h-4 w-4" /> {busy === "extract" ? t("working") : tr("استخرج الأسئلة المقالية من الملف", "Extract essay questions from file")}</Btn>
+          <span className="mx-1 text-sm text-muted-foreground">{tr("أو", "or")}</span>
+          {[5, 10, 15, 20].map((n) => (
+            <button key={n} onClick={() => setCount(n)} className={`rounded-full border px-3 py-1 text-sm ${count === n ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>{n}</button>
+          ))}
+          <Btn variant="outline" disabled={!doc || !!busy} onClick={() => run("generate")}><PenLine className="h-4 w-4" /> {busy === "generate" ? t("working") : tr("ولّد أسئلة جديدة", "Generate new")}</Btn>
+        </div>
+        {msg ? <div className="text-sm text-primary">{msg}</div> : null}
+      </div>
+      <ErrorNote error={err} />
+      {list.length ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold">{list.length} {tr("سؤال مقالي", "essay questions")}</span>
+            <Btn variant="outline" onClick={() => print(true)}><Printer className="h-4 w-4" /> {tr("اطبع الملزمة بالإجابات", "Print with answers")}</Btn>
+            <Btn variant="outline" onClick={() => print(false)}><Printer className="h-4 w-4" /> {tr("اطبع ورقة امتحان", "Print exam paper")}</Btn>
+            <Btn variant="outline" onClick={() => { if (confirm(tr("مسح بنك المقالي لهذا الملف؟", "Clear this file's essay bank?"))) save([]); }}><X className="h-4 w-4" /> {tr("مسح", "Clear")}</Btn>
+          </div>
+          {list.map((q, i) => (
+            <div key={q.id} className="space-y-3 rounded-2xl border border-border bg-card p-4">
+              <div className="flex flex-wrap items-start gap-2">
+                <div className="flex-1 font-semibold">{i + 1}. {q.question}</div>
+                <span className={`rounded-full px-2 py-0.5 text-xs ${q.source === "file" ? "bg-accent text-accent-foreground" : "bg-secondary text-secondary-foreground"}`}>{q.source === "file" ? tr("من الملف", "From file") : tr("مولّد", "Generated")}</span>
+                {q.page ? <span className="text-xs text-muted-foreground">{tr("ص", "p.")} {q.page}</span> : null}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Btn variant="outline" onClick={() => setOpen((o) => ({ ...o, [q.id]: !o[q.id] }))}>{open[q.id] ? tr("أخفِ الإجابة", "Hide answer") : tr("أظهر الإجابة النموذجية", "Show model answer")}</Btn>
+                <Btn variant="outline" onClick={() => setPractice(q)}><Brain className="h-4 w-4" /> {tr("سمّع بالمايك أو الكتابة", "Recite & check")}</Btn>
+              </div>
+              {open[q.id] ? (
+                <div className="space-y-2 rounded-xl border border-primary/40 p-3">
+                  <div className="flex justify-end"><SpeakButton text={q.answer} /></div>
+                  <Md text={q.answer} />
+                  {q.keywords.length ? <div className="flex flex-wrap gap-2">{q.keywords.map((k, j) => <span key={j} className="rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground"><Check className="inline h-3 w-3" /> {k}</span>)}</div> : null}
+                  {q.marks ? <div className="text-xs text-muted-foreground">{tr("توزيع الدرجات:", "Marks:")} {q.marks}</div> : null}
+                </div>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}

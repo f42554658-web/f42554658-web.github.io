@@ -414,14 +414,68 @@ export function BackupCard() {
   );
 }
 
+const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const inlineHtml = (s: string) =>
+  escHtml(s).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/==([^=]+)==/g, "<mark>$1</mark>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*/g, "");
+
+/** Markdown → print HTML: real <table>s, headings, lists, paragraphs. Raw lines starting with "<" are passed through. */
+export function mdToHtml(text: string): string {
+  const lines = text.split("\n");
+  const out: string[] = [];
+  let list: "ul" | "ol" | null = null;
+  const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  const cells = (l: string) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  for (let i = 0; i < lines.length; i++) {
+    const l = (lines[i] ?? "").trim();
+    if (l.startsWith("|")) {
+      closeList();
+      const rows: string[] = [];
+      while (i < lines.length && (lines[i] ?? "").trim().startsWith("|")) rows.push((lines[i++] ?? "").trim());
+      i--;
+      const sep = rows[1] && /^\|?\s*:?-{2,}/.test(rows[1]);
+      const head = sep ? cells(rows[0]!) : null;
+      const body = (sep ? rows.slice(2) : rows).map(cells);
+      out.push(`<table>${head ? `<thead><tr>${head.map((c) => `<th>${inlineHtml(c)}</th>`).join("")}</tr></thead>` : ""}<tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${inlineHtml(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+      continue;
+    }
+    if (l.startsWith("<")) { closeList(); out.push(l); continue; }
+    if (!l) { closeList(); continue; }
+    const h = /^(#{1,4})\s+(.*)/.exec(l);
+    if (h) { closeList(); const n = Math.min(4, (h[1] ?? "").length + 1); out.push(`<h${n}>${inlineHtml(h[2] ?? "")}</h${n}>`); continue; }
+    const ul = /^[-*•]\s+(.*)/.exec(l);
+    const ol = /^\d+[.)]\s+(.*)/.exec(l);
+    if (ul || ol) {
+      const k = ul ? "ul" : "ol";
+      if (list !== k) { closeList(); out.push(`<${k}>`); list = k; }
+      out.push(`<li>${inlineHtml((ul ?? ol)![1] ?? "")}</li>`);
+      continue;
+    }
+    closeList();
+    out.push(`<p>${inlineHtml(l)}</p>`);
+  }
+  closeList();
+  return out.join("\n");
+}
+
 export function printHtml(title: string, text: string, dir: "rtl" | "ltr") {
   const w = window.open("", "_blank");
   if (!w) return;
-  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  w.document.write(`<!doctype html><html dir="${dir}"><head><meta charset="utf-8"><title>${esc(title)}</title>
+  w.document.write(`<!doctype html><html dir="${dir}"><head><meta charset="utf-8"><title>${escHtml(title)}</title>
 <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;600&display=swap" rel="stylesheet">
-<style>body{font-family:'Readex Pro',sans-serif;max-width:760px;margin:40px auto;padding:0 24px;line-height:1.8;color:#1b2a24}h1{border-bottom:2px solid #c98a2b;padding-bottom:8px}pre{white-space:pre-wrap;font-family:inherit}</style></head>
-<body><h1>${esc(title)}</h1><pre>${esc(text)}</pre><script>setTimeout(()=>print(),600)</script></body></html>`);
+<style>
+body{font-family:'Readex Pro',sans-serif;max-width:800px;margin:32px auto;padding:0 24px;line-height:1.8;color:#1b2a24}
+h1{border-bottom:2px solid #c98a2b;padding-bottom:8px}h2,h3,h4{margin:18px 0 6px;color:#1f4d3d}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px;page-break-inside:auto}
+th,td{border:1px solid #9aa8a0;padding:8px 10px;vertical-align:top;text-align:start}
+thead th{background:#e8efe9;font-weight:600}thead{display:table-header-group}
+tbody tr:nth-child(even) td{background:#f7f9f7}tr{page-break-inside:avoid;break-inside:avoid}
+mark{background:#fde8b8}code{background:#eee;padding:0 4px;border-radius:4px}
+.q{border:1px solid #c9d3cc;border-radius:10px;padding:12px 14px;margin:14px 0;break-inside:avoid}
+.lines{height:150px;background:repeating-linear-gradient(transparent,transparent 29px,#bbb 30px)}
+.muted{color:#667;font-size:13px}
+@media print{body{margin:0 auto}a{color:inherit}}
+</style></head>
+<body><h1>${escHtml(title)}</h1>${mdToHtml(text)}<script>setTimeout(()=>print(),700)</script></body></html>`);
   w.document.close();
 }
 
