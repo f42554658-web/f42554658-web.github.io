@@ -53,7 +53,7 @@ function Lecture() {
       });
       const s: Saved = { id: uid(), title: file.name, docId, createdAt: Date.now(), report };
       const all = [s, ...readLocal<Saved[]>(LECT_KEY, [])].slice(0, 30);
-      writeLocal(LECT_KEY, all); setSaved(all); setCur(s); logActivity("chats");
+      writeLocal(LECT_KEY, all); setSaved(all); setCur(s); logActivity("msgs");
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
 

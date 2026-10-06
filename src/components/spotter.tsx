@@ -173,7 +173,7 @@ function Exam({ items, secs, onExit, onClose }: { items: Specimen[]; secs: numbe
       const r = await geminiJSON<{ results: Graded[] }>({
         contents: `Grade these practical spotter answers. Be tolerant of spelling mistakes and synonyms; idOk true only if the specimen is correctly identified. noteScore 0-10. feedback: one short line. Return JSON {"results":[{"id","idOk","noteScore","feedback"}]}. ${langHint(lang)}\n${JSON.stringify(payload)}`,
       });
-      setGraded(r.results); onExit(r.results); logActivity("quizzes");
+      setGraded(r.results); onExit(r.results); logActivity("answered", items.length);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
 
