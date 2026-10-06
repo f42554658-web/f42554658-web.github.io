@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as DrillRouteImport } from './routes/drill'
 import { Route as ExamRouteImport } from './routes/exam'
 import { Route as FlashcardsRouteImport } from './routes/flashcards'
+import { Route as LectureRouteImport } from './routes/lecture'
 import { Route as LibraryRouteImport } from './routes/library'
 import { Route as MindmapRouteImport } from './routes/mindmap'
 import { Route as PlanRouteImport } from './routes/plan'
@@ -38,6 +39,11 @@ const ExamRoute = ExamRouteImport.update({
 const FlashcardsRoute = FlashcardsRouteImport.update({
   id: '/flashcards',
   path: '/flashcards',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LectureRoute = LectureRouteImport.update({
+  id: '/lecture',
+  path: '/lecture',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LibraryRoute = LibraryRouteImport.update({
@@ -76,6 +82,7 @@ export interface FileRoutesByFullPath {
   '/drill': typeof DrillRoute
   '/exam': typeof ExamRoute
   '/flashcards': typeof FlashcardsRoute
+  '/lecture': typeof LectureRoute
   '/library': typeof LibraryRoute
   '/mindmap': typeof MindmapRoute
   '/plan': typeof PlanRoute
@@ -88,6 +95,7 @@ export interface FileRoutesByTo {
   '/drill': typeof DrillRoute
   '/exam': typeof ExamRoute
   '/flashcards': typeof FlashcardsRoute
+  '/lecture': typeof LectureRoute
   '/library': typeof LibraryRoute
   '/mindmap': typeof MindmapRoute
   '/plan': typeof PlanRoute
@@ -101,6 +109,7 @@ export interface FileRoutesById {
   '/drill': typeof DrillRoute
   '/exam': typeof ExamRoute
   '/flashcards': typeof FlashcardsRoute
+  '/lecture': typeof LectureRoute
   '/library': typeof LibraryRoute
   '/mindmap': typeof MindmapRoute
   '/plan': typeof PlanRoute
@@ -115,6 +124,7 @@ export interface FileRouteTypes {
     | '/drill'
     | '/exam'
     | '/flashcards'
+    | '/lecture'
     | '/library'
     | '/mindmap'
     | '/plan'
@@ -127,6 +137,7 @@ export interface FileRouteTypes {
     | '/drill'
     | '/exam'
     | '/flashcards'
+    | '/lecture'
     | '/library'
     | '/mindmap'
     | '/plan'
@@ -139,6 +150,7 @@ export interface FileRouteTypes {
     | '/drill'
     | '/exam'
     | '/flashcards'
+    | '/lecture'
     | '/library'
     | '/mindmap'
     | '/plan'
@@ -152,6 +164,7 @@ export interface RootRouteChildren {
   DrillRoute: typeof DrillRoute
   ExamRoute: typeof ExamRoute
   FlashcardsRoute: typeof FlashcardsRoute
+  LectureRoute: typeof LectureRoute
   LibraryRoute: typeof LibraryRoute
   MindmapRoute: typeof MindmapRoute
   PlanRoute: typeof PlanRoute
@@ -188,6 +201,13 @@ declare module '@tanstack/react-router' {
       path: '/flashcards'
       fullPath: '/flashcards'
       preLoaderRoute: typeof FlashcardsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/lecture': {
+      id: '/lecture'
+      path: '/lecture'
+      fullPath: '/lecture'
+      preLoaderRoute: typeof LectureRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/library': {
@@ -240,6 +260,7 @@ const rootRouteChildren: RootRouteChildren = {
   DrillRoute: DrillRoute,
   ExamRoute: ExamRoute,
   FlashcardsRoute: FlashcardsRoute,
+  LectureRoute: LectureRoute,
   LibraryRoute: LibraryRoute,
   MindmapRoute: MindmapRoute,
   PlanRoute: PlanRoute,

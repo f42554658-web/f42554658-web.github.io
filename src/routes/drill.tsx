@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { AlertTriangle, BookX, Brain, Check, Mic, PenLine, Scale, Trash2, X, Zap } from "lucide-react";
+import { AlertTriangle, BookX, Brain, Check, Mic, PenLine, Scale, Target, Trash2, X, Zap } from "lucide-react";
 import { Btn, DocPicker, ErrorNote, Md, MicButton, PageTitle, SpeakButton } from "@/components/studley";
 import { Compare, EssayBank, Reverse, Stylist } from "@/components/drill-tools";
+import { Spotter } from "@/components/spotter";
 import { useI18n } from "@/lib/i18n";
 import { bankKey, docContext, logActivity, logMistake, MISTAKES_KEY, readLocal, uid, useDocs, useLocal, type Mistake } from "@/lib/store";
 import { geminiJSON, langHint } from "@/lib/gemini";
@@ -13,7 +14,7 @@ export const Route = createFileRoute("/drill")({
   component: Drill,
 });
 
-type Tab = "essay" | "mistakes" | "blitz" | "traps" | "oral" | "compare" | "reverse" | "stylist";
+type Tab = "spotter" | "essay" | "mistakes" | "blitz" | "traps" | "oral" | "compare" | "reverse" | "stylist";
 type QItem = Mistake & { trap?: string };
 
 const norm = (s: string) => s.toLowerCase().replace(/[\s.,،؛:!?"'«»]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه");
@@ -33,6 +34,7 @@ function Drill() {
     { k: "reverse", label: tr("فكّر كواضع الامتحان", "Think like the examiner"), icon: Brain },
     { k: "stylist", label: tr("دكتور الإجابات", "Answer doctor"), icon: PenLine },
     { k: "essay", label: tr("بنك المقالي النموذجي", "Essay bank"), icon: BookX },
+    { k: "spotter", label: tr("محاكي العملي", "Lab spotter"), icon: Target },
   ];
   return (
     <div>
@@ -44,7 +46,7 @@ function Drill() {
           </button>
         ))}
       </div>
-      {tab === "mistakes" ? <Mistakes /> : tab === "blitz" ? <Blitz /> : tab === "traps" ? <Traps /> : tab === "oral" ? <Oral /> : tab === "compare" ? <Compare /> : tab === "reverse" ? <Reverse /> : tab === "essay" ? <EssayBank /> : <Stylist />}
+      {tab === "mistakes" ? <Mistakes /> : tab === "blitz" ? <Blitz /> : tab === "traps" ? <Traps /> : tab === "oral" ? <Oral /> : tab === "compare" ? <Compare /> : tab === "reverse" ? <Reverse /> : tab === "essay" ? <EssayBank /> : tab === "spotter" ? <Spotter /> : <Stylist />}
     </div>
   );
 }
