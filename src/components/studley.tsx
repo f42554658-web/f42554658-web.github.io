@@ -16,6 +16,7 @@ const NAV = [
   { to: "/quiz", k: "quiz", icon: ListChecks },
   { to: "/exam", k: "exam", icon: Timer },
   { to: "/drill", k: "drill", icon: Target },
+  { to: "/lecture", k: "lecture", icon: Mic },
   { to: "/mindmap", k: "mindmap", icon: Network },
   { to: "/plan", k: "plan", icon: CalendarClock },
   { to: "/progress", k: "progress", icon: TrendingUp },
