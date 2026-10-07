@@ -1,12 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { FileAudio, Layers, PenLine, Printer, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { FileAudio, Pause, Play, RotateCcw, RotateCw, Layers, PenLine, Printer, Trash2 } from "lucide-react";
 import { Btn, DocPicker, ErrorNote, PageTitle, printHtml } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { docContext, KEYS, logActivity, readLocal, uid, useDocs, writeLocal, type Card } from "@/lib/store";
 import { geminiJSON, langHint } from "@/lib/gemini";
 import { newCard } from "@/lib/srs";
 import { meta } from "@/lib/meta";
+import { compressAudio, SAFE_BYTES } from "@/lib/audio-compress";
+import { getFile, putFile, delFile } from "@/lib/filestore";
 
 export const Route = createFileRoute("/lecture")({
   head: () => meta("المحاضرة الذكية — Studley AI", "ارفع تسجيل المحاضرة مع السلايدات واعرف ركّز الدكتور على إيه، عدّى إيه، وقال ملاحظات فين."),
@@ -23,7 +25,8 @@ type Report = {
 };
 type Saved = { id: string; title: string; docId: string; createdAt: number; report: Report };
 const LECT_KEY = "studley.lectures";
-const MAX = 20 * 1024 * 1024;
+const MAX = 300 * 1024 * 1024;
+const toSec = (t?: string) => { if (!t) return NaN; const p = t.split(":").map(Number); return p.reduce((a, b) => a * 60 + b, 0); };
 
 const toB64 = (f: File) => new Promise<string>((ok, bad) => { const r = new FileReader(); r.onerror = () => bad(new Error("read failed")); r.onload = () => ok((r.result as string).split(",")[1]!); r.readAsDataURL(f); });
 
@@ -41,26 +44,52 @@ function Lecture() {
 
   const analyse = async () => {
     if (!file) return;
-    if (file.size > MAX) { setErr(tr("الملف أكبر من 20MB — اضغطه أو قسّمه لأجزاء (مثلاً MP3 بجودة 64kbps).", "File over 20MB — compress or split it.")); return; }
+    if (file.size > MAX) { setErr(tr("الملف ضخم جداً (أكبر من 300MB).", "File too large (300MB+).")); return; }
     setBusy(true); setErr(null); setMsg("");
     try {
-      const data = await toB64(file);
+      let audio: File = file;
+      if (file.size > SAFE_BYTES) {
+        setMsg(tr("جارٍ ضغط التسجيل على جهازك…", "Compressing recording locally…"));
+        audio = await compressAudio(file, (p) => setMsg(tr(`جارٍ ضغط التسجيل على جهازك… ${Math.round(p * 100)}%`, `Compressing… ${Math.round(p * 100)}%`)));
+        setMsg(tr(`اتضغط من ${(file.size / 1048576).toFixed(1)}MB إلى ${(audio.size / 1048576).toFixed(1)}MB — جارٍ التحليل…`, `Compressed to ${(audio.size / 1048576).toFixed(1)}MB — analysing…`));
+        if (audio.size > SAFE_BYTES * 1.4) throw new Error(tr("التسجيل طويل جداً حتى بعد الضغط — قسّمه لجزئين.", "Still too long after compression — split it."));
+      }
+      const data = await toB64(audio);
       const report = await geminiJSON<Report>({
         contents: [{ role: "user", parts: [
-          { inline_data: { mime_type: file.type || "audio/mpeg", data } },
+          { inline_data: { mime_type: audio.type || "audio/mpeg", data } },
           { text: `This is a recorded university lecture${doc ? " and below is the matching course material with [Page N] markers (slides = pages)" : ""}. Cross-reference what the lecturer SAID with the material. Return JSON {"summary":"3-5 lines","focus":[{"topic","page","time":"mm:ss","why":"repeated / long explanation / emphasised tone"}],"skipped":[{"topic","page"}] (slides passed quickly or said 'read only'/'not included'),"notes":[{"note":"explanation/example/formula the lecturer said that is NOT in the material","page","time"}],"clues":[{"clue":"explicit or implicit exam hint, quote it","time","page"}],"timeline":[{"time","page","topic"}]}. Use page numbers only from the material. ${langHint(lang)}${doc ? `\n\n${docContext(doc, 300000)}` : ""}` },
         ] }],
       });
       const s: Saved = { id: uid(), title: file.name, docId, createdAt: Date.now(), report };
       const all = [s, ...readLocal<Saved[]>(LECT_KEY, [])].slice(0, 30);
       writeLocal(LECT_KEY, all); setSaved(all); setCur(s); logActivity("msgs");
+      await putFile(`lecture:${s.id}`, audio).catch(() => {}); setMsg("");
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
 
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [src, setSrc] = useState<string | null>(null);
+  const [now, setNow] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [rate, setRate] = useState(1);
+  useEffect(() => {
+    let url: string | null = null; let live = true;
+    (async () => {
+      const b = cur ? await getFile(`lecture:${cur.id}`).catch(() => undefined) : file ?? undefined;
+      if (!live) return;
+      url = b ? URL.createObjectURL(b) : null; setSrc(url);
+    })();
+    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+  }, [cur?.id, file]);
+  useEffect(() => { if (audioRef.current) audioRef.current.playbackRate = rate; }, [rate, src]);
+  const jump = (t?: string) => { const a = audioRef.current, s = toSec(t); if (!a || isNaN(s)) return; a.currentTime = s; void a.play(); };
+  const fmt = (x: number) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
   const pg = (p?: number) => (p ? ` [${tr("ص", "p")} ${p}]` : "");
-  const tm = (x?: string) => (x ? ` ⏱️ ${x}` : "");
+  const tm = (x?: string) => (x ? <button onClick={() => jump(x)} disabled={!src} className="ms-1 rounded-md bg-secondary px-1.5 font-mono text-xs text-primary hover:bg-primary hover:text-primary-foreground disabled:opacity-60">▶ {x}</button> : null);
+  const activeIdx = cur ? cur.report.timeline.reduce((a, x, i) => (toSec(x.time) <= now ? i : a), -1) : -1;
 
-  const toMd = (r: Report) => `## ${tr("الملخص", "Summary")}\n${r.summary}\n\n## 🎯 ${tr("نقاط التركيز", "High focus")}\n| ${tr("الموضوع", "Topic")} | ${tr("الصفحة", "Page")} | ${tr("التوقيت", "Time")} | ${tr("السبب", "Why")} |\n|---|---|---|---|\n${r.focus.map((x) => `| ${x.topic} | ${x.page ?? ""} | ${x.time ?? ""} | ${x.why} |`).join("\n")}\n\n## ⏭️ ${tr("ما تم تجاوزه", "Skipped")}\n${r.skipped.map((x) => `- ${x.topic}${pg(x.page)}`).join("\n")}\n\n## 💡 ${tr("ملاحظات الدكتور خارج السلايدات", "Lecturer extra notes")}\n| ${tr("الملاحظة", "Note")} | ${tr("الصفحة", "Page")} | ${tr("التوقيت", "Time")} |\n|---|---|---|\n${r.notes.map((x) => `| ${x.note} | ${x.page ?? ""} | ${x.time ?? ""} |`).join("\n")}\n\n## ⚠️ ${tr("تلميحات الامتحان", "Exam clues")}\n${r.clues.map((x) => `- ${x.clue}${pg(x.page)}${tm(x.time)}`).join("\n")}\n\n## ⏱️ ${tr("الخط الزمني", "Timeline")}\n| ${tr("التوقيت", "Time")} | ${tr("الصفحة", "Page")} | ${tr("الموضوع", "Topic")} |\n|---|---|---|\n${r.timeline.map((x) => `| ${x.time} | ${x.page ?? ""} | ${x.topic} |`).join("\n")}`;
+  const toMd = (r: Report) => `## ${tr("الملخص", "Summary")}\n${r.summary}\n\n## 🎯 ${tr("نقاط التركيز", "High focus")}\n| ${tr("الموضوع", "Topic")} | ${tr("الصفحة", "Page")} | ${tr("التوقيت", "Time")} | ${tr("السبب", "Why")} |\n|---|---|---|---|\n${r.focus.map((x) => `| ${x.topic} | ${x.page ?? ""} | ${x.time ?? ""} | ${x.why} |`).join("\n")}\n\n## ⏭️ ${tr("ما تم تجاوزه", "Skipped")}\n${r.skipped.map((x) => `- ${x.topic}${pg(x.page)}`).join("\n")}\n\n## 💡 ${tr("ملاحظات الدكتور خارج السلايدات", "Lecturer extra notes")}\n| ${tr("الملاحظة", "Note")} | ${tr("الصفحة", "Page")} | ${tr("التوقيت", "Time")} |\n|---|---|---|\n${r.notes.map((x) => `| ${x.note} | ${x.page ?? ""} | ${x.time ?? ""} |`).join("\n")}\n\n## ⚠️ ${tr("تلميحات الامتحان", "Exam clues")}\n${r.clues.map((x) => `- ${x.clue}${pg(x.page)}${x.time ? ` ⏱️ ${x.time}` : ""}`).join("\n")}\n\n## ⏱️ ${tr("الخط الزمني", "Timeline")}\n| ${tr("التوقيت", "Time")} | ${tr("الصفحة", "Page")} | ${tr("الموضوع", "Topic")} |\n|---|---|---|\n${r.timeline.map((x) => `| ${x.time} | ${x.page ?? ""} | ${x.topic} |`).join("\n")}`;
 
   const toCards = () => {
     if (!cur) return;
@@ -105,7 +134,7 @@ function Lecture() {
           {saved.map((s) => (
             <span key={s.id} className={`flex items-center gap-1 rounded-xl border px-3 py-1 text-sm ${cur?.id === s.id ? "border-primary bg-secondary" : "border-border"}`}>
               <button onClick={() => setCur(s)}>{s.title}</button>
-              <button onClick={() => { const all = saved.filter((x) => x.id !== s.id); writeLocal(LECT_KEY, all); setSaved(all); if (cur?.id === s.id) setCur(all[0] ?? null); }}><Trash2 className="h-3 w-3" /></button>
+              <button onClick={() => { const all = saved.filter((x) => x.id !== s.id); delFile(`lecture:${s.id}`).catch(() => {}); writeLocal(LECT_KEY, all); setSaved(all); if (cur?.id === s.id) setCur(all[0] ?? null); }}><Trash2 className="h-3 w-3" /></button>
             </span>
           ))}
         </div>
@@ -118,12 +147,24 @@ function Lecture() {
             <Btn variant="outline" onClick={toCards} disabled={!r.notes.length}><Layers className="h-4 w-4" /> {tr("الملاحظات → فلاش كاردز", "Notes → flashcards")}</Btn>
             <Btn variant="outline" onClick={() => printHtml(cur.title, toMd(r), lang === "ar" ? "rtl" : "ltr")}><Printer className="h-4 w-4" /> {tr("اطبع التقرير", "Print report")}</Btn>
           </div>
+          {src && (
+            <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-primary bg-card p-3 shadow">
+              <audio ref={audioRef} src={src} onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+              <Btn variant="ghost" onClick={() => { const a = audioRef.current; if (a) a.currentTime = Math.max(0, a.currentTime - 10); }}><RotateCcw className="h-4 w-4" /> 10</Btn>
+              <Btn onClick={() => { const a = audioRef.current; if (a) (a.paused ? a.play() : a.pause()); }}>{playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</Btn>
+              <Btn variant="ghost" onClick={() => { const a = audioRef.current; if (a) a.currentTime += 10; }}>10 <RotateCw className="h-4 w-4" /></Btn>
+              <input type="range" min={0} max={audioRef.current?.duration || 0} step={1} value={now} onChange={(e) => { if (audioRef.current) audioRef.current.currentTime = Number(e.target.value); }} className="min-w-32 flex-1 accent-primary" />
+              <span className="font-mono text-xs">{fmt(now)}</span>
+              {[1, 1.25, 1.5, 2].map((v) => <button key={v} onClick={() => setRate(v)} className={`rounded-lg border px-2 py-0.5 text-xs ${rate === v ? "border-primary bg-secondary" : "border-border"}`}>{v}x</button>)}
+              {activeIdx >= 0 && cur.report.timeline[activeIdx] && <p className="w-full text-xs text-muted-foreground">🔊 {tr("الدكتور دلوقتي في:", "Now:")} {cur.report.timeline[activeIdx]!.topic}{pg(cur.report.timeline[activeIdx]!.page)}</p>}
+            </div>
+          )}
           <Section title={tr("الملخص", "Summary")}><p>{r.summary}</p></Section>
           <Section title={`🎯 ${tr("ركّز عليها الدكتور", "High focus")}`}>{r.focus.map((x, i) => <li key={i}><b>{x.topic}</b>{pg(x.page)}{tm(x.time)} — <span className="text-muted-foreground">{x.why}</span></li>)}</Section>
           <Section title={`⏭️ ${tr("عدّاها / قراءة فقط", "Skipped")}`}>{r.skipped.map((x, i) => <li key={i}>{x.topic}{pg(x.page)}</li>)}</Section>
           <Section title={`💡 ${tr("ملاحظات قالها ومش في السلايدات", "Extra notes")}`}>{r.notes.map((x, i) => <li key={i}>{x.note}{pg(x.page)}{tm(x.time)}</li>)}</Section>
           <Section title={`⚠️ ${tr("تلميحات الامتحان", "Exam clues")}`}>{r.clues.map((x, i) => <li key={i}>{x.clue}{pg(x.page)}{tm(x.time)}</li>)}</Section>
-          <Section title={`⏱️ ${tr("الخط الزمني", "Timeline")}`}>{r.timeline.map((x, i) => <li key={i}><span className="font-mono">{x.time}</span>{pg(x.page)} — {x.topic}</li>)}</Section>
+          <Section title={`⏱️ ${tr("الخط الزمني", "Timeline")}`}>{r.timeline.map((x, i) => <li key={i} className={i === activeIdx && playing ? "rounded-md bg-secondary font-semibold" : ""}>{tm(x.time)}{pg(x.page)} — {x.topic}</li>)}</Section>
         </div>
       )}
     </div>
