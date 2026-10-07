@@ -44,6 +44,7 @@ function Library() {
       if (!pages.join("").trim()) throw new Error(tr("لا يحتوي الملف على نص قابل للاستخراج.", "The file has no extractable text."));
       const d: Doc = { id: uid(), title: f.name.replace(/\.(pdf|pptx)$/i, ""), type: isPpt ? "pptx" : "pdf", pages, createdAt: Date.now() };
       setDocs((p) => [d, ...p]);
+      import("@/lib/filestore").then((m) => m.putFile(d.id, f)).catch(() => {});
       explain(d.id);
     } catch (e) {
       setErr((e as Error).message);

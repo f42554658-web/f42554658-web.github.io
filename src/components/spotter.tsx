@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Eye, ImagePlus, Play, Printer, Trash2, X } from "lucide-react";
+import { Check, Eye, ImagePlus, Images, Play, Printer, Trash2, X } from "lucide-react";
 import { Btn, ErrorNote, MicButton } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { logActivity, readLocal, uid, writeLocal } from "@/lib/store";
+import { logActivity, readLocal, uid, useDocs, writeLocal } from "@/lib/store";
+import { getFile, putFile } from "@/lib/filestore";
+import { pdfPageImages, pptxImages, type DocImage } from "@/lib/images";
 import { geminiJSON, langHint } from "@/lib/gemini";
 
 export const SPOTTER_KEY = "studley.spotter";
@@ -49,12 +51,18 @@ export function Spotter() {
 
   const add = async (files: FileList | null) => {
     if (!files?.length) return;
+    const imgs: string[] = [];
+    for (const f of [...files]) { try { imgs.push(await shrink(f)); } catch { /* skip */ } }
+    await addImgs(imgs);
+  };
+
+  const addImgs = async (imgs: string[]) => {
+    if (!imgs.length) return;
     setErr(null);
     let cur = readLocal<Specimen[]>(SPOTTER_KEY, []);
-    for (const [i, f] of [...files].entries()) {
-      setBusy(tr(`تحليل الصورة ${i + 1} من ${files.length}…`, `Analysing image ${i + 1}/${files.length}…`));
+    for (const [i, img] of imgs.entries()) {
+      setBusy(tr(`تحليل الصورة ${i + 1} من ${imgs.length}…`, `Analysing image ${i + 1}/${imgs.length}…`));
       try {
-        const img = await shrink(f);
         const r = await geminiJSON<Omit<Specimen, "id" | "img" | "misses" | "createdAt">>({
           contents: [{ role: "user", parts: [
             { inline_data: { mime_type: "image/jpeg", data: img.split(",")[1]! } },
@@ -103,6 +111,8 @@ export function Spotter() {
         {busy && <p className="text-sm text-primary">{busy}</p>}
         <ErrorNote error={err} />
       </div>
+      <Album onAdd={addImgs} busy={!!busy} />
+
 
       {list.length > 0 && (
         <div className="rounded-2xl border border-border bg-card p-4 flex flex-wrap items-center gap-2">
@@ -221,6 +231,76 @@ function Exam({ items, secs, onExit, onClose }: { items: Specimen[]; secs: numbe
         <div className="flex gap-2"><input value={noteA} onChange={(e) => setNoteA(e.target.value)} className="flex-1 rounded-xl border border-border bg-background px-3 py-2" /><MicButton onText={(t) => setNoteA((x) => (x + " " + t).trim())} /></div>
         <div className="flex gap-2"><Btn onClick={next}>{tr("المحطة التالية", "Next station")}</Btn><Btn variant="ghost" onClick={onClose}>{tr("إنهاء", "Quit")}</Btn></div>
       </div>
+    </div>
+  );
+}
+
+/** Course image album: pulls pictures straight out of library files (PPTX media / PDF pages). */
+function Album({ onAdd, busy }: { onAdd: (imgs: string[]) => Promise<void>; busy: boolean }) {
+  const { tr } = useI18n();
+  const [docs] = useDocs();
+  const [docId, setDocId] = useState("");
+  const [imgs, setImgs] = useState<DocImage[]>([]);
+  const [sel, setSel] = useState<Set<number>>(new Set());
+  const [msg, setMsg] = useState("");
+  const [need, setNeed] = useState(false);
+  const doc = docs.find((d) => d.id === docId);
+
+  const extract = async (blob: Blob) => {
+    setMsg(tr("جارٍ استخراج الصور…", "Extracting images…")); setImgs([]); setSel(new Set());
+    try {
+      const isPpt = doc?.type === "pptx" || (blob instanceof File && /\.pptx$/i.test(blob.name));
+      const out = isPpt ? await pptxImages(blob) : await pdfPageImages(blob, (i, n) => setMsg(tr(`صفحة ${i} من ${n}…`, `Page ${i}/${n}…`)));
+      setImgs(out); setMsg(out.length ? "" : tr("مفيش صور في الملف ده.", "No images found."));
+    } catch (e) { setMsg((e as Error).message); }
+  };
+  const load = async () => {
+    if (!doc) return;
+    const f = await getFile(doc.id).catch(() => undefined);
+    if (f) { setNeed(false); extract(f); } else setNeed(true);
+  };
+  const relink = async (f?: File) => {
+    if (!f || !doc) return;
+    await putFile(doc.id, f).catch(() => {});
+    setNeed(false); extract(f);
+  };
+  const toggle = (i: number) => { const s = new Set(sel); s.has(i) ? s.delete(i) : s.add(i); setSel(s); };
+  const files = docs.filter((d) => d.type === "pdf" || d.type === "pptx");
+
+  return (
+    <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
+      <h3 className="flex items-center gap-2 font-bold"><Images className="h-5 w-5" /> {tr("ألبوم صور المنهج — اسحب الصور من ملفاتك", "Course album — pull images from your files")}</h3>
+      <div className="flex flex-wrap items-center gap-2">
+        <select value={docId} onChange={(e) => { setDocId(e.target.value); setImgs([]); setNeed(false); }} className="rounded-xl border border-border bg-background px-3 py-2 text-sm">
+          <option value="">{tr("اختار ملف PDF أو PPTX من المكتبة", "Pick a PDF/PPTX from library")}</option>
+          {files.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
+        </select>
+        <Btn onClick={load} disabled={!doc || busy}>{tr("استخرج الصور", "Extract images")}</Btn>
+      </div>
+      {need && (
+        <label className="block cursor-pointer rounded-xl border-2 border-dashed border-border p-4 text-center text-sm hover:bg-muted">
+          {tr("الملف ده اترفع قبل الميزة دي — اختاره من جهازك مرة واحدة بس وهيتحفظ للمرات الجاية.", "This file was added before this feature — pick it once from your device.")}
+          <input type="file" accept=".pdf,.pptx" className="hidden" onChange={(e) => relink(e.target.files?.[0])} />
+        </label>
+      )}
+      {msg && <p className="text-sm text-primary">{msg}</p>}
+      {imgs.length > 0 && (
+        <>
+          <div className="flex flex-wrap gap-2">
+            <Btn variant="outline" onClick={() => setSel(sel.size === imgs.length ? new Set() : new Set(imgs.map((_, i) => i)))}>{sel.size === imgs.length ? tr("إلغاء الكل", "Clear") : tr("اختار الكل", "Select all")}</Btn>
+            <Btn onClick={async () => { await onAdd([...sel].sort((a, b) => a - b).map((i) => imgs[i]!.img)); setSel(new Set()); }} disabled={!sel.size || busy}>{tr(`حوّل ${sel.size} صورة لمحطات عملي`, `Add ${sel.size} to spotter`)}</Btn>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {imgs.map((x, i) => (
+              <button key={i} onClick={() => toggle(i)} className={`relative rounded-xl border-2 p-1 ${sel.has(i) ? "border-primary" : "border-border"}`}>
+                <img src={x.img} alt="" className="h-32 w-full rounded-lg bg-muted object-contain" />
+                <span className="absolute bottom-1 start-1 rounded bg-background/90 px-1 text-xs">{doc?.type === "pptx" ? tr("شريحة", "Slide") : tr("ص", "p")} {x.page}</span>
+                {sel.has(i) && <Check className="absolute end-1 top-1 h-5 w-5 rounded-full bg-primary p-0.5 text-primary-foreground" />}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }
