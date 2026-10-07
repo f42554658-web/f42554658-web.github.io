@@ -49,12 +49,18 @@ export function Spotter() {
 
   const add = async (files: FileList | null) => {
     if (!files?.length) return;
+    const imgs: string[] = [];
+    for (const f of [...files]) { try { imgs.push(await shrink(f)); } catch { /* skip */ } }
+    await addImgs(imgs);
+  };
+
+  const addImgs = async (imgs: string[]) => {
+    if (!imgs.length) return;
     setErr(null);
     let cur = readLocal<Specimen[]>(SPOTTER_KEY, []);
-    for (const [i, f] of [...files].entries()) {
-      setBusy(tr(`تحليل الصورة ${i + 1} من ${files.length}…`, `Analysing image ${i + 1}/${files.length}…`));
+    for (const [i, img] of imgs.entries()) {
+      setBusy(tr(`تحليل الصورة ${i + 1} من ${imgs.length}…`, `Analysing image ${i + 1}/${imgs.length}…`));
       try {
-        const img = await shrink(f);
         const r = await geminiJSON<Omit<Specimen, "id" | "img" | "misses" | "createdAt">>({
           contents: [{ role: "user", parts: [
             { inline_data: { mime_type: "image/jpeg", data: img.split(",")[1]! } },
@@ -103,6 +109,8 @@ export function Spotter() {
         {busy && <p className="text-sm text-primary">{busy}</p>}
         <ErrorNote error={err} />
       </div>
+      <Album onAdd={addImgs} busy={!!busy} />
+
 
       {list.length > 0 && (
         <div className="rounded-2xl border border-border bg-card p-4 flex flex-wrap items-center gap-2">
