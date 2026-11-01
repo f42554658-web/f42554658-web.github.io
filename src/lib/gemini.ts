@@ -34,17 +34,32 @@ function apiKey(k?: string) {
   return key;
 }
 
+function buildBody(
+  model: string,
+  o: { contents: Content[]; system?: string; json?: boolean; think?: boolean },
+) {
+  const body: Record<string, unknown> = { contents: o.contents };
+  if (o.system) body["systemInstruction"] = { parts: [{ text: o.system }] };
+  const gen: Record<string, unknown> = {};
+  if (o.json) gen["responseMimeType"] = "application/json";
+  // "Thinking" only exists on 2.5 models; disabling it makes replies far faster.
+  if (o.think !== true && model.startsWith("gemini-2.5")) gen["thinkingConfig"] = { thinkingBudget: 0 };
+  if (Object.keys(gen).length) body["generationConfig"] = gen;
+  return body;
+}
+
 async function callModels<T>(
   models: string[],
-  body: Record<string, unknown>,
+  body: Record<string, unknown> | ((model: string) => Record<string, unknown>),
   key: string,
   pick: (data: any) => T | null,
 ): Promise<T> {
   let lastErr: Error | null = null;
   for (const model of models) {
+    const payload = typeof body === "function" ? body(model) : body;
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
     );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
