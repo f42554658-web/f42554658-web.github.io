@@ -36,7 +36,7 @@ function apiKey(k?: string) {
 
 function buildBody(
   model: string,
-  o: { contents: Content[]; system?: string; json?: boolean; think?: boolean },
+  o: { contents: Content[]; system?: string | undefined; json?: boolean | undefined; think?: boolean | undefined },
 ) {
   const body: Record<string, unknown> = { contents: o.contents };
   if (o.system) body["systemInstruction"] = { parts: [{ text: o.system }] };
