@@ -60,7 +60,7 @@ function Tutor() {
     if (!sel.length || !q) return;
     const base = readLocal<ChatMsg[]>(KEYS.chat(key), []);
     const next: ChatMsg[] = [...base, { role: "user", text: q }];
-    setMsgs(next);
+    setMsgs([...next, { role: "model", text: "" }]);
     setInput("");
     logActivity("msgs");
     setBusy(true);
@@ -68,13 +68,25 @@ function Tutor() {
     const many = sel.length > 1;
     const body = many ? multiContext(sel) : docContext(sel[0]!);
     try {
-      const reply = await gemini({
+      let acc = "";
+      const push = () =>
+        setMsgs((prev: ChatMsg[]) => {
+          const copy = prev.slice();
+          copy[copy.length - 1] = { role: "model", text: acc };
+          return copy;
+        });
+      await geminiStream({
         system: `You are Studley, a patient Socratic tutor. Answer ONLY from the provided material. Explain step by step, from simple to deeper. ${many ? 'Several files are provided together: treat them as one syllabus, connect and compare ideas across them, point out overlaps and contradictions, and cite every claim as (file title — p. N).' : `Cite sources as (${sel[0]!.type === "youtube" ? "section" : "p."} N) using the [Page N] markers.`} If the answer isn't in the material, say so. When asked to explain: go through it section by section in order, explain every idea simply with examples, mark the most important terms/definitions/rules in **bold** and critical exam points with ==highlight==, use headings (##) and bullets, and cite pages. Always use **bold** for key terms and ==...== for must-remember facts. End with one short check-for-understanding question and invite the student to ask about any part they did not understand. ${langHint(lang)}\n\nMATERIAL:\n${body}`,
         contents: next.map((m) => ({ role: m.role, parts: [{ text: m.text }] })),
+        onDelta: (chunk) => {
+          acc += chunk;
+          push();
+        },
       });
-      setMsgs([...next, { role: "model", text: reply }]);
     } catch (e) {
       setErr((e as Error).message);
+      // Keep any partial reply that streamed in before the error.
+      setMsgs((prev: ChatMsg[]) => (prev[prev.length - 1]?.text ? prev : next));
     } finally {
       setBusy(false);
     }
