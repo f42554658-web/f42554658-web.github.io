@@ -1,13 +1,12 @@
 import { KEYS, readLocal } from "./store";
 
-// Ordered fallback chain — starts with the model Google itself recommends
-// (its retirement notice for gemini-2.0-flash says "use gemini-3.8-flash").
-// If one is unavailable (404) or overloaded (503/429), the next is tried.
-export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
+// Ordered fallback chain: if a model is unavailable (404 / not found) or
+// temporarily overloaded (503 / high demand), the next one is tried automatically.
+export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.0-flash", "gemini-1.5-flash"];
 export const GEMINI_MODEL = GEMINI_MODELS[0];
 
 // Native speech models (Arabic-capable, device independent).
-export const TTS_MODELS = ["gemini-3.8-flash-preview-tts", "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"];
+export const TTS_MODELS = ["gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"];
 
 type Part =
   | { text: string }
@@ -35,32 +34,17 @@ function apiKey(k?: string) {
   return key;
 }
 
-function buildBody(
-  model: string,
-  o: { contents: Content[]; system?: string | undefined; json?: boolean | undefined; think?: boolean | undefined },
-) {
-  const body: Record<string, unknown> = { contents: o.contents };
-  if (o.system) body["systemInstruction"] = { parts: [{ text: o.system }] };
-  const gen: Record<string, unknown> = {};
-  if (o.json) gen["responseMimeType"] = "application/json";
-  // "Thinking" only exists on 2.5/3.x models; disabling it makes replies far faster.
-  if (o.think !== true && /^gemini-(2\.5|3\.)/.test(model)) gen["thinkingConfig"] = { thinkingBudget: 0 };
-  if (Object.keys(gen).length) body["generationConfig"] = gen;
-  return body;
-}
-
 async function callModels<T>(
   models: string[],
-  body: Record<string, unknown> | ((model: string) => Record<string, unknown>),
+  body: Record<string, unknown>,
   key: string,
   pick: (data: any) => T | null,
 ): Promise<T> {
   let lastErr: Error | null = null;
   for (const model of models) {
-    const payload = typeof body === "function" ? body(model) : body;
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
     );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -85,102 +69,25 @@ export async function gemini(opts: {
   contents: Content[] | string;
   system?: string;
   json?: boolean;
-  think?: boolean;
   key?: string;
 }): Promise<string> {
   const key = apiKey(opts.key);
   const contents: Content[] =
     typeof opts.contents === "string" ? [{ role: "user", parts: [{ text: opts.contents }] }] : opts.contents;
-  return callModels(
-    GEMINI_MODELS,
-    (model) => buildBody(model, { contents, system: opts.system, json: opts.json, think: opts.think }),
-    key,
-    (data) => {
-      const text: string =
-        data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
-      return text ? text : null;
-    },
-  );
+  const body: Record<string, unknown> = { contents };
+  if (opts.system) body["systemInstruction"] = { parts: [{ text: opts.system }] };
+  if (opts.json) body["generationConfig"] = { responseMimeType: "application/json" };
+  return callModels(GEMINI_MODELS, body, key, (data) => {
+    const text: string =
+      data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+    return text ? text : null;
+  });
 }
 
 export async function geminiJSON<T>(opts: Parameters<typeof gemini>[0]): Promise<T> {
-  const t = await gemini({ ...opts, json: true, think: opts.think ?? true });
+  const t = await gemini({ ...opts, json: true });
   const cleaned = t.replace(/^```(json)?/i, "").replace(/```$/, "").trim();
   return JSON.parse(cleaned) as T;
-}
-
-/**
- * Streaming variant of `gemini`: calls `onDelta` with each arriving text chunk
- * so the UI can render the reply live. Falls back through GEMINI_MODELS the
- * same way, but only before any text has been emitted.
- */
-export async function geminiStream(opts: {
-  contents: Content[] | string;
-  system?: string;
-  think?: boolean;
-  key?: string;
-  onDelta: (chunk: string) => void;
-}): Promise<string> {
-  const key = apiKey(opts.key);
-  const contents: Content[] =
-    typeof opts.contents === "string" ? [{ role: "user", parts: [{ text: opts.contents }] }] : opts.contents;
-  let lastErr: Error | null = null;
-  for (const model of GEMINI_MODELS) {
-    const payload = buildBody(model, { contents, system: opts.system, think: opts.think });
-    let res: Response;
-    try {
-      res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`,
-        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
-      );
-    } catch (e) {
-      lastErr = e as Error;
-      continue;
-    }
-    if (!res.ok || !res.body) {
-      const data = await res.json().catch(() => ({}));
-      const msg: string = data?.error?.message || `HTTP ${res.status}`;
-      lastErr = new Error(msg);
-      if (isModelUnavailable(res.status, msg) || isModelOverloaded(res.status, msg)) continue;
-      throw lastErr;
-    }
-    const reader = res.body.getReader();
-    const dec = new TextDecoder();
-    let buf = "";
-    let full = "";
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        let nl: number;
-        while ((nl = buf.indexOf("\n")) >= 0) {
-          const line = buf.slice(0, nl).trim();
-          buf = buf.slice(nl + 1);
-          if (!line.startsWith("data:")) continue;
-          const payloadLine = line.slice(5).trim();
-          if (!payloadLine || payloadLine === "[DONE]") continue;
-          try {
-            const chunk = JSON.parse(payloadLine);
-            const t: string =
-              chunk?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
-            if (t) {
-              full += t;
-              opts.onDelta(t);
-            }
-          } catch {
-            /* incomplete JSON line — ignore */
-          }
-        }
-      }
-    } catch (e) {
-      if (full) return full; // keep whatever arrived before the stream broke
-      throw e;
-    }
-    if (full) return full;
-    lastErr = new Error("Empty response");
-  }
-  throw lastErr ?? new Error("No Gemini model available");
 }
 
 export const langHint = (lang: string) =>
