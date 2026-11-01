@@ -1,8 +1,8 @@
 import { KEYS, readLocal } from "./store";
 
-// Ordered fallback chain: if a model is unavailable (404 / not found) or
-// temporarily overloaded (503 / high demand), the next one is tried automatically.
-export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.0-flash", "gemini-1.5-flash"];
+// Ordered fallback chain — real, currently available models only. If one is
+// unavailable (404) or overloaded (503/429), the next one is tried automatically.
+export const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
 export const GEMINI_MODEL = GEMINI_MODELS[0];
 
 // Native speech models (Arabic-capable, device independent).
