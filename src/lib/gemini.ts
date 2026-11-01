@@ -1,12 +1,13 @@
 import { KEYS, readLocal } from "./store";
 
-// Ordered fallback chain — real, currently available models only. If one is
-// unavailable (404) or overloaded (503/429), the next one is tried automatically.
-export const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
+// Ordered fallback chain — starts with the model Google itself recommends
+// (its retirement notice for gemini-2.0-flash says "use gemini-3.8-flash").
+// If one is unavailable (404) or overloaded (503/429), the next is tried.
+export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
 export const GEMINI_MODEL = GEMINI_MODELS[0];
 
 // Native speech models (Arabic-capable, device independent).
-export const TTS_MODELS = ["gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"];
+export const TTS_MODELS = ["gemini-3.8-flash-preview-tts", "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"];
 
 type Part =
   | { text: string }
@@ -42,8 +43,8 @@ function buildBody(
   if (o.system) body["systemInstruction"] = { parts: [{ text: o.system }] };
   const gen: Record<string, unknown> = {};
   if (o.json) gen["responseMimeType"] = "application/json";
-  // "Thinking" only exists on 2.5 models; disabling it makes replies far faster.
-  if (o.think !== true && model.startsWith("gemini-2.5")) gen["thinkingConfig"] = { thinkingBudget: 0 };
+  // "Thinking" only exists on 2.5/3.x models; disabling it makes replies far faster.
+  if (o.think !== true && /^gemini-(2\.5|3\.)/.test(model)) gen["thinkingConfig"] = { thinkingBudget: 0 };
   if (Object.keys(gen).length) body["generationConfig"] = gen;
   return body;
 }
