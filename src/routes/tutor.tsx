@@ -4,7 +4,7 @@ import { GraduationCap, Send, Trash2 } from "lucide-react";
 import { Btn, DocMultiPicker, ErrorNote, Md, MicButton, PageTitle, SpeakButton } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatMsg } from "@/lib/store";
-import { gemini, langHint } from "@/lib/gemini";
+import { geminiStream, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/tutor")({
