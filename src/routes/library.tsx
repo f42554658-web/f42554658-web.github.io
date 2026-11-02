@@ -1,11 +1,13 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { FileText, FolderPlus, GraduationCap, Presentation, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
+import { FileText, FolderPlus, GraduationCap, Image as ImageIcon, Presentation, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
 import { Btn, ErrorNote, Md, PageTitle, SpeakButton, printHtml, useSubjects } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { AUTO_EXPLAIN_KEY, docContext, uid, useDocs, writeLocal, type Doc } from "@/lib/store";
 import { extractPdfPages } from "@/lib/pdf";
 import { extractPptxSlides } from "@/lib/pptx";
+import { fileToJpegDataUrl, pdfPageImages } from "@/lib/images";
+import { ocrImages, type OcrImage } from "@/lib/ocr";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
 
@@ -34,23 +36,74 @@ function Library() {
   const shown = docs.filter((d) => filter === "*" || (d.subject ?? "") === filter);
 
 
-  const addPdf = async (f: File) => {
+  const addPdf = async (f: File): Promise<string | null> => {
     setBusy("pdf");
     setErr(null);
     try {
-      const isPpt = /\.pptx?$/i.test(f.name);
+      const isPpt = /\.pptx$/i.test(f.name);
       if (/\.ppt$/i.test(f.name)) throw new Error(tr("صيغة .ppt القديمة غير مدعومة — احفظ الملف كـ .pptx أو PDF ثم ارفعه.", "Old .ppt is not supported — save as .pptx or PDF."));
-      const pages = isPpt ? await extractPptxSlides(f) : await extractPdfPages(f);
-      if (!pages.join("").trim()) throw new Error(tr("لا يحتوي الملف على نص قابل للاستخراج.", "The file has no extractable text."));
+      let pages = isPpt ? await extractPptxSlides(f) : await extractPdfPages(f);
+      if (!pages.join("").trim()) {
+        // Scanned / image-only file: read the text with Gemini Vision instead.
+        setProg(tr("الملف صور بدون نص قابل للنسخ — أصدّر صفحاته…", "Image-only file — rendering its pages…"));
+        const imgs: OcrImage[] = await pdfPageImages(f, (i, n) => setProg(tr(`تصدير الصفحات ${i}/${n}…`, `Rendering pages ${i}/${n}…`)), 80);
+        if (!imgs.length) throw new Error(tr("لا يحتوي الملف على نص قابل للاستخراج.", "The file has no extractable text."));
+        setProg(tr("أقرأ النص من الصور بالذكاء الاصطناعي…", "Reading the text from images with AI…"));
+        pages = await ocrImages(imgs, lang, (i, n) => setProg(tr(`قراءة الصفحات ${i}/${n}…`, `Reading pages ${i}/${n}…`)));
+      }
+      if (!pages.join("").trim()) throw new Error(tr("لم أستطع قراءة أي نص من الملف.", "Couldn't read any text from the file."));
       const d: Doc = { id: uid(), title: f.name.replace(/\.(pdf|pptx)$/i, ""), type: isPpt ? "pptx" : "pdf", pages, createdAt: Date.now() };
       setDocs((p) => [d, ...p]);
       import("@/lib/filestore").then((m) => m.putFile(d.id, f)).catch(() => {});
-      explain(d.id);
+      return d.id;
     } catch (e) {
       setErr((e as Error).message);
+      return null;
     } finally {
       setBusy(null);
     }
+  };
+
+  const addImages = async (files: File[]): Promise<string | null> => {
+    setBusy("pdf");
+    setErr(null);
+    try {
+      const imgs: OcrImage[] = [];
+      for (let i = 0; i < files.length; i++) {
+        setProg(tr(`تحضير الصورة ${i + 1} من ${files.length}…`, `Preparing image ${i + 1} of ${files.length}…`));
+        imgs.push({ img: await fileToJpegDataUrl(files[i]!), page: i + 1 });
+      }
+      setProg(tr("أقرأ النص من الصور بالذكاء الاصطناعي…", "Reading the text from images with AI…"));
+      const pages = await ocrImages(imgs, lang, (i, n) => setProg(tr(`قراءة الصور ${i}/${n}…`, `Reading images ${i}/${n}…`)));
+      if (!pages.join("").trim()) throw new Error(tr("لم أستطع قراءة أي نص من الصور.", "Couldn't read any text from the images."));
+      const d: Doc = {
+        id: uid(),
+        title: files.length > 1 ? tr(`صور مرفوعة (${files.length})`, `Uploaded images (${files.length})`) : files[0]!.name.replace(/\.[a-z0-9]+$/i, ""),
+        type: "images",
+        pages,
+        createdAt: Date.now(),
+      };
+      setDocs((p) => [d, ...p]);
+      return d.id;
+    } catch (e) {
+      setErr((e as Error).message);
+      return null;
+    } finally {
+      setBusy(null);
+      setProg("");
+    }
+  };
+
+  const onFiles = async (fl: FileList) => {
+    const files = Array.from(fl);
+    let firstId: string | null = null;
+    for (const f of files.filter((x) => !x.type.startsWith("image/"))) {
+      const id = await addPdf(f);
+      firstId ??= id;
+    }
+    const imgs = files.filter((x) => x.type.startsWith("image/"));
+    if (imgs.length) firstId ??= await addImages(imgs);
+    if (firstId) explain(firstId);
   };
 
   const addYt = async () => {
