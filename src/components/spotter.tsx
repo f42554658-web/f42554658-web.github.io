@@ -49,10 +49,10 @@ export function Spotter() {
     try { writeLocal(SPOTTER_KEY, n); setList(n); } catch { setErr(tr("مساحة المتصفح امتلأت — احذف بعض الصور.", "Browser storage full — delete some images.")); }
   };
 
-  const add = async (files: FileList | null) => {
+  const add = async (files: File[] | null) => {
     if (!files?.length) return;
     const imgs: string[] = [];
-    for (const f of [...files]) { try { imgs.push(await shrink(f)); } catch { /* skip */ } }
+    for (const f of files) { try { imgs.push(await shrink(f)); } catch { /* skip */ } }
     await addImgs(imgs);
   };
 
@@ -106,7 +106,7 @@ export function Spotter() {
         <p className="text-sm text-muted-foreground">{tr("ارفع صور العينات والشرائح (صوّرها بالموبايل أو من السلايدات). كل صورة تتحلل وتتحوّل لمحطة امتحان.", "Upload specimen/slide images. Each becomes an exam station.")}</p>
         <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border p-6 hover:bg-muted">
           <ImagePlus className="h-5 w-5" /> {tr("ارفع صور العملي", "Upload images")}
-          <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { add(e.target.files); e.target.value = ""; }} disabled={!!busy} />
+          <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { const fs = e.target.files ? Array.from(e.target.files) : []; e.target.value = ""; if (fs.length) void add(fs); }} disabled={!!busy} />
         </label>
         {busy && <p className="text-sm text-primary">{busy}</p>}
         <ErrorNote error={err} />

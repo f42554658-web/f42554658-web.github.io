@@ -95,7 +95,7 @@ function Library() {
     }
   };
 
-  const onFiles = async (fl: FileList) => {
+  const onFiles = async (fl: File[]) => {
     const files = Array.from(fl);
     let firstId: string | null = null;
     for (const f of files.filter((x) => !x.type.startsWith("image/"))) {
@@ -175,7 +175,7 @@ function Library() {
           <Upload className="h-8 w-8 text-primary" />
           <span className="font-semibold">{busy === "pdf" ? prog || t("working") : tr("ارفع ملفك (PDF أو PPTX أو صور)", "Upload a file (PDF, PPTX, or images)")}</span>
           <span className="text-sm text-muted-foreground">{tr("محاضرات، كتب، ملخصات، سلايدات، صور سبورة — والملفات المصوّرة تُقرأ بالذكاء الاصطناعي", "Lectures, books, notes, slides, whiteboard photos — scanned files are read with AI")}</span>
-          <input type="file" multiple accept="application/pdf,.pdf,.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/*" className="hidden" disabled={!!busy} onChange={(e) => { const fs = e.target.files; e.target.value = ""; if (fs?.length) void onFiles(fs); }} />
+          <input type="file" multiple accept="application/pdf,.pdf,.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/*" className="hidden" disabled={!!busy} onChange={(e) => { const fs = e.target.files ? Array.from(e.target.files) : []; e.target.value = ""; if (fs.length) void onFiles(fs); }} />
         </label>
         <div className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-6">
           <div className="flex items-center gap-2 font-semibold"><Youtube className="h-5 w-5 text-destructive" /> {tr("محاضرة يوتيوب", "YouTube lecture")}</div>
