@@ -21,6 +21,7 @@ function Library() {
   const [docs, setDocs] = useDocs();
   const [yt, setYt] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [prog, setProg] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [subjects, setSubjects] = useSubjects();
@@ -172,9 +173,9 @@ function Library() {
       <div className="grid gap-4 md:grid-cols-2">
         <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-border bg-card p-8 text-center hover:border-primary">
           <Upload className="h-8 w-8 text-primary" />
-          <span className="font-semibold">{busy === "pdf" ? t("working") : tr("ارفع ملفك (PDF أو عرض PPTX)", "Upload a file (PDF or PPTX)")}</span>
-          <span className="text-sm text-muted-foreground">{tr("محاضرات، كتب، ملخصات، سلايدات", "Lectures, books, notes, slides")}</span>
-          <input type="file" accept="application/pdf,.pdf,.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="hidden" disabled={!!busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) addPdf(f); }} />
+          <span className="font-semibold">{busy === "pdf" ? prog || t("working") : tr("ارفع ملفك (PDF أو PPTX أو صور)", "Upload a file (PDF, PPTX, or images)")}</span>
+          <span className="text-sm text-muted-foreground">{tr("محاضرات، كتب، ملخصات، سلايدات، صور سبورة — والملفات المصوّرة تُقرأ بالذكاء الاصطناعي", "Lectures, books, notes, slides, whiteboard photos — scanned files are read with AI")}</span>
+          <input type="file" multiple accept="application/pdf,.pdf,.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/*" className="hidden" disabled={!!busy} onChange={(e) => { const fs = e.target.files; e.target.value = ""; if (fs?.length) void onFiles(fs); }} />
         </label>
         <div className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-6">
           <div className="flex items-center gap-2 font-semibold"><Youtube className="h-5 w-5 text-destructive" /> {tr("محاضرة يوتيوب", "YouTube lecture")}</div>
@@ -223,10 +224,10 @@ function Library() {
           <div key={d.id} className="rounded-2xl border border-border bg-card">
             <div className="flex flex-wrap items-center gap-3 p-4">
               <button className="flex flex-1 items-center gap-3 text-start" onClick={() => setOpen(open === d.id ? null : d.id)}>
-                {d.type === "youtube" ? <Youtube className="h-5 w-5 text-destructive" /> : d.type === "pptx" ? <Presentation className="h-5 w-5 text-accent-foreground" /> : <FileText className="h-5 w-5 text-primary" />}
+                {d.type === "youtube" ? <Youtube className="h-5 w-5 text-destructive" /> : d.type === "pptx" ? <Presentation className="h-5 w-5 text-accent-foreground" /> : d.type === "images" ? <ImageIcon className="h-5 w-5 text-amber-500" /> : <FileText className="h-5 w-5 text-primary" />}
                 <div>
                   <div className="font-semibold">{d.title}</div>
-                  <div className="text-xs text-muted-foreground">{d.pages.length} {d.type === "youtube" ? tr("مقطع", "sections") : d.type === "pptx" ? tr("شريحة · PPTX", "slides · PPTX") : tr("صفحة", "pages")}</div>
+                  <div className="text-xs text-muted-foreground">{d.pages.length} {d.type === "youtube" ? tr("مقطع", "sections") : d.type === "pptx" ? tr("شريحة · PPTX", "slides · PPTX") : d.type === "images" ? tr("صورة", "images") : tr("صفحة", "pages")}</div>
                 </div>
               </button>
               <select value={d.subject ?? ""} onChange={(e) => setSubject(d.id, e.target.value)} className="rounded-xl border border-input bg-background px-2 py-2 text-sm">
