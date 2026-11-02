@@ -12,6 +12,15 @@ const toJpeg = (src: CanvasImageSource, w: number, h: number, max = 900) => {
   return c.toDataURL("image/jpeg", 0.8);
 };
 
+/** Load an image file from the device and shrink it to a JPEG data URL. */
+export async function fileToJpegDataUrl(file: File, max = 1200): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = await new Promise<HTMLImageElement>((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+    return toJpeg(im, im.width, im.height, max);
+  } finally { URL.revokeObjectURL(url); }
+}
+
 /** Render each PDF page to an image (diagrams in PDFs are often split into fragments). */
 export async function pdfPageImages(file: Blob, onProgress?: (i: number, n: number) => void, limit = 80): Promise<DocImage[]> {
   const pdfjs = await import("pdfjs-dist");

@@ -51,7 +51,7 @@ export function useLocal<T>(key: string, init: T) {
 export type Doc = {
   id: string;
   title: string;
-  type: "pdf" | "pptx" | "youtube" | "text";
+  type: "pdf" | "pptx" | "youtube" | "text" | "images";
   url?: string;
   pages: string[];
   summary?: string;
