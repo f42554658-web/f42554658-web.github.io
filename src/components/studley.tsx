@@ -333,6 +333,44 @@ export function ErrorNote({ error }: { error: string | null }) {
   return <div className="my-3 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</div>;
 }
 
+/** Live seconds counter with the current stage, shown while heavy work runs. */
+export function LiveTimer({ active, stage }: { active: boolean; stage?: string }) {
+  const [sec, setSec] = useState(0);
+  useEffect(() => {
+    if (!active) {
+      setSec(0);
+      return;
+    }
+    const t0 = Date.now();
+    setSec(0);
+    const id = setInterval(() => setSec(Math.floor((Date.now() - t0) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [active, stage]);
+  if (!active) return null;
+  return (
+    <div className="mt-2 flex items-center gap-2 text-sm text-primary">
+      <Loader2 className="h-4 w-4 animate-spin" />
+      <span className="font-semibold tabular-nums" dir="ltr">{sec}s</span>
+      {stage ? <span dir="auto" className="truncate text-muted-foreground">{stage}</span> : null}
+    </div>
+  );
+}
+
+/** Full-screen image viewer for slide previews. */
+export function Lightbox({ src, onClose }: { src: string; onClose: () => void }) {
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4" onClick={onClose}>
+      <img src={src} alt="" className="max-h-full max-w-full rounded-xl shadow-2xl" onClick={(e) => e.stopPropagation()} />
+      <button onClick={onClose} className="absolute right-4 top-4 rounded-full bg-white/90 p-2 text-black" aria-label="close">✕</button>
+    </div>
+  );
+}
+
 export function MicButton({ onText, disabled }: { onText: (t: string) => void; disabled?: boolean }) {
   const { tr, lang } = useI18n();
   const [on, setOn] = useState(false);
@@ -491,18 +529,39 @@ function inline(text: string, key: string): ReactNode[] {
 }
 
 export function Md({ text }: { text: string }) {
-  return (
-    <div className="space-y-2 leading-relaxed">
-      {text.split("\n").map((line, i) => {
-        const l = line.trim();
-        if (!l) return <div key={i} className="h-1" />;
-        const h = /^(#{1,4})\s+(.*)/.exec(l);
-        if (h) return <div key={i} className={`font-display font-bold ${(h[1] ?? "").length <= 2 ? "mt-3 text-lg" : "mt-2"}`}>{inline(h[2] ?? "", "h" + i)}</div>;
-        const b = /^([-*•]|\d+[.)])\s+(.*)/.exec(l);
-        if (b) return <div key={i} className="flex gap-2 ps-2"><span className="text-primary">{/\d/.test(b[1] ?? "") ? b[1] : "•"}</span><span>{inline(b[2] ?? "", "b" + i)}</span></div>;
-        if (l.startsWith(">")) return <div key={i} className="rounded-xl border-s-4 border-primary bg-secondary px-3 py-2">{inline(l.slice(1).trim(), "q" + i)}</div>;
-        return <p key={i}>{inline(l, "p" + i)}</p>;
-      })}
-    </div>
-  );
+  const ls = text.split("\n");
+  const out: ReactNode[] = [];
+  for (let i = 0; i < ls.length; i++) {
+    const l = (ls[i] ?? "").trim();
+    if (!l) {
+      out.push(<div key={i} className="h-1" />);
+      continue;
+    }
+    // Markdown table → real styled <table> (comparison tables etc.).
+    if (l.startsWith("|")) {
+      let j = i;
+      while (j < ls.length && (ls[j] ?? "").trim().startsWith("|")) j++;
+      out.push(
+        <div key={i} className="chat-table my-2 overflow-x-auto rounded-xl" dangerouslySetInnerHTML={{ __html: mdToHtml(ls.slice(i, j).join("\n")) }} />,
+      );
+      i = j - 1;
+      continue;
+    }
+    const h = /^(#{1,4})\s+(.*)/.exec(l);
+    if (h) {
+      out.push(<div key={i} className={`font-display font-bold ${(h[1] ?? "").length <= 2 ? "mt-3 text-lg" : "mt-2"}`}>{inline(h[2] ?? "", "h" + i)}</div>);
+      continue;
+    }
+    const b = /^([-*•]|\d+[.)])\s+(.*)/.exec(l);
+    if (b) {
+      out.push(<div key={i} className="flex gap-2 ps-2"><span className="text-primary">{/\d/.test(b[1] ?? "") ? b[1] : "•"}</span><span>{inline(b[2] ?? "", "b" + i)}</span></div>);
+      continue;
+    }
+    if (l.startsWith(">")) {
+      out.push(<div key={i} className="rounded-xl border-s-4 border-primary bg-secondary px-3 py-2">{inline(l.slice(1).trim(), "q" + i)}</div>);
+      continue;
+    }
+    out.push(<p key={i}>{inline(l, "p" + i)}</p>);
+  }
+  return <div className="space-y-2 leading-relaxed">{out}</div>;
 }
