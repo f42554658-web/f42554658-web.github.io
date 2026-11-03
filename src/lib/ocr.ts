@@ -2,7 +2,11 @@ import { geminiJSON, langHint } from "./gemini";
 
 export type OcrImage = { img: string; page: number };
 
-/** Transcribe image-based pages (scanned PDFs, whiteboard photos) with Gemini Vision, in small batches. */
+/**
+ * Transcribe image-based pages (scanned PDFs, whiteboard photos) with Gemini
+ * Vision. Batches run 2-at-a-time in parallel so a multi-page scan takes half
+ * the time instead of waiting for each batch in turn.
+ */
 export async function ocrImages(
   imgs: OcrImage[],
   lang: string,
@@ -11,7 +15,8 @@ export async function ocrImages(
 ): Promise<string[]> {
   const out = new Array<string>(imgs.length).fill("");
   let done = 0;
-  for (let i = 0; i < imgs.length; i += batch) {
+
+  const runChunk = async (i: number) => {
     const chunk = imgs.slice(i, i + batch);
     const parts: ({ text: string } | { inline_data: { mime_type: string; data: string } })[] = [
       {
@@ -32,6 +37,14 @@ export async function ocrImages(
       out[i + j] = (hit?.text ?? "").trim();
     }
     onProgress?.(++done, imgs.length);
-  }
+  };
+
+  const starts: number[] = [];
+  for (let i = 0; i < imgs.length; i += batch) starts.push(i);
+  const queue = [...starts];
+  const workers = Array.from({ length: Math.min(2, queue.length) }, async () => {
+    while (queue.length) await runChunk(queue.shift()!);
+  });
+  await Promise.all(workers);
   return out;
 }

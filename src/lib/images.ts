@@ -2,22 +2,26 @@ import { unzipSync } from "fflate";
 
 export type DocImage = { img: string; page: number };
 
-const toJpeg = (src: CanvasImageSource, w: number, h: number, max = 900) => {
+const toJpeg = (src: CanvasImageSource, w: number, h: number, max = 900, quality = 0.8) => {
   const s = Math.min(1, max / Math.max(w, h));
   const c = document.createElement("canvas");
   c.width = Math.round(w * s); c.height = Math.round(h * s);
   const g = c.getContext("2d")!;
   g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
   g.drawImage(src, 0, 0, c.width, c.height);
-  return c.toDataURL("image/jpeg", 0.8);
+  return c.toDataURL("image/jpeg", quality);
 };
 
-/** Load an image file from the device and shrink it to a JPEG data URL. */
-export async function fileToJpegDataUrl(file: File, max = 1200): Promise<string> {
+/**
+ * Load an image file from the device and shrink it to a JPEG data URL.
+ * Quality 0.75 keeps every word legible while shrinking the upload payload
+ * (and therefore the wait) dramatically.
+ */
+export async function fileToJpegDataUrl(file: File, max = 1200, quality = 0.75): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const im = await new Promise<HTMLImageElement>((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
-    return toJpeg(im, im.width, im.height, max);
+    return toJpeg(im, im.width, im.height, max, quality);
   } finally { URL.revokeObjectURL(url); }
 }
 
