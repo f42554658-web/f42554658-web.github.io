@@ -1,6 +1,8 @@
 import { getFile } from "./filestore";
 import { pdfPageImages, pptxImages, type DocImage } from "./images";
 
+export type { DocImage };
+
 /**
  * Slide/page pictures of a stored document, used by the visual tutor to show
  * the original slide when the reply cites a page. The prepared images are

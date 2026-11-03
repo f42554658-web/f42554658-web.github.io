@@ -334,7 +334,7 @@ export function ErrorNote({ error }: { error: string | null }) {
 }
 
 /** Live seconds counter with the current stage, shown while heavy work runs. */
-export function LiveTimer({ active, stage }: { active: boolean; stage?: string }) {
+export function LiveTimer({ active, stage }: { active: boolean; stage?: string | undefined }) {
   const [sec, setSec] = useState(0);
   useEffect(() => {
     if (!active) {
