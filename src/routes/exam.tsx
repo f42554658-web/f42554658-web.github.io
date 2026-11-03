@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlarmClock, ClipboardList, Printer, Sparkles, Timer, Trophy } from "lucide-react";
 import { Btn, DocMultiPicker, ErrorNote, Md, MicButton, PageTitle, printHtml } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { bankKey, docContext, KEYS, logActivity, logMistake, logWeakness, readLocal, uid, useDocs, useLocal, writeLocal, type Doc, type QuizResult } from "@/lib/store";
+import { bankKey, docContext, KEYS, logActivity, logMistake, logWeakness, readLocal, takeRouteDoc, uid, useDocs, useLocal, writeLocal, type Doc, type QuizResult } from "@/lib/store";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 
 import { meta } from "@/lib/meta";
@@ -34,6 +34,10 @@ const shuffle = <T,>(a: T[]) => [...a].sort(() => Math.random() - 0.5);
 function Exam() {
   const { t, tr, lang } = useI18n();
   const [ids, setIds] = useState<string[]>([]);
+  useEffect(() => {
+    const d = takeRouteDoc("/exam");
+    if (d) setIds([d]);
+  }, []);
   const [docs] = useDocs();
   const sel = useMemo(() => docs.filter((d) => ids.includes(d.id)), [docs, ids]);
   const [mins, setMins] = useState(20);

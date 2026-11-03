@@ -182,3 +182,18 @@ export function logMistake(q: MQ, doc: { id: string; title: string }, yours?: st
   }
   writeLocal(MISTAKES_KEY, all.slice(0, 300));
 }
+
+/** Smart routing hand-off: the tutor preselects a doc for the page it sends you to. */
+export const ROUTE_KEY = "studley.routeDoc";
+export function handRoute(target: string, docId: string) {
+  writeLocal(ROUTE_KEY, { target, docId });
+}
+export function takeRouteDoc(target: string): string | null {
+  if (typeof window === "undefined") return null;
+  const r = readLocal<{ target: string; docId: string } | null>(ROUTE_KEY, null);
+  if (r?.target === target && r.docId) {
+    writeLocal(ROUTE_KEY, null);
+    return r.docId;
+  }
+  return null;
+}
