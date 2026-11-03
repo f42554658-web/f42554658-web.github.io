@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { FileText, FolderPlus, GraduationCap, Image as ImageIcon, Presentation, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
-import { Btn, ErrorNote, Md, PageTitle, SpeakButton, printHtml, useSubjects } from "@/components/studley";
+import { Btn, ErrorNote, LiveTimer, Md, PageTitle, SpeakButton, printHtml, useSubjects } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { AUTO_EXPLAIN_KEY, docContext, uid, useDocs, writeLocal, type Doc } from "@/lib/store";
 import { extractPdfPages } from "@/lib/pdf";
@@ -85,6 +85,8 @@ function Library() {
         createdAt: Date.now(),
       };
       setDocs((p) => [d, ...p]);
+      // Keep the prepared slide pictures for the visual tutor / spotter album.
+      import("@/lib/filestore").then((m) => m.putFile(d.id, new Blob([JSON.stringify(imgs)], { type: "application/json" }))).catch(() => {});
       return d.id;
     } catch (e) {
       setErr((e as Error).message);
@@ -173,8 +175,9 @@ function Library() {
       <div className="grid gap-4 md:grid-cols-2">
         <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-border bg-card p-8 text-center hover:border-primary">
           <Upload className="h-8 w-8 text-primary" />
-          <span className="font-semibold">{busy === "pdf" ? prog || t("working") : tr("ارفع ملفك (PDF أو PPTX أو صور)", "Upload a file (PDF, PPTX, or images)")}</span>
+          <span className="font-semibold">{busy ? prog || t("working") : tr("ارفع ملفك (PDF أو PPTX أو صور)", "Upload a file (PDF, PPTX, or images)")}</span>
           <span className="text-sm text-muted-foreground">{tr("محاضرات، كتب، ملخصات، سلايدات، صور سبورة — والملفات المصوّرة تُقرأ بالذكاء الاصطناعي", "Lectures, books, notes, slides, whiteboard photos — scanned files are read with AI")}</span>
+          <LiveTimer active={!!busy} stage={busy ? prog : undefined} />
           <input type="file" multiple accept="application/pdf,.pdf,.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/*" className="hidden" disabled={!!busy} onChange={(e) => { const fs = e.target.files ? Array.from(e.target.files) : []; e.target.value = ""; if (fs.length) void onFiles(fs); }} />
         </label>
         <div className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-6">
