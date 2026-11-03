@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, ClipboardList, Sparkles, XCircle } from "lucide-react";
 import { Btn, DocPicker, ErrorNote, Md, PageTitle, SpeakButton } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { bankKey, KEYS, logActivity, logMistake, logWeakness, readLocal, uid, useDocs, useLocal, writeLocal, docContext, type Doc, type QuizResult } from "@/lib/store";
+import { bankKey, KEYS, logActivity, logMistake, logWeakness, readLocal, takeRouteDoc, uid, useDocs, useLocal, writeLocal, docContext, type Doc, type QuizResult } from "@/lib/store";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 
 import { meta } from "@/lib/meta";
@@ -23,6 +23,10 @@ type Feedback = { correct: boolean; text: string; score?: number };
 function Quiz() {
   const { t, tr, lang } = useI18n();
   const [docId, setDocId] = useState("");
+  useEffect(() => {
+    const d = takeRouteDoc("/quiz");
+    if (d) setDocId(d);
+  }, []);
   const [docs] = useDocs();
   const [qs, setQs] = useState<Q[]>([]);
   const [ans, setAns] = useState<Record<number, string>>({});

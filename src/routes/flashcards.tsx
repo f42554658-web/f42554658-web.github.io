@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ClipboardList, Download, RotateCcw, Sparkles } from "lucide-react";
 import { Btn, DocPicker, ErrorNote, Md, PageTitle, SpeakButton } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { KEYS, logActivity, logWeakness, docContext, uid, useDocs, useLocal, type Card } from "@/lib/store";
+import { KEYS, logActivity, logWeakness, docContext, takeRouteDoc, uid, useDocs, useLocal, type Card } from "@/lib/store";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 import { exportAnki, newCard, review } from "@/lib/srs";
 import { meta } from "@/lib/meta";
@@ -19,6 +19,10 @@ const EMPTY: Session = { again: 0, hard: 0, good: 0, easy: 0, weak: [] };
 function Flashcards() {
   const { t, tr, lang } = useI18n();
   const [docId, setDocId] = useState("");
+  useEffect(() => {
+    const d = takeRouteDoc("/flashcards");
+    if (d) setDocId(d);
+  }, []);
   const [docs] = useDocs();
   const [cards, setCards] = useLocal<Card[]>(KEYS.cards, []);
   const [flip, setFlip] = useState(false);
