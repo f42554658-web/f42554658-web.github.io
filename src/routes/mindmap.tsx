@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Download, GraduationCap, Maximize2, Minus, Plus, Printer, Search, Sparkles, X } from "lucide-react";
 import { Btn, DocPicker, ErrorNote, PageTitle, printHtml } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { ASK_KEY, docContext, takeRouteDoc, useDocs, useLocal, writeLocal } from "@/lib/store";
+import { ASK_KEY, AUTO_EXPLAIN_KEY, docContext, takeRouteDoc, useDocs, useLocal, writeLocal } from "@/lib/store";
 import { geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
 
