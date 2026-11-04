@@ -41,7 +41,8 @@ async function callModels<T>(
   pick: (data: any) => T | null,
 ): Promise<T> {
   let lastErr: Error | null = null;
-  for (const model of models) {
+  const order = activeModel && models.includes(activeModel) ? [activeModel, ...models.filter((m) => m !== activeModel)] : models;
+  for (const model of order) {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
@@ -60,7 +61,65 @@ async function callModels<T>(
       lastErr = new Error("Empty response");
       continue;
     }
+    if (models === GEMINI_MODELS) rememberModel(model);
     return out;
+  }
+  throw lastErr ?? new Error("No Gemini model available");
+}
+
+// Remember the last model that worked so later calls skip failing ones.
+const ACTIVE_KEY = "studley.activeModel";
+let activeModel: string | null = typeof localStorage !== "undefined" ? localStorage.getItem(ACTIVE_KEY) : null;
+function rememberModel(m: string) {
+  activeModel = m;
+  try { localStorage.setItem(ACTIVE_KEY, m); } catch { /* ignore */ }
+}
+
+/** Streams text chunks as they are generated; returns the full text. */
+export async function geminiStream(
+  opts: { contents: Content[] | string; system?: string; key?: string },
+  onChunk: (full: string) => void,
+): Promise<string> {
+  const key = apiKey(opts.key);
+  const contents: Content[] =
+    typeof opts.contents === "string" ? [{ role: "user", parts: [{ text: opts.contents }] }] : opts.contents;
+  const body: Record<string, unknown> = { contents };
+  if (opts.system) body["systemInstruction"] = { parts: [{ text: opts.system }] };
+  const order = activeModel && GEMINI_MODELS.includes(activeModel) ? [activeModel, ...GEMINI_MODELS.filter((m) => m !== activeModel)] : GEMINI_MODELS;
+  let lastErr: Error | null = null;
+  for (const model of order) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+    );
+    if (!res.ok || !res.body) {
+      const data = await res.json().catch(() => ({}));
+      const msg: string = data?.error?.message || `HTTP ${res.status}`;
+      lastErr = new Error(msg);
+      if (isModelUnavailable(res.status, msg) || isModelOverloaded(res.status, msg)) continue;
+      throw lastErr;
+    }
+    rememberModel(model);
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", full = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split("\n");
+      buf = lines.pop() ?? "";
+      for (const l of lines) {
+        if (!l.startsWith("data:")) continue;
+        try {
+          const j = JSON.parse(l.slice(5));
+          const t = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+          if (t) { full += t; onChunk(full); }
+        } catch { /* partial */ }
+      }
+    }
+    if (full) return full;
+    lastErr = new Error("Empty response");
   }
   throw lastErr ?? new Error("No Gemini model available");
 }
