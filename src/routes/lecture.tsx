@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { FileAudio, Pause, Play, RotateCcw, RotateCw, Layers, PenLine, Printer, Trash2 } from "lucide-react";
-import { Btn, DocPicker, ErrorNote, PageTitle, printHtml } from "@/components/studley";
+import { Btn, DocPicker, ErrorNote, LiveTimer, PageTitle, printHtml } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { docContext, KEYS, logActivity, readLocal, uid, useDocs, writeLocal, type Card } from "@/lib/store";
 import { geminiJSON, langHint } from "@/lib/gemini";
