@@ -5,7 +5,7 @@ import { Btn, DocMultiPicker, ErrorNote, Lightbox, Md, MicButton, PageTitle, Spe
 import { useI18n } from "@/lib/i18n";
 import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatMsg, type Doc } from "@/lib/store";
 import { getDocImages, type DocImage } from "@/lib/docimages";
-import { gemini, geminiJSON, langHint } from "@/lib/gemini";
+import { geminiStream, geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/tutor")({

@@ -23,7 +23,7 @@ type Report = {
   clues: { clue: string; time?: string; page?: number }[];
   timeline: { time: string; page?: number; topic: string }[];
 };
-type Saved = { id: string; title: string; docId: string; createdAt: number; report: Report };
+type Saved = { id: string; title: string; docId: string; createdAt: number; report: Report; transcript?: { time: string; text: string }[] };
 const LECT_KEY = "studley.lectures";
 const MAX = 300 * 1024 * 1024;
 const toSec = (t?: string) => { if (!t) return NaN; const p = t.split(":").map(Number); return p.reduce((a, b) => a * 60 + b, 0); };
@@ -147,6 +147,7 @@ function Lecture() {
             <Btn variant="outline" onClick={toCards} disabled={!r.notes.length}><Layers className="h-4 w-4" /> {tr("الملاحظات → فلاش كاردز", "Notes → flashcards")}</Btn>
             <Btn variant="outline" onClick={() => printHtml(cur.title, toMd(r), lang === "ar" ? "rtl" : "ltr")}><Printer className="h-4 w-4" /> {tr("اطبع التقرير", "Print report")}</Btn>
           </div>
+          <Transcript cur={cur} busy={busy} jump={jump} now={now} onSave={(tx) => { const s = { ...cur, transcript: tx }; const all = readLocal<Saved[]>(LECT_KEY, []).map((x) => (x.id === s.id ? s : x)); writeLocal(LECT_KEY, all); setSaved(all); setCur(s); }} />
           {src && (
             <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-primary bg-card p-3 shadow">
               <audio ref={audioRef} src={src} onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
@@ -166,6 +167,55 @@ function Lecture() {
           <Section title={`⚠️ ${tr("تلميحات الامتحان", "Exam clues")}`}>{r.clues.map((x, i) => <li key={i}>{x.clue}{pg(x.page)}{tm(x.time)}</li>)}</Section>
           <Section title={`⏱️ ${tr("الخط الزمني", "Timeline")}`}>{r.timeline.map((x, i) => <li key={i} className={i === activeIdx && playing ? "rounded-md bg-secondary font-semibold" : ""}>{tm(x.time)}{pg(x.page)} — {x.topic}</li>)}</Section>
         </div>
+      )}
+    </div>
+  );
+}
+
+function Transcript({ cur, busy, jump, now, onSave }: { cur: Saved; busy: boolean; jump: (t?: string) => void; now: number; onSave: (t: { time: string; text: string }[]) => void }) {
+  const { tr } = useI18n();
+  const [work, setWork] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const tx = cur.transcript;
+  const run = async () => {
+    setWork(true); setErr(null);
+    try {
+      const b = await getFile(`lecture:${cur.id}`);
+      if (!b) throw new Error(tr("التسجيل غير محفوظ على هذا الجهاز", "Recording not stored on this device"));
+      const data = await toB64(b as File);
+      const r = await geminiJSON<{ segments: { time: string; text: string }[] }>({
+        contents: [{ role: "user", parts: [
+          { inline_data: { mime_type: b.type || "audio/mpeg", data } },
+          { text: `Transcribe this lecture VERBATIM, every word the speaker says, in the original spoken language (Egyptian Arabic / English terms as spoken). Split into paragraphs of ~30-60 seconds, each starting with its timestamp mm:ss. Return JSON {"segments":[{"time":"mm:ss","text":"..."}]}.` },
+        ] }],
+      });
+      onSave(r.segments ?? []);
+    } catch (e) { setErr((e as Error).message); } finally { setWork(false); }
+  };
+  const all = tx?.map((s) => `[${s.time}] ${s.text}`).join("\n\n") ?? "";
+  const download = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([all], { type: "text/plain" })); a.download = `${cur.title}-transcript.txt`; a.click(); };
+  const list = tx?.filter((s) => !q || s.text.toLowerCase().includes(q.toLowerCase())) ?? [];
+  const active = tx ? tx.reduce((a, s, i) => (toSec(s.time) <= now ? i : a), -1) : -1;
+  return (
+    <div className="rounded-2xl border border-border bg-card p-4">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h3 className="font-bold">🎙️ {tr("التفريغ الحرفي الكامل", "Full transcript")}</h3>
+        <Btn variant="outline" onClick={run} disabled={work || busy}>{work ? <LiveTimer stage={tr("بيفرّغ كلام الدكتور…", "Transcribing…")} /> : tx ? tr("إعادة التفريغ", "Re-transcribe") : tr("فرّغ المحاضرة كلمة بكلمة", "Transcribe verbatim")}</Btn>
+        {tx && <><Btn variant="ghost" onClick={() => void navigator.clipboard.writeText(all)}>{tr("نسخ", "Copy")}</Btn><Btn variant="ghost" onClick={download}>{tr("تحميل .txt", "Download .txt")}</Btn></>}
+      </div>
+      <ErrorNote error={err} />
+      {tx && (
+        <>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("ابحث في كلام الدكتور…", "Search transcript…")} className="mb-2 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm" />
+          <div className="max-h-96 space-y-2 overflow-y-auto text-sm leading-7">
+            {list.map((s) => (
+              <p key={s.time + s.text.slice(0, 10)} onClick={() => jump(s.time)} className={`cursor-pointer rounded-lg p-2 hover:bg-muted ${tx[active] === s ? "bg-secondary" : ""}`}>
+                <span className="me-2 font-mono text-xs text-primary">▶ {s.time}</span>{s.text}
+              </p>
+            ))}
+          </div>
+        </>
       )}
     </div>
   );
