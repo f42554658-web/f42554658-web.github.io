@@ -5,7 +5,7 @@ import { Btn, DocMultiPicker, ErrorNote, Lightbox, Md, MicButton, PageTitle, Spe
 import { useI18n } from "@/lib/i18n";
 import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatMsg, type Doc } from "@/lib/store";
 import { getDocImages, type DocImage } from "@/lib/docimages";
-import { gemini, geminiJSON, langHint } from "@/lib/gemini";
+import { geminiStream, geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/tutor")({
@@ -135,12 +135,12 @@ function Tutor() {
     setBusy(true);
     setErr(null);
     const many = sel.length > 1;
-    const body = many ? multiContext(sel) : docContext(sel[0]!);
+    const body = many ? multiContext(sel, 300000) : docContext(sel[0]!, 200000);
     try {
-      const reply = await gemini({
+      const reply = await geminiStream({
         system: `You are Studley, a patient Socratic tutor. Answer ONLY from the provided material. Explain step by step, from simple to deeper. ${many ? 'Several files are provided together: treat them as one syllabus, connect and compare ideas across them, point out overlaps and contradictions, and cite every claim as (file title — p. N).' : `Cite sources as (${sel[0]!.type === "youtube" ? "section" : "p."} N) using the [Page N] markers.`} If the answer isn't in the material, say so. When asked to explain: go through it section by section in order, explain every idea simply with examples, mark the most important terms/definitions/rules in **bold** and critical exam points with ==highlight==, use headings (##) and bullets, use markdown tables for any comparison, and cite pages. Always use **bold** for key terms and ==...== for must-remember facts. End with one short check-for-understanding question and invite the student to ask about any part they did not understand. ${langHint(lang)}\n\nMATERIAL:\n${body}`,
-        contents: next.map((m) => ({ role: m.role, parts: [{ text: m.text }] })),
-      });
+        contents: next.slice(-8).map((m) => ({ role: m.role, parts: [{ text: m.text }] })),
+      }, (full) => setMsgs([...next, { role: "model", text: full }]));
       setMsgs([...next, { role: "model", text: reply }]);
     } catch (e) {
       setErr((e as Error).message);
