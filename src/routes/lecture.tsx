@@ -201,7 +201,7 @@ function Transcript({ cur, busy, jump, now, onSave }: { cur: Saved; busy: boolea
     <div className="rounded-2xl border border-border bg-card p-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h3 className="font-bold">🎙️ {tr("التفريغ الحرفي الكامل", "Full transcript")}</h3>
-        <Btn variant="outline" onClick={run} disabled={work || busy}>{work ? <LiveTimer stage={tr("بيفرّغ كلام الدكتور…", "Transcribing…")} /> : tx ? tr("إعادة التفريغ", "Re-transcribe") : tr("فرّغ المحاضرة كلمة بكلمة", "Transcribe verbatim")}</Btn>
+        <Btn variant="outline" onClick={run} disabled={work || busy}>{work ? <LiveTimer active stage={tr("بيفرّغ كلام الدكتور…", "Transcribing…")} /> : tx ? tr("إعادة التفريغ", "Re-transcribe") : tr("فرّغ المحاضرة كلمة بكلمة", "Transcribe verbatim")}</Btn>
         {tx && <><Btn variant="ghost" onClick={() => void navigator.clipboard.writeText(all)}>{tr("نسخ", "Copy")}</Btn><Btn variant="ghost" onClick={download}>{tr("تحميل .txt", "Download .txt")}</Btn></>}
       </div>
       <ErrorNote error={err} />
