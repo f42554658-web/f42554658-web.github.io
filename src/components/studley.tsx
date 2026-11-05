@@ -1,11 +1,12 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Brain, CalendarClock, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, Play, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Target, Languages, KeyRound } from "lucide-react";
+import { BookOpen, Brain, CalendarClock, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, Play, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Target, Languages, KeyRound, Menu } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, logActivity, SUBJECTS_KEY, useDocs, useLocal } from "@/lib/store";
 import { geminiSpeech, speechChunks, speechText } from "@/lib/gemini";
 import { mmss, usePomodoro } from "@/lib/pomodoro";
 import { downloadBackup, restoreBackup } from "@/lib/backup";
+import { JobPill } from "@/lib/examstyle";
 
 
 
@@ -64,7 +65,7 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [onHome]);
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur print:hidden">
+      <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
           <Link to="/" className="flex items-center gap-2">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-foreground">
@@ -80,6 +81,7 @@ export function Shell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="ms-auto flex items-center gap-2">
+            <JobPill />
             <Link to="/" className="rounded-lg p-2 text-muted-foreground hover:bg-muted" title={t("goSetup")}>
               <KeyRound className="h-4 w-4" />
             </Link>
@@ -91,7 +93,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </header>
       <FocusBar />
 
-      <main className="mx-auto max-w-6xl px-4 pb-40 pt-6 lg:pb-10">
+      <main className="mx-auto w-full max-w-6xl overflow-x-hidden px-4 pb-28 pt-6 sm:px-6 md:max-w-3xl lg:max-w-6xl lg:px-8 lg:pb-10">
         {ready && !key && !onHome ? (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent-strong/40 bg-accent p-4 text-accent-foreground">
             <span>{t("needKey")}</span>
@@ -100,13 +102,42 @@ export function Shell({ children }: { children: ReactNode }) {
         ) : null}
         {children}
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-background lg:hidden print:hidden">
-        {NAV.map((n) => (
-          <Link key={n.to} to={n.to} className="flex flex-col items-center gap-1 py-2 text-[10px] text-muted-foreground" activeProps={{ className: "!text-primary font-semibold" }}>
+      <MobileNav />
+    </div>
+  );
+}
+
+const MAIN = ["/library", "/tutor", "/quiz", "/drill"];
+function MobileNav() {
+  const { t, tr } = useI18n();
+  const [open, setOpen] = useState(false);
+  const loc = useLocation();
+  useEffect(() => setOpen(false), [loc.pathname]);
+  const more = NAV.filter((n) => !MAIN.includes(n.to));
+  const item = "flex min-w-0 flex-col items-center gap-1 py-2 text-[11px] text-muted-foreground";
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-50 lg:hidden print:hidden">
+      {open ? (
+        <div className="mx-auto mb-2 grid max-w-md grid-cols-3 gap-2 rounded-2xl border border-border bg-card p-3 shadow-lg mx-3">
+          {more.map((n) => (
+            <Link key={n.to} to={n.to} className="flex flex-col items-center gap-1 rounded-xl p-2 text-xs hover:bg-muted" activeProps={{ className: "bg-muted !text-primary font-semibold" }}>
+              <n.icon className="h-5 w-5" />
+              <span className="truncate">{t(n.k)}</span>
+            </Link>
+          ))}
+        </div>
+      ) : null}
+      <nav className="grid grid-cols-5 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]">
+        {NAV.filter((n) => MAIN.includes(n.to)).map((n) => (
+          <Link key={n.to} to={n.to} className={item} activeProps={{ className: "!text-primary font-semibold" }}>
             <n.icon className="h-5 w-5" />
-            {t(n.k)}
+            <span className="w-full truncate text-center">{t(n.k)}</span>
           </Link>
         ))}
+        <button onClick={() => setOpen(!open)} className={`${item} ${open ? "!text-primary" : ""}`}>
+          <Menu className="h-5 w-5" />
+          <span>{tr("المزيد", "More")}</span>
+        </button>
       </nav>
     </div>
   );

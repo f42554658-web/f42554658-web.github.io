@@ -7,6 +7,7 @@ import { bankKey, KEYS, logActivity, logMistake, logWeakness, readLocal, takeRou
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 
 import { meta } from "@/lib/meta";
+import { BlueprintPicker, bpPrompt, BP_KEY, DEFAULT_BP, setJob, type Blueprint } from "@/lib/examstyle";
 
 export const Route = createFileRoute("/quiz")({
   head: () => meta("الاختبارات التدريبية — Studley AI", "اختبارات اختيار من متعدد وملء فراغات وأسئلة مقالية يصححها الذكاء الاصطناعي."),
@@ -57,22 +58,27 @@ function Quiz() {
     setBusy("gen");
     setErr(null);
     const all: Q[] = [];
+    const style = bpPrompt(readLocal<Blueprint>(BP_KEY, DEFAULT_BP));
+    const d0 = doc;
+    setJob({ title: d0.title, prog: "", to: "/quiz" });
     try {
       const cs = chunks(doc);
       for (let c = 0; c < cs.length; c++) {
-        setProg(`${c + 1}/${cs.length}`);
+        setProg(`${c + 1}/${cs.length}`); setJob({ title: d0.title, prog: `${c + 1}/${cs.length}`, to: "/quiz" });
         const r = await geminiJSON<{ questions: Q[] }>({
-          contents: `You are an expert exam writer. Analyze the following text LINE BY LINE and build an exhaustive question bank: every definition, fact, number, rule, cause/effect, comparison, example and process must be covered by at least one question. Mix recall, understanding, application and analysis levels (deep, exam-style, not superficial). Use types: "mcq" (4 plausible options, answer = 0-based index, tricky distractors), "fill" (question contains "____", answer is a short word/phrase), "essay" (analytical question with a grading rubric). Aim for roughly 60% mcq, 25% fill, 15% essay, and as many questions as the content supports (typically 15-30 for this part). Each question needs a detailed explanation and page (from [Page N]). Return JSON {"questions":[...]} with fields exactly: type, question, options, answer, explanation, rubric, page. ${langHint(lang)}\n\n${cs[c]!.text}`,
+          contents: `You are an expert exam writer. Analyze the following text LINE BY LINE and build an exhaustive question bank: every definition, fact, number, rule, cause/effect, comparison, example and process must be covered by at least one question. Mix recall, understanding, application and analysis levels (deep, exam-style, not superficial). Use types: "mcq" (4 plausible options, answer = 0-based index, tricky distractors), "fill" (question contains "____", answer is a short word/phrase), "essay" (analytical question with a grading rubric). Aim for roughly 60% mcq, 25% fill, 15% essay, and as many questions as the content supports (typically 15-30 for this part). Each question needs a detailed explanation and page (from [Page N]). ${style} Return JSON {"questions":[...]} with fields exactly: type, question, options, answer, explanation, rubric, page. ${langHint(lang)}\n\n${cs[c]!.text}`,
         });
         all.push(...(r.questions ?? []));
         setQs([...all]);
       }
-      writeLocal(bankKey(doc.id), all);
+      writeLocal(bankKey(d0.id), all);
+      setJob({ title: d0.title, prog: "", to: "/quiz", done: true });
       setAns({});
       setFb({});
       saved.current = false;
     } catch (e) {
-      if (all.length) writeLocal(bankKey(doc.id), all);
+      if (all.length) writeLocal(bankKey(d0.id), all);
+      setJob({ title: d0.title, prog: "", to: "/quiz", error: "1" });
       setErr((e as Error).message);
     } finally {
       setBusy(null);
@@ -164,6 +170,7 @@ Write a short markdown report: (1) "## مستواك" / "## Your level" one hones
       <PageTitle title={t("quiz")} sub={qs.length ? `${qs.length} ${tr("سؤال في البنك", "questions in bank")}${done ? ` · ${tr("النتيجة", "Score")}: ${right}/${done}` : ""}` : undefined}>
         <div className="flex flex-wrap gap-2">
           <DocPicker value={docId} onChange={setDocId} />
+          {doc ? <BlueprintPicker /> : null}
           <Btn onClick={gen} disabled={!doc || !!busy}><Sparkles className="h-4 w-4" /> {busy === "gen" ? `${t("working")} ${prog}` : qs.length ? tr("إعادة بناء البنك", "Rebuild bank") : tr("ابنِ بنك الأسئلة", "Build question bank")}</Btn>
           {done ? <Btn variant="outline" onClick={retry}>{tr("احفظ وابدأ من جديد", "Save & restart")}</Btn> : null}
           {done ? <Btn variant="outline" onClick={makeReport} disabled={!!busy}><ClipboardList className="h-4 w-4" /> {busy === "report" ? t("working") : tr("تقرير مستواي", "My level report")}</Btn> : null}
