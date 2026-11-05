@@ -66,12 +66,12 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur print:hidden">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-          <Link to="/" className="flex items-center gap-2">
+        <div className="mx-auto flex h-14 max-w-6xl flex-nowrap items-center gap-2 px-3 sm:gap-3 sm:px-4">
+          <Link to="/" className="flex shrink-0 items-center gap-2">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-foreground">
               <Brain className="h-5 w-5" />
             </span>
-            <span className="font-display text-xl font-bold tracking-tight">Studley<span className="text-accent-strong"> AI</span></span>
+            <span className="hidden font-display text-xl font-bold tracking-tight sm:inline">Studley<span className="text-accent-strong"> AI</span></span>
           </Link>
           <nav className="ms-4 hidden flex-1 items-center gap-1 lg:flex">
             {NAV.map((n) => (
@@ -80,7 +80,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </Link>
             ))}
           </nav>
-          <div className="ms-auto flex items-center gap-2">
+          <div className="ms-auto flex min-w-0 flex-nowrap items-center gap-2">
             <JobPill />
             <Link to="/" className="rounded-lg p-2 text-muted-foreground hover:bg-muted" title={t("goSetup")}>
               <KeyRound className="h-4 w-4" />

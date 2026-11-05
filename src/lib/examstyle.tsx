@@ -4,7 +4,7 @@ import { Loader2 } from "lucide-react";
 import { useLocal } from "@/lib/store";
 
 export type Level = "std" | "hard" | "traps";
-export type Style = "recall" | "deep" | "case" | "essay" | "tf" | "diff" | "ar" | "neg";
+export type Style = "fill" | "recall" | "deep" | "case" | "essay" | "tf" | "diff" | "ar" | "neg";
 export type Blueprint = { level: Level; styles: Style[] };
 
 export const LEVELS: { id: Level; ar: string; en: string; p: string }[] = [
@@ -14,6 +14,7 @@ export const LEVELS: { id: Level; ar: string; en: string; p: string }[] = [
 ];
 
 export const STYLES: { id: Style; ar: string; en: string; p: string }[] = [
+  { id: "fill", ar: "✏️ أكمل الفراغ", en: "✏️ Fill the blank", p: 'fill-in-the-blank: a precise scientific sentence with a key term replaced by "____" (type "fill" or mcq with 4 close options)' },
   { id: "recall", ar: "🔹 سطحية مباشرة", en: "🔹 Direct recall", p: 'direct recall of definitions, facts and numbers (mcq or fill with "____")' },
   { id: "deep", ar: "🧠 عميقة وتحليلية", en: "🧠 Deep", p: "deep analytical mcq linking concepts from different pages (Bloom analysis/evaluation)" },
   { id: "case", ar: "🩺 سيناريوهات وحالات", en: "🩺 Case scenarios", p: "case scenario mcq: a realistic 2-4 line case then ask for the diagnosis/decision/first step/error" },
@@ -30,7 +31,7 @@ export const DEFAULT_BP: Blueprint = { level: "hard", styles: ["deep", "case", "
 export function bpPrompt(bp: Blueprint): string {
   const lv = LEVELS.find((l) => l.id === bp.level) ?? LEVELS[1]!;
   const st = (bp.styles.length ? bp.styles : DEFAULT_BP.styles).map((s) => STYLES.find((x) => x.id === s)!).filter(Boolean);
-  return `${lv.p} Use ONLY these question styles, distributed evenly: ${st.map((s, i) => `(${i + 1}) ${s.p}`).join("; ")}. Do NOT reveal the style or hint at the trick inside the question text. Every explanation must say why the right answer is right AND why each tempting wrong option is a trap, with the page.`;
+  return `${lv.p} Use ONLY these question styles, distributed evenly: ${st.map((s, i) => `(${i + 1}) ${s.p}`).join("; ")}. STRICT CONTENT GUARD: ask ONLY about the scientific/academic content. NEVER ask about the doctor/author/lecturer name, book title, faculty, university, edition, copyright, slide/page numbers, chapter numbers or headers/footers. Do NOT reveal the style or hint at the trick inside the question text. Every explanation must say why the right answer is right AND why each tempting wrong option is a trap, with the page.`;
 }
 
 export function BlueprintPicker() {
@@ -66,9 +67,9 @@ export function JobPill() {
   const j = useJob();
   if (!j) return null;
   return (
-    <Link to={j.to} onClick={() => j.done && setJob(null)} className="flex items-center gap-1 rounded-full border border-border bg-muted px-3 py-1 text-xs">
+    <Link to={j.to} onClick={() => j.done && setJob(null)} className="flex min-w-0 shrink items-center gap-1 whitespace-nowrap rounded-full border border-border bg-muted px-2 py-1 text-xs">
       {j.done ? "✅" : j.error ? "⚠️" : <Loader2 className="h-3 w-3 animate-spin" />}
-      <span className="max-w-[9rem] truncate">{j.title}</span>
+      <span className="hidden max-w-[9rem] truncate sm:inline">{j.title}</span>
       {!j.done && !j.error ? <span>{j.prog}</span> : null}
     </Link>
   );
