@@ -5,6 +5,7 @@ import { Btn, DocPicker, ErrorNote, LiveTimer, PageTitle, printHtml } from "@/co
 import { useI18n } from "@/lib/i18n";
 import { docContext, KEYS, logActivity, readLocal, uid, useDocs, writeLocal, type Card } from "@/lib/store";
 import { geminiJSON, langHint } from "@/lib/gemini";
+import { setJob } from "@/lib/examstyle";
 import { newCard } from "@/lib/srs";
 import { meta } from "@/lib/meta";
 import { compressAudio, SAFE_BYTES } from "@/lib/audio-compress";
@@ -46,6 +47,7 @@ function Lecture() {
     if (!file) return;
     if (file.size > MAX) { setErr(tr("الملف ضخم جداً (أكبر من 300MB).", "File too large (300MB+).")); return; }
     setBusy(true); setErr(null); setMsg("");
+    setJob({ title: tr("تحليل المحاضرة", "Lecture"), prog: "…", to: "/lecture" });
     try {
       let audio: File = file;
       if (file.size > SAFE_BYTES) {
@@ -65,7 +67,8 @@ function Lecture() {
       const all = [s, ...readLocal<Saved[]>(LECT_KEY, [])].slice(0, 30);
       writeLocal(LECT_KEY, all); setSaved(all); setCur(s); logActivity("msgs");
       await putFile(`lecture:${s.id}`, audio).catch(() => {}); setMsg("");
-    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+      setJob({ title: tr("المحاضرة جاهزة", "Lecture ready"), prog: "", to: "/lecture", done: true });
+    } catch (e) { setErr((e as Error).message); setJob({ title: tr("فشل تحليل المحاضرة", "Lecture failed"), prog: "", to: "/lecture", error: (e as Error).message }); } finally { setBusy(false); }
   };
 
   const audioRef = useRef<HTMLAudioElement>(null);
