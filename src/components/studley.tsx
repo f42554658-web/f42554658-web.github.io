@@ -550,7 +550,7 @@ mark{background:#fde8b8}code{background:#eee;padding:0 4px;border-radius:4px}
 function inline(text: string, key: string): ReactNode[] {
   const parts = text.split(/(\*\*[^*]+\*\*|==[^=]+==|`[^`]+`)/g);
   return parts.map((p, i) => {
-    if (p.startsWith("**") && p.endsWith("**")) return <strong key={key + i} className="font-bold text-primary">{p.slice(2, -2)}</strong>;
+    if (p.startsWith("**") && p.endsWith("**")) return <strong key={key + i} className="font-bold text-destructive">{p.slice(2, -2)}</strong>;
     if (p.startsWith("==") && p.endsWith("==")) return <mark key={key + i} className="rounded bg-accent px-1 text-accent-foreground">{p.slice(2, -2)}</mark>;
     if (p.startsWith("`") && p.endsWith("`")) return <code key={key + i} className="rounded bg-muted px-1">{p.slice(1, -1)}</code>;
     return p.replace(/\*/g, "");
@@ -583,7 +583,7 @@ export function Md({ text }: { text: string }) {
     }
     const b = /^([-*•]|\d+[.)])\s+(.*)/.exec(l);
     if (b) {
-      out.push(<div key={i} className="flex gap-2 ps-2"><span className="text-primary">{/\d/.test(b[1] ?? "") ? b[1] : "•"}</span><span>{inline(b[2] ?? "", "b" + i)}</span></div>);
+      out.push(<div key={i} className="flex gap-2 ps-2"><span className="font-bold text-destructive">{/\d/.test(b[1] ?? "") ? b[1] : "•"}</span><span>{inline(b[2] ?? "", "b" + i)}</span></div>);
       continue;
     }
     if (l.startsWith(">")) {
