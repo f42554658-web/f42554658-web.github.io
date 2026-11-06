@@ -5,7 +5,17 @@
   "display": "standalone",
   "dir": "rtl",
   "lang": "ar",
-  "background_color": "#ffffff",
-  "theme_color": "#1f6f5c",
-  "icons": [{ "src": "/favicon.ico", "sizes": "64x64", "type": "image/x-icon" }]
+  "background_color": "#f8f4ec",
+  "theme_color": "#13503b",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "المكتبة", "url": "/library", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "المدرس الذكي", "url": "/tutor", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "الاختبارات", "url": "/quiz", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "المحاضرة الذكية", "url": "/lecture", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
 }
