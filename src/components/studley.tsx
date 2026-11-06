@@ -83,6 +83,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <Link to="/" className="rounded-lg p-2 text-muted-foreground hover:bg-muted" title={t("goSetup")}>
               <KeyRound className="h-4 w-4" />
             </Link>
+            <PalettePick />
             <button onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-muted">
               <Languages className="h-4 w-4" /> {lang === "ar" ? "EN" : "عربي"}
             </button>
@@ -102,6 +103,27 @@ export function Shell({ children }: { children: ReactNode }) {
       </main>
       <MobileNav />
     </div>
+  );
+}
+
+const PALETTES = [
+  ["ocean", "🌊 لبني", "🌊 Ocean"],
+  ["amber", "🟡 ذهبي", "🟡 Amber"],
+  ["royal", "🟣 بنفسجي", "🟣 Royal"],
+  ["focus", "🔴 قرمزي", "🔴 Focus"],
+] as const;
+function PalettePick() {
+  const { lang } = useI18n();
+  const [p, setP] = useLocal<string>("studley.palette", "ocean");
+  useEffect(() => {
+    document.documentElement.dataset["palette"] = p;
+  }, [p]);
+  return (
+    <select value={p} onChange={(e) => setP(e.target.value)} title={lang === "ar" ? "نظام ألوان الشرح" : "Text color scheme"} className="w-[5.5rem] rounded-lg border border-border bg-background px-1 py-1.5 text-xs text-emph font-bold">
+      {PALETTES.map(([id, ar, en]) => (
+        <option key={id} value={id}>{lang === "ar" ? ar : en}</option>
+      ))}
+    </select>
   );
 }
 
@@ -550,7 +572,7 @@ mark{background:#fde8b8}code{background:#eee;padding:0 4px;border-radius:4px}
 function inline(text: string, key: string): ReactNode[] {
   const parts = text.split(/(\*\*[^*]+\*\*|==[^=]+==|`[^`]+`)/g);
   return parts.map((p, i) => {
-    if (p.startsWith("**") && p.endsWith("**")) return <strong key={key + i} className="font-bold text-chart-4">{p.slice(2, -2)}</strong>;
+    if (p.startsWith("**") && p.endsWith("**")) return <strong key={key + i} className="font-bold text-emph">{p.slice(2, -2)}</strong>;
     if (p.startsWith("==") && p.endsWith("==")) return <mark key={key + i} className="rounded bg-accent px-1 text-accent-foreground">{p.slice(2, -2)}</mark>;
     if (p.startsWith("`") && p.endsWith("`")) return <code key={key + i} className="rounded bg-muted px-1">{p.slice(1, -1)}</code>;
     return p.replace(/\*/g, "");
