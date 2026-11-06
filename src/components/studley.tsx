@@ -116,7 +116,7 @@ function PalettePick() {
   const { lang } = useI18n();
   const [p, setP] = useLocal<string>("studley.palette", "ocean");
   useEffect(() => {
-    document.documentElement.dataset.palette = p;
+    document.documentElement.dataset["palette"] = p;
   }, [p]);
   return (
     <select value={p} onChange={(e) => setP(e.target.value)} title={lang === "ar" ? "نظام ألوان الشرح" : "Text color scheme"} className="w-[5.5rem] rounded-lg border border-border bg-background px-1 py-1.5 text-xs text-emph font-bold">
