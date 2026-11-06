@@ -12,7 +12,7 @@ export const Route = createFileRoute("/progress")({
 
 function Stat({ icon: Icon, label, value, sub }: { icon: typeof Clock; label: string; value: string | number; sub?: string }) {
   return (
-    <div className="rounded-3xl border border-border bg-card p-5">
+    <div className="min-w-0 rounded-3xl border border-border bg-card p-5">
       <div className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
         <span className="grid h-8 w-8 place-items-center rounded-lg bg-secondary text-secondary-foreground"><Icon className="h-4 w-4" /></span>
         {label}
@@ -75,7 +75,7 @@ function Progress() {
     <div>
       <PageTitle title={t("progress")} sub={tr("نظرة شاملة على رحلة مذاكرتك.", "A full view of your study journey.")} />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat icon={Layers} label={tr("بطاقات أتقنتها", "Cards mastered")} value={`${mastered}/${cards.length}`} sub={cards.length ? `${masteredPct}% · ${due} ${tr("مستحقة للمراجعة", "due for review")}` : tr("لا بطاقات بعد", "No cards yet")} />
         <Stat icon={ListChecks} label={tr("متوسط الاختبارات", "Quiz average")} value={results.length ? `${avg}%` : "—"} sub={`${results.length} ${tr("اختباراً مكتملاً", "quizzes completed")}`} />
         <Stat icon={Clock} label={tr("وقت التركيز", "Focus time")} value={hours ? `${hours}${tr("س", "h")} ${totalMin % 60}${tr("د", "m")}` : `${totalMin}${tr("د", "m")}`} sub={tr("مذاكرة داخل التطبيق + بومودورو", "In-app study + pomodoro")} />
@@ -88,15 +88,15 @@ function Progress() {
       <div className="mt-6 rounded-3xl border border-border bg-card p-5">
         <h2 className="mb-4 flex items-center gap-2 font-display text-lg font-bold"><Award className="h-5 w-5 text-primary" /> {tr("جاهزيتك للامتحان", "Exam readiness")}</h2>
         {readiness.length ? (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {readiness.map(({ d, pct, miss, pages, has }) => (
-              <div key={d.id} className="rounded-2xl border border-border p-4">
+              <div key={d.id} className="min-w-0 rounded-2xl border border-border p-4">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="truncate font-semibold">{d.title}</span>
+                  <span className="min-w-0 truncate font-semibold">{d.title}</span>
                   <span className={`font-display text-2xl font-bold ${pct >= 75 ? "text-success" : pct >= 45 ? "text-accent-strong" : "text-destructive"}`}>{has ? `${pct}%` : "—"}</span>
                 </div>
                 <div className="h-2.5 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${pct >= 75 ? "bg-success" : pct >= 45 ? "bg-accent-strong" : "bg-destructive"}`} style={{ width: `${pct}%` }} /></div>
-                <div className="mt-2 text-xs text-muted-foreground">
+                <div className="mt-2 break-words text-xs text-muted-foreground">
                   {has ? `${miss} ${tr("خطأ في الكشكول", "mistakes in notebook")}` : tr("راجع بطاقات أو حل اختباراً لحساب الجاهزية", "Review cards or take a quiz to measure readiness")}
                   {pages.length ? ` · ${tr("راجع صفحات:", "Review pages:")} ${pages.join("، ")}` : ""}
                 </div>
@@ -107,8 +107,8 @@ function Progress() {
         <Link to="/drill" className="mt-4 inline-block text-sm font-semibold text-primary underline">{tr("افتح التدريب الذكي وكشكول الأخطاء", "Open Smart Drill & mistake notebook")}</Link>
       </div>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <div className="rounded-3xl border border-border bg-card p-5">
+      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="min-w-0 rounded-3xl border border-border bg-card p-5">
           <h2 className="mb-4 flex items-center gap-2 font-display text-lg font-bold"><TrendingUp className="h-5 w-5 text-primary" /> {tr("وقت التركيز — آخر 7 أيام", "Focus time — last 7 days")}</h2>
           <div className="flex h-40 items-end gap-2" dir="ltr">
             {days.map((d, i) => (
@@ -121,7 +121,7 @@ function Progress() {
           </div>
         </div>
 
-        <div className="rounded-3xl border border-border bg-card p-5">
+        <div className="min-w-0 rounded-3xl border border-border bg-card p-5">
           <h2 className="mb-4 flex items-center gap-2 font-display text-lg font-bold"><Award className="h-5 w-5 text-primary" /> {tr("إتقان البطاقات حسب المستند", "Card mastery by document")}</h2>
           {docs.length ? (
             <div className="space-y-3">
@@ -131,8 +131,8 @@ function Progress() {
                 const pct = dc.length ? Math.round((m / dc.length) * 100) : 0;
                 return (
                   <div key={d.id}>
-                    <div className="mb-1 flex justify-between text-sm">
-                      <span className="truncate">{d.title}</span>
+                    <div className="mb-1 flex justify-between gap-2 text-sm">
+                      <span className="min-w-0 truncate">{d.title}</span>
                       <span className="text-muted-foreground">{m}/{dc.length}</span>
                     </div>
                     <div className="h-2.5 overflow-hidden rounded-full bg-muted">

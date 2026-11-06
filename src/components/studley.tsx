@@ -68,9 +68,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur print:hidden">
         <div className="mx-auto flex h-14 max-w-6xl flex-nowrap items-center gap-2 px-3 sm:gap-3 sm:px-4">
           <Link to="/" className="flex shrink-0 items-center gap-2">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-foreground">
-              <Brain className="h-5 w-5" />
-            </span>
+            <img src="/icon-192.png" alt="Studley AI" className="h-9 w-9 rounded-full" />
             <span className="hidden font-display text-xl font-bold tracking-tight sm:inline">Studley<span className="text-accent-strong"> AI</span></span>
           </Link>
           <nav className="ms-4 hidden flex-1 items-center gap-1 lg:flex">
