@@ -550,7 +550,7 @@ mark{background:#fde8b8}code{background:#eee;padding:0 4px;border-radius:4px}
 function inline(text: string, key: string): ReactNode[] {
   const parts = text.split(/(\*\*[^*]+\*\*|==[^=]+==|`[^`]+`)/g);
   return parts.map((p, i) => {
-    if (p.startsWith("**") && p.endsWith("**")) return <strong key={key + i} className="font-bold text-destructive">{p.slice(2, -2)}</strong>;
+    if (p.startsWith("**") && p.endsWith("**")) return <strong key={key + i} className="font-bold text-chart-4">{p.slice(2, -2)}</strong>;
     if (p.startsWith("==") && p.endsWith("==")) return <mark key={key + i} className="rounded bg-accent px-1 text-accent-foreground">{p.slice(2, -2)}</mark>;
     if (p.startsWith("`") && p.endsWith("`")) return <code key={key + i} className="rounded bg-muted px-1">{p.slice(1, -1)}</code>;
     return p.replace(/\*/g, "");
