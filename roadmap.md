@@ -1,0 +1,2 @@
+- [ ] Add persistent dark mode and chat image attachments.
+- [ ] Keep progress bars and subject/document pickers within mobile viewport bounds.

@@ -85,17 +85,17 @@ function Progress() {
         <Stat icon={Timer} label={tr("جلسات التركيز", "Focus sessions")} value={pomos} sub={tr("جلسة مكتملة (25 دقيقة)", "completed 25-min sessions")} />
       </div>
 
-      <div className="mt-6 rounded-3xl border border-border bg-card p-5">
+      <div className="mt-6 min-w-0 max-w-full overflow-hidden rounded-3xl border border-border bg-card p-5">
         <h2 className="mb-4 flex items-center gap-2 font-display text-lg font-bold"><Award className="h-5 w-5 text-primary" /> {tr("جاهزيتك للامتحان", "Exam readiness")}</h2>
         {readiness.length ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
             {readiness.map(({ d, pct, miss, pages, has }) => (
               <div key={d.id} className="min-w-0 rounded-2xl border border-border p-4">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="min-w-0 truncate font-semibold">{d.title}</span>
                   <span className={`font-display text-2xl font-bold ${pct >= 75 ? "text-success" : pct >= 45 ? "text-accent-strong" : "text-destructive"}`}>{has ? `${pct}%` : "—"}</span>
                 </div>
-                <div className="h-2.5 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${pct >= 75 ? "bg-success" : pct >= 45 ? "bg-accent-strong" : "bg-destructive"}`} style={{ width: `${pct}%` }} /></div>
+                <div className="h-2.5 w-full max-w-full overflow-hidden rounded-full bg-muted"><div className={`h-full max-w-full rounded-full ${pct >= 75 ? "bg-success" : pct >= 45 ? "bg-accent-strong" : "bg-destructive"}`} style={{ width: `${pct}%` }} /></div>
                 <div className="mt-2 break-words text-xs text-muted-foreground">
                   {has ? `${miss} ${tr("خطأ في الكشكول", "mistakes in notebook")}` : tr("راجع بطاقات أو حل اختباراً لحساب الجاهزية", "Review cards or take a quiz to measure readiness")}
                   {pages.length ? ` · ${tr("راجع صفحات:", "Review pages:")} ${pages.join("، ")}` : ""}
@@ -110,11 +110,11 @@ function Progress() {
       <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="min-w-0 rounded-3xl border border-border bg-card p-5">
           <h2 className="mb-4 flex items-center gap-2 font-display text-lg font-bold"><TrendingUp className="h-5 w-5 text-primary" /> {tr("وقت التركيز — آخر 7 أيام", "Focus time — last 7 days")}</h2>
-          <div className="flex h-40 items-end gap-2" dir="ltr">
+          <div className="flex h-40 min-w-0 max-w-full items-end gap-2 overflow-hidden" dir="ltr">
             {days.map((d, i) => (
-              <div key={i} className="flex flex-1 flex-col items-center gap-1">
+              <div key={i} className="flex min-w-0 flex-1 flex-col items-center gap-1">
                 <span className="text-[10px] text-muted-foreground">{d.min || ""}</span>
-                <div className="w-full rounded-t-lg bg-primary/80" style={{ height: `${Math.max(3, (d.min / maxMin) * 100)}%` }} />
+                <div className="w-full max-w-full rounded-t-lg bg-primary/80" style={{ height: `${Math.max(3, (d.min / maxMin) * 100)}%` }} />
                 <span className="text-[10px] text-muted-foreground">{d.label}</span>
               </div>
             ))}
@@ -124,19 +124,19 @@ function Progress() {
         <div className="min-w-0 rounded-3xl border border-border bg-card p-5">
           <h2 className="mb-4 flex items-center gap-2 font-display text-lg font-bold"><Award className="h-5 w-5 text-primary" /> {tr("إتقان البطاقات حسب المستند", "Card mastery by document")}</h2>
           {docs.length ? (
-            <div className="space-y-3">
+            <div className="min-w-0 max-w-full space-y-3">
               {docs.map((d) => {
                 const dc = cards.filter((c) => c.docId === d.id);
                 const m = dc.filter((c) => (c.interval >= 6 || c.reps >= 2)).length;
                 const pct = dc.length ? Math.round((m / dc.length) * 100) : 0;
                 return (
-                  <div key={d.id}>
+                  <div key={d.id} className="min-w-0 max-w-full">
                     <div className="mb-1 flex justify-between gap-2 text-sm">
                       <span className="min-w-0 truncate">{d.title}</span>
-                      <span className="text-muted-foreground">{m}/{dc.length}</span>
+                      <span className="shrink-0 text-muted-foreground">{m}/{dc.length}</span>
                     </div>
-                    <div className="h-2.5 overflow-hidden rounded-full bg-muted">
-                      <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
+                    <div className="h-2.5 w-full max-w-full overflow-hidden rounded-full bg-muted">
+                      <div className="h-full max-w-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
                     </div>
                   </div>
                 );
@@ -148,7 +148,7 @@ function Progress() {
         </div>
       </div>
 
-      <div className="mt-4 rounded-3xl border border-border bg-card p-5">
+      <div className="mt-4 min-w-0 max-w-full overflow-hidden rounded-3xl border border-border bg-card p-5">
         <h2 className="mb-4 flex items-center gap-2 font-display text-lg font-bold"><ListChecks className="h-5 w-5 text-primary" /> {tr("سجل الاختبارات", "Quiz history")}</h2>
         {recent.length ? (
           <div className="divide-y divide-border">
@@ -160,7 +160,7 @@ function Progress() {
                     <div className="truncate font-semibold">{r.docTitle}</div>
                     <div className="text-xs text-muted-foreground">{new Date(r.date).toLocaleString(lang === "ar" ? "ar-EG" : "en-US", { dateStyle: "medium", timeStyle: "short" })}</div>
                   </div>
-                  <div className="h-2.5 w-28 overflow-hidden rounded-full bg-muted">
+                  <div className="h-2.5 w-28 max-w-full shrink-0 overflow-hidden rounded-full bg-muted">
                     <div className={`h-full rounded-full ${pct >= 70 ? "bg-success" : pct >= 40 ? "bg-accent-strong" : "bg-destructive"}`} style={{ width: `${pct}%` }} />
                   </div>
                   <span className="w-16 text-end text-sm font-bold">{r.right}/{r.total} · {pct}%</span>

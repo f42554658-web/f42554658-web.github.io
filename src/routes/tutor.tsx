@@ -1,9 +1,9 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, GraduationCap, Image as ImageIcon, Printer, Send, Sparkles, Trash2 } from "lucide-react";
+import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Printer, Send, Sparkles, Trash2, X } from "lucide-react";
 import { Btn, DocMultiPicker, ErrorNote, Lightbox, Md, MicButton, PageTitle, SpeakButton, printHtml } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatMsg, type Doc } from "@/lib/store";
+import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc } from "@/lib/store";
 import { getDocImages, type DocImage } from "@/lib/docimages";
 import { geminiStream, geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
@@ -81,6 +81,9 @@ function Tutor() {
   const key = useMemo(() => [...ids].sort().join("+") || "none", [ids]);
   const [msgs, setMsgs] = useLocal<ChatMsg[]>(KEYS.chat(key), []);
   const [input, setInput] = useState("");
+  const [images, setImages] = useState<ChatImage[]>([]);
+  const [imageBusy, setImageBusy] = useState(false);
+  const imageInput = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [intent, setIntent] = useState<(typeof INTENTS)[number] | null>(null);
@@ -125,27 +128,69 @@ function Tutor() {
 
   const send = async (override?: string) => {
     const q = (override ?? input).trim();
-    if (!sel.length || !q) return;
+    if ((!sel.length && !images.length) || (!q && !images.length)) return;
+    const userText = q || tr("اشرح محتوى الصورة المرفقة.", "Explain the attached image.");
     const base = readLocal<ChatMsg[]>(KEYS.chat(key), []);
-    const next: ChatMsg[] = [...base, { role: "user", text: q }];
+    const next: ChatMsg[] = [...base, { role: "user", text: userText, ...(images.length ? { images } : {}) }];
     setMsgs(next);
     setInput("");
+    setImages([]);
     setIntent(detectIntent(q) ?? null);
     logActivity("msgs");
     setBusy(true);
     setErr(null);
     const many = sel.length > 1;
-    const body = many ? multiContext(sel, 300000) : docContext(sel[0]!, 200000);
+    const body = sel.length ? (many ? multiContext(sel, 300000) : docContext(sel[0]!, 200000)) : tr("لا يوجد ملف مادة مختار. أجب اعتماداً على الصورة المرفقة فقط.", "No course document is selected. Answer using only the attached image.");
     try {
       const reply = await geminiStream({
-        system: `You are Studley, a patient Socratic tutor. Answer ONLY from the provided material. Explain step by step, from simple to deeper. ${many ? 'Several files are provided together: treat them as one syllabus, connect and compare ideas across them, point out overlaps and contradictions, and cite every claim as (file title — p. N).' : `Cite sources as (${sel[0]!.type === "youtube" ? "section" : "p."} N) using the [Page N] markers.`} If the answer isn't in the material, say so. When asked to explain: go through it section by section in order, explain every idea simply with examples, mark the most important terms/definitions/rules in **bold** and critical exam points with ==highlight==, use headings (##) and bullets, use markdown tables for any comparison, and cite pages. Always use **bold** for key terms and ==...== for must-remember facts. End with one short check-for-understanding question and invite the student to ask about any part they did not understand. ${langHint(lang)}\n\nMATERIAL:\n${body}`,
-        contents: next.slice(-8).map((m) => ({ role: m.role, parts: [{ text: m.text }] })),
+        system: `You are Studley, a patient Socratic tutor. Answer ONLY from the provided material and attached images. Explain step by step, from simple to deeper. ${many ? 'Several files are provided together: treat them as one syllabus, connect and compare ideas across them, point out overlaps and contradictions, and cite every claim as (file title — p. N).' : sel.length ? `Cite sources as (${sel[0]!.type === "youtube" ? "section" : "p."} N) using the [Page N] markers.` : "If an image is unclear, say so rather than guessing."} If the answer isn't in the material or image, say so. When asked to explain: go through it section by section in order, explain every idea simply with examples, mark the most important terms/definitions/rules in **bold** and critical exam points with ==highlight==, use headings (##) and bullets, use markdown tables for any comparison, and cite pages when available. Always use **bold** for key terms and ==...== for must-remember facts. End with one short check-for-understanding question and invite the student to ask about any part they did not understand. ${langHint(lang)}\n\nMATERIAL:\n${body}`,
+        contents: next.slice(-8).map((m, i, recent) => ({
+          role: m.role,
+          parts: [
+            { text: m.text },
+            ...(i === recent.length - 1 ? (m.images ?? []).map((image) => ({ inline_data: { mime_type: image.mimeType, data: image.dataUrl.split(",")[1] ?? image.dataUrl } })) : []),
+          ],
+        })),
       }, (full) => setMsgs([...next, { role: "model", text: full }]));
       setMsgs([...next, { role: "model", text: reply }]);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const addImages = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setImageBusy(true);
+    setErr(null);
+    try {
+      const selected = Array.from(files).filter((file) => file.type.startsWith("image/")).slice(0, Math.max(0, 4 - images.length));
+      for (const file of selected) {
+        const bitmap = await createImageBitmap(file);
+        const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const context = canvas.getContext("2d");
+        if (!context) { bitmap.close(); throw new Error("IMAGE_PROCESSING_FAILED"); }
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close();
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.76));
+        if (!blob) throw new Error("IMAGE_PROCESSING_FAILED");
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("IMAGE_PROCESSING_FAILED"));
+          reader.onerror = () => reject(new Error("IMAGE_PROCESSING_FAILED"));
+          reader.readAsDataURL(blob);
+        });
+        setImages((current) => [...current, { dataUrl, mimeType: "image/jpeg" }]);
+      }
+    } catch {
+      setErr(tr("تعذر تجهيز الصورة. جرّب صورة أخرى.", "Could not prepare the image. Please try another one."));
+    } finally {
+      setImageBusy(false);
+      if (imageInput.current) imageInput.current.value = "";
     }
   };
 
@@ -215,7 +260,7 @@ function Tutor() {
   return (
     <div className="flex min-h-[calc(100vh-11rem)] flex-col lg:min-h-[calc(100vh-8rem)]">
       <PageTitle title={t("tutor")} sub={sel.length > 1 ? tr(`تذاكر ${sel.length} ملفات معاً في نفس المحادثة.`, `Studying ${sel.length} files together in one chat.`) : undefined}>
-        <div className="flex flex-wrap items-start gap-2">
+        <div className="flex w-full min-w-0 flex-wrap items-start gap-2">
           <DocMultiPicker value={ids} onChange={setIds} />
           {msgs.length ? <Btn variant="ghost" onClick={() => setMsgs([])}><Trash2 className="h-4 w-4" /></Btn> : null}
         </div>
@@ -256,7 +301,10 @@ function Tutor() {
         {msgs.map((m, i) => (
           <div key={i} className={m.role === "user" ? "flex justify-end" : ""}>
             {m.role === "user" ? (
-              <div className="max-w-[85%] rounded-2xl bg-primary px-4 py-2.5 text-primary-foreground">{m.text}</div>
+              <div className="max-w-[85%] space-y-2 rounded-2xl bg-primary px-4 py-2.5 text-primary-foreground">
+                {m.text ? <div className="whitespace-pre-wrap">{m.text}</div> : null}
+                {m.images?.length ? <div className="flex flex-wrap gap-2">{m.images.map((image, imageIndex) => <img key={imageIndex} src={image.dataUrl} alt={tr("صورة مرفقة", "Attached image")} className="h-24 max-w-full rounded-lg object-cover" />)}</div> : null}
+              </div>
             ) : (
               <div className="max-w-[95%]">
                 <Md text={m.text} />
@@ -339,12 +387,24 @@ function Tutor() {
           </div>
         </div>
       ) : null}
-      <div className="mt-3 flex gap-2">
+      <div className="mt-3 min-w-0">
+        {images.length ? (
+          <div className="mb-2 flex max-w-full gap-2 overflow-x-auto pb-1">
+            {images.map((image, index) => (
+              <div key={index} className="relative h-16 w-16 shrink-0">
+                <img src={image.dataUrl} alt={tr("معاينة الصورة", "Image preview")} className="h-full w-full rounded-lg object-cover" />
+                <button type="button" onClick={() => setImages((current) => current.filter((_, i) => i !== index))} className="absolute -end-1 -top-1 grid h-5 w-5 place-items-center rounded-full bg-destructive text-destructive-foreground" title={tr("إزالة الصورة", "Remove image")} aria-label={tr("إزالة الصورة", "Remove image")}><X className="h-3 w-3" /></button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <div className="flex min-w-0 items-end gap-2">
+        <input ref={imageInput} type="file" accept="image/*" multiple className="sr-only" onChange={(event) => void addImages(event.currentTarget.files)} />
         <textarea
           ref={taRef}
           rows={2}
           value={input}
-          disabled={!sel.length || busy}
+          disabled={busy}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
@@ -353,10 +413,13 @@ function Tutor() {
             }
           }}
           placeholder={tr("اكتب سؤالك…", "Type your question…")}
-          className="flex-1 resize-none rounded-2xl border border-input bg-card px-4 py-3"
+          className="min-w-0 flex-1 resize-none rounded-2xl border border-input bg-card px-4 py-3"
         />
-        <MicButton onText={setInput} disabled={!sel.length || busy} />
-        <Btn onClick={() => send()} disabled={!sel.length || busy || !input.trim()} className="h-auto px-5"><Send className="h-5 w-5 rtl:-scale-x-100" /></Btn>
+        <Btn variant="outline" onClick={() => imageInput.current?.click()} disabled={imageBusy || images.length >= 4} className="h-auto shrink-0 px-3" title={tr("إرفاق صورة", "Attach image")}><ImagePlus className="h-5 w-5" /></Btn>
+        <MicButton onText={setInput} disabled={busy} />
+        <Btn onClick={() => send()} disabled={busy || imageBusy || ((!sel.length && !images.length) || (!input.trim() && !images.length))} className="h-auto shrink-0 px-4"><Send className="h-5 w-5 rtl:-scale-x-100" /></Btn>
+        </div>
+        {imageBusy ? <p className="mt-1 text-xs text-muted-foreground">{tr("يتم تجهيز الصور على جهازك…", "Preparing images on your device…")}</p> : null}
       </div>
     </div>
   );

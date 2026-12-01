@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Brain, CalendarClock, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, Play, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Target, Languages, KeyRound, Menu } from "lucide-react";
+import { BookOpen, Brain, CalendarClock, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, Play, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Target, Languages, KeyRound, Menu, Moon, Sun } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, logActivity, SUBJECTS_KEY, useDocs, useLocal } from "@/lib/store";
 import { geminiSpeech, speechChunks, speechText } from "@/lib/gemini";
@@ -55,8 +55,12 @@ export function FocusBar() {
 export function Shell({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useI18n();
   const [key, , ready] = useLocal<string>(KEYS.apiKey, "");
+  const [theme, setTheme] = useLocal<string>("studley.theme", "light");
   const loc = useLocation();
   const onHome = loc.pathname === "/";
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+  }, [theme]);
   useEffect(() => {
     const id = setInterval(() => {
       if (document.visibilityState === "visible" && !onHome) logActivity("min");
@@ -84,6 +88,15 @@ export function Shell({ children }: { children: ReactNode }) {
               <KeyRound className="h-4 w-4" />
             </Link>
             <PalettePick />
+            <button
+              type="button"
+              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-border text-muted-foreground hover:bg-muted"
+              title={theme === "dark" ? (lang === "ar" ? "الوضع الفاتح" : "Light mode") : (lang === "ar" ? "الوضع الداكن" : "Dark mode")}
+              aria-label={theme === "dark" ? (lang === "ar" ? "الوضع الفاتح" : "Light mode") : (lang === "ar" ? "الوضع الداكن" : "Dark mode")}
+            >
+              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
             <button onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-muted">
               <Languages className="h-4 w-4" /> {lang === "ar" ? "EN" : "عربي"}
             </button>
@@ -188,7 +201,7 @@ export function DocPicker({ value, onChange }: { value: string; onChange: (id: s
       </div>
     );
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} className="w-full rounded-xl border border-input bg-card px-3 py-2.5 md:w-80">
+    <select value={value} onChange={(e) => onChange(e.target.value)} className="w-full min-w-0 max-w-full truncate rounded-xl border border-input bg-card px-3 py-2.5 md:w-80">
       {docs.map((d) => (
         <option key={d.id} value={d.id}>{d.title}</option>
       ))}
@@ -225,26 +238,26 @@ export function DocMultiPicker({ value, onChange }: { value: string[]; onChange:
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
 
   return (
-    <div className="w-full rounded-2xl border border-border bg-card p-3 md:w-96">
-      <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
-        <FolderOpen className="h-4 w-4 text-primary" /> {tr("اختر ملفاتك", "Choose your files")}
-        <span className="ms-auto text-xs font-normal text-muted-foreground">{value.length} {tr("محدد", "selected")}</span>
+    <div className="w-full min-w-0 max-w-full overflow-hidden rounded-2xl border border-border bg-card p-3 md:w-96">
+      <div className="mb-2 flex min-w-0 items-center gap-2 text-sm font-semibold">
+        <FolderOpen className="h-4 w-4 shrink-0 text-primary" /> <span className="min-w-0 truncate">{tr("اختر ملفاتك", "Choose your files")}</span>
+        <span className="ms-auto shrink-0 text-xs font-normal text-muted-foreground">{value.length} {tr("محدد", "selected")}</span>
       </div>
       {subjects.length ? (
         <div className="mb-2 flex flex-wrap gap-1.5">
           {["*", ...subjects].map((s) => (
-            <button key={s} onClick={() => setSub(s)} className={`rounded-full border px-2.5 py-0.5 text-xs ${sub === s ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>
+            <button key={s} onClick={() => setSub(s)} className={`max-w-full break-words rounded-full border px-2.5 py-0.5 text-start text-xs ${sub === s ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>
               {s === "*" ? tr("كل المواد", "All subjects") : s}
             </button>
           ))}
         </div>
       ) : null}
-      <div className="max-h-56 space-y-1 overflow-y-auto">
+      <div className="max-h-56 min-w-0 max-w-full space-y-1 overflow-x-hidden overflow-y-auto">
         {list.map((d) => (
-          <label key={d.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
-            <input type="checkbox" checked={value.includes(d.id)} onChange={() => toggle(d.id)} className="h-4 w-4 accent-[var(--primary)]" />
-            <span className="flex-1 truncate">{d.title}</span>
-            {d.subject ? <span className="rounded-full bg-secondary px-2 text-[10px] text-secondary-foreground">{d.subject}</span> : null}
+          <label key={d.id} className="flex min-w-0 cursor-pointer items-center gap-2 overflow-hidden rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
+            <input type="checkbox" checked={value.includes(d.id)} onChange={() => toggle(d.id)} className="h-4 w-4 shrink-0 accent-[var(--primary)]" />
+            <span className="min-w-0 flex-1 truncate">{d.title}</span>
+            {d.subject ? <span className="max-w-[40%] shrink-0 truncate rounded-full bg-secondary px-2 text-[10px] text-secondary-foreground">{d.subject}</span> : null}
           </label>
         ))}
       </div>
