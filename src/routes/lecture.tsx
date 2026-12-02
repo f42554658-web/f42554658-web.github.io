@@ -60,10 +60,11 @@ function Lecture() {
       const report = await geminiJSON<Report>({
         contents: [{ role: "user", parts: [
           { inline_data: { mime_type: audio.type || "audio/mpeg", data } },
-          { text: `This is a recorded university lecture${doc ? " and below is the matching course material with [Page N] markers (slides = pages)" : ""}. Cross-reference what the lecturer SAID with the material. Return JSON {"summary":"3-5 lines","focus":[{"topic","page","time":"mm:ss","why":"repeated / long explanation / emphasised tone"}],"skipped":[{"topic","page"}] (slides passed quickly or said 'read only'/'not included'),"notes":[{"note":"explanation/example/formula the lecturer said that is NOT in the material","page","time"}],"clues":[{"clue":"explicit or implicit exam hint, quote it","time","page"}],"timeline":[{"time","page","topic"}]}. Use page numbers only from the material. ${langHint(lang)}${doc ? `\n\n${docContext(doc, 300000)}` : ""}` },
+          { text: `This is a recorded university lecture${doc ? " and below is the matching course material with [Page N] markers (slides = pages)" : ""}. FIRST listen: if the audio has no clear intelligible human speech (silence, noise, music, unintelligible), return exactly {"no_speech":true} and nothing else. Everything (summary, focus, notes, clues, timeline) must come ONLY from what is actually SAID in the audio — never summarise the slides/material on their own; use the material only to map page numbers. Cross-reference what the lecturer SAID with the material. Return JSON {"summary":"3-5 lines","focus":[{"topic","page","time":"mm:ss","why":"repeated / long explanation / emphasised tone"}],"skipped":[{"topic","page"}] (slides passed quickly or said 'read only'/'not included'),"notes":[{"note":"explanation/example/formula the lecturer said that is NOT in the material","page","time"}],"clues":[{"clue":"explicit or implicit exam hint, quote it","time","page"}],"timeline":[{"time","page","topic"}]}. Use page numbers only from the material. ${langHint(lang)}${doc ? `\n\n${docContext(doc, 300000)}` : ""}` },
         ] }],
       });
-      const s: Saved = { id: uid(), title: file.name, docId, createdAt: Date.now(), report };
+      if ((report as unknown as { no_speech?: boolean }).no_speech || !report.summary) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
+      const s: Saved = { id: uid(), title: file.name.replace(/[-_ ]\(?1\)?(?=\.[^.]+$)/, ""), docId, createdAt: Date.now(), report };
       const all = [s, ...readLocal<Saved[]>(LECT_KEY, [])].slice(0, 30);
       writeLocal(LECT_KEY, all); setSaved(all); setCur(s); logActivity("msgs");
       await putFile(`lecture:${s.id}`, audio).catch(() => {}); setMsg("");

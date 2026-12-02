@@ -582,18 +582,43 @@ mark{background:#fde8b8}code{background:#eee;padding:0 4px;border-radius:4px}
   w.document.close();
 }
 
+const SUP: Record<string, string> = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", "+": "⁺", "-": "⁻", n: "ⁿ" };
+const SUB: Record<string, string> = { "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄", "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉", "+": "₊", "-": "₋" };
+const TEX: Record<string, string> = { alpha: "α", beta: "β", gamma: "γ", delta: "δ", Delta: "Δ", theta: "θ", lambda: "λ", mu: "μ", pi: "π", sigma: "σ", Sigma: "Σ", omega: "ω", Omega: "Ω", times: "×", cdot: "·", div: "÷", pm: "±", leq: "≤", geq: "≥", neq: "≠", approx: "≈", infty: "∞", rightarrow: "→", to: "→", leftarrow: "←", leftrightarrow: "↔", Rightarrow: "⇒", degree: "°", circ: "°", sqrt: "√", rightleftharpoons: "⇌" };
+/** Plain-text rendering of simple LaTeX ($CO_2$, \\frac{a}{b}, x^2, Greek). */
+export function texToText(m: string): string {
+  const map = (x: string, tbl: Record<string, string>) => [...x].map((c) => tbl[c] ?? c).join("");
+  return m
+    .replace(/\\(?:text|mathrm|mathbf|textbf|operatorname)\{([^}]*)\}/g, "$1")
+    .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, "($1)/($2)")
+    .replace(/\\sqrt\{([^}]*)\}/g, "√($1)")
+    .replace(/\^\{([^}]*)\}/g, (_, x: string) => map(x, SUP)).replace(/\^(.)/g, (_, x: string) => map(x, SUP))
+    .replace(/_\{([^}]*)\}/g, (_, x: string) => map(x, SUB)).replace(/_(.)/g, (_, x: string) => map(x, SUB))
+    .replace(/\\([a-zA-Z]+)/g, (a, w: string) => TEX[w] ?? a.slice(1))
+    .replace(/\\[,;! ]/g, " ").replace(/[{}]/g, "");
+}
+/** Normalise AI text: unify page citations and turn LaTeX into readable text. */
+export function cleanAi(t: string): string {
+  return t
+    .replace(/\[\s*(?:Page|page|p\.?|P|ص|صفحة)\s*(\d+)\s*\]/g, "(p. $1)")
+    .replace(/\$\$([\s\S]+?)\$\$/g, (_, m: string) => texToText(m))
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, m: string) => texToText(m))
+    .replace(/\\\(([\s\S]+?)\\\)/g, (_, m: string) => texToText(m))
+    .replace(/\$([^$\n]{1,80}?)\$/g, (_, m: string) => texToText(m));
+}
+
 function inline(text: string, key: string): ReactNode[] {
-  const parts = text.split(/(\*\*[^*]+\*\*|==[^=]+==|`[^`]+`)/g);
+  const parts = text.split(/(\*\*.+?\*\*|==[^=]+==|`[^`]+`)/g);
   return parts.map((p, i) => {
-    if (p.startsWith("**") && p.endsWith("**")) return <strong key={key + i} className="font-bold text-emph">{p.slice(2, -2)}</strong>;
-    if (p.startsWith("==") && p.endsWith("==")) return <mark key={key + i} className="rounded bg-accent px-1 text-accent-foreground">{p.slice(2, -2)}</mark>;
+    if (p.length > 4 && p.startsWith("**") && p.endsWith("**")) return <strong key={key + i} className="font-bold text-emph">{inline(p.slice(2, -2).replace(/\*\*/g, ""), key + i + "s")}</strong>;
+    if (p.startsWith("==") && p.endsWith("==")) return <mark key={key + i} className="rounded bg-accent px-1 text-accent-foreground">{inline(p.slice(2, -2), key + i + "m")}</mark>;
     if (p.startsWith("`") && p.endsWith("`")) return <code key={key + i} className="rounded bg-muted px-1">{p.slice(1, -1)}</code>;
     return p.replace(/\*/g, "");
   });
 }
 
 export function Md({ text }: { text: string }) {
-  const ls = text.split("\n");
+  const ls = cleanAi(text).split("\n");
   const out: ReactNode[] = [];
   for (let i = 0; i < ls.length; i++) {
     const l = (ls[i] ?? "").trim();

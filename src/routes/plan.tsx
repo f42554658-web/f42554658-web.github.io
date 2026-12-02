@@ -15,7 +15,7 @@ export const Route = createFileRoute("/plan")({
   component: Plan,
 });
 
-type Day = { date: string; tasks: { text: string; minutes: number; done?: boolean }[] };
+type Day = { date: string; tasks: { text: string; minutes: number; done?: boolean; start?: string; end?: string }[] };
 
 function Pomodoro() {
   const { tr } = useI18n();
@@ -103,17 +103,24 @@ Return JSON {"busy":[string],"free":[string],"exams":[string],"notes":[string]} 
       const readTxt = info2
         ? `Busy: ${(info2.busy ?? []).join("; ") || "-"}\nFree slots: ${(info2.free ?? []).join("; ") || "-"}\nExams/deadlines: ${(info2.exams ?? []).join("; ") || "-"}\nNotes: ${(info2.notes ?? []).join("; ") || "-"}`
         : "not analysed yet";
-      const prompt = `Today is ${new Date().toISOString().slice(0, 10)}. Exam date: ${exam || "unknown"}. Available: ${hours} hours/day.
-Create an adaptive day-by-day study plan up to the exam (max 21 days). Respect the student's own timetable below: never schedule study during their busy hours, and fit sessions into their free slots. Prioritise their recorded weak points, then material with few mastered cards and many lapses. Mix reading, flashcard review, quizzes and pomodoro-sized tasks (25 min blocks) and add review days before the exam. Mention the weak topic and page number inside the task text when relevant.
+      const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const dates: string[] = [];
+      const end = new Date(exam + "T00:00:00");
+      for (let d = new Date(); ymd(d) < ymd(end) && dates.length < 120; d.setDate(d.getDate() + 1)) dates.push(ymd(d));
+      if (!dates.length) dates.push(ymd(new Date()));
+      const dayList = dates.map((d) => `${d} (${new Date(d + "T00:00:00").toLocaleDateString("en-US", { weekday: "long" })}): ${hours}h`).join("\n");
+      const prompt = `Exam date: ${exam}. Create the plan for EXACTLY these ${dates.length} days (one entry per date, use these exact dates, do not skip any, do not add others):\n${dayList}
+Each task must include "start" and "end" as "HH:MM" (24h) inside the student's FREE windows for that weekday, never overlapping a BUSY block (lectures, work, sections), tasks must not overlap each other, and the day's total must not exceed its hours. Respect the student's own timetable below: never schedule study during their busy hours, and fit sessions into their free slots. Prioritise their recorded weak points, then material with few mastered cards and many lapses. Mix reading, flashcard review, quizzes and pomodoro-sized tasks (25 min blocks) and add review days before the exam. Mention the weak topic and page number inside the task text when relevant.
 Already completed: ${done.join("; ") || "none"}.
 Timetable understood from their notes/photo:\n${readTxt}
 Recorded weak points:\n${weakTxt}
 Recent quiz scores:\n${quiz}
 Materials:\n${stats.join("\n") || "none"}
 Student's timetable (text): ${sched.text || "not provided"}${sched.img ? "\nA photo of their timetable is attached — read it carefully and use it." : ""}
-Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"text":string,"minutes":number}]}]}. ${langHint(lang)}`;
+Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"start":"HH:MM","end":"HH:MM","text":string,"minutes":number}]}]}. ${langHint(lang)}`;
       const r = await geminiJSON<{ days: Day[] }>({ contents: [{ role: "user", parts: [{ text: prompt }, ...imgPart()] }] });
-      setPlan(r.days);
+      const byDate = new Map((r.days ?? []).map((d) => [d.date, d]));
+      setPlan(dates.map((d) => ({ date: d, tasks: (byDate.get(d)?.tasks ?? []).map((x) => ({ ...x, text: x.start && !x.text.startsWith(x.start) ? `${x.start}–${x.end ?? ""} · ${x.text}` : x.text })) })));
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -140,6 +147,7 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"text":string,"minutes":numb
           <label className="text-sm">{tr("موعد الامتحان", "Exam date")}<input type="date" value={exam} onChange={(e) => setExam(e.target.value)} className="mt-1 block rounded-xl border border-input bg-background px-3 py-2" /></label>
           <label className="text-sm">{tr("ساعات يومياً", "Hours/day")}<input type="number" min={1} max={12} value={hours} onChange={(e) => setHours(+e.target.value)} className="mt-1 block w-24 rounded-xl border border-input bg-background px-3 py-2" /></label>
           <Btn onClick={() => void gen()} disabled={!exam || !!busy}><Sparkles className="h-4 w-4" /> {busy === "plan" ? t("working") : plan.length ? tr("أعد التكييف حسب مستواي", "Re-adapt to my level") : t("generate")}</Btn>
+          {!exam && <span className="text-xs text-muted-foreground">{tr("اختر موعد الامتحان أولاً لتفعيل الزر", "Pick the exam date first to enable this")}</span>}
         </div>
         <div className="mb-4 rounded-3xl border border-border bg-card p-4">
           <div className="mb-2 flex items-center gap-2 font-semibold"><CalendarClock className="h-4 w-4 text-primary" /> {tr("جدولي (كتابة أو صورة أو الاثنين)", "My timetable (text, photo, or both)")}</div>
@@ -201,7 +209,7 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"text":string,"minutes":numb
         <div className="space-y-3">
           {plan.map((d, di) => (
             <div key={di} className={`rounded-2xl border bg-card p-4 ${d.date === today ? "border-primary" : "border-border"}`}>
-              <div className="mb-2 font-semibold">{new Date(d.date).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-US", { weekday: "long", day: "numeric", month: "short" })}</div>
+              <div className="mb-2 font-semibold">{new Date(d.date + "T00:00:00").toLocaleDateString(lang === "ar" ? "ar-EG" : "en-US", { weekday: "long", day: "numeric", month: "short" })}</div>
               {d.tasks.map((x, ti) => (
                 <label key={ti} className="flex cursor-pointer items-start gap-3 py-1.5">
                   <input type="checkbox" checked={!!x.done} onChange={() => toggle(di, ti)} className="mt-1 h-4 w-4 accent-[var(--primary)]" />

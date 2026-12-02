@@ -143,10 +143,52 @@ export async function gemini(opts: {
   });
 }
 
+/** Strip fences, extract outer JSON, repair common model mistakes, then parse. */
+export function repairJSON<T>(raw: string): T {
+  let t = raw.replace(/```(?:json)?/gi, "").trim();
+  const i = t.search(/[[{]/);
+  if (i > 0) t = t.slice(i);
+  try { return JSON.parse(t) as T; } catch { /* repair below */ }
+  let out = "", inStr = false, esc = false;
+  const stack: string[] = [];
+  for (let k = 0; k < t.length; k++) {
+    const c = t[k]!;
+    if (inStr) {
+      if (esc) { out += c; esc = false; continue; }
+      if (c === "\\") { out += c; esc = true; continue; }
+      if (c === "\n") { out += "\\n"; continue; }
+      if (c === "\r" || c === "\t") { out += " "; continue; }
+      if (c === '"') {
+        const rest = t.slice(k + 1).match(/^\s*(.)/);
+        if (rest && !/[,:}\]]/.test(rest[1]!)) { out += '\\"'; continue; }
+        inStr = false;
+      }
+      out += c; continue;
+    }
+    if (c === '"') {
+      if (/["}\]\d]\s*$/.test(out) || /(true|false|null)\s*$/.test(out)) out += ",";
+      inStr = true;
+    } else if (c === "{" || c === "[") stack.push(c === "{" ? "}" : "]");
+    else if (c === "}" || c === "]") { out = out.replace(/,\s*$/, ""); stack.pop(); out += c; if (!stack.length) break; continue; }
+    out += c;
+  }
+  if (inStr) out += '"';
+  out = out.replace(/,\s*$/, "").replace(/:\s*$/, ': null');
+  while (stack.length) { out = out.replace(/,\s*$/, ""); out += stack.pop(); }
+  out = out.replace(/,(\s*[}\]])/g, "$1");
+  return JSON.parse(out) as T;
+}
+
 export async function geminiJSON<T>(opts: Parameters<typeof gemini>[0]): Promise<T> {
-  const t = await gemini({ ...opts, json: true });
-  const cleaned = t.replace(/^```(json)?/i, "").replace(/```$/, "").trim();
-  return JSON.parse(cleaned) as T;
+  let last: unknown;
+  for (let a = 0; a < 3; a++) {
+    let t: string;
+    try { t = await gemini({ ...opts, json: true }); } catch (e) { throw e; }
+    try { return repairJSON<T>(t); } catch (e) { last = e; }
+  }
+  console.warn("JSON parse failed", last);
+  const ar = typeof document !== "undefined" && document.documentElement.lang === "ar";
+  throw new Error(ar ? "تعذّر قراءة رد الذكاء الاصطناعي. اضغط الزر مرة أخرى لإعادة المحاولة." : "Couldn't read the AI response. Press the button again to retry.");
 }
 
 export const langHint = (lang: string) =>
