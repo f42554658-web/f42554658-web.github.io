@@ -2,7 +2,7 @@ import { KEYS, readLocal } from "./store";
 
 // Ordered fallback chain: if a model is unavailable (404 / not found) or
 // temporarily overloaded (503 / high demand), the next one is tried automatically.
-export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.0-flash", "gemini-1.5-flash"];
+export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.0-flash", "gemini-2.5-flash"];
 export const GEMINI_MODEL = GEMINI_MODELS[0];
 
 // Native speech models (Arabic-capable, device independent).
@@ -70,6 +70,7 @@ async function callModels<T>(
 // Remember the last model that worked so later calls skip failing ones.
 const ACTIVE_KEY = "studley.activeModel";
 let activeModel: string | null = typeof localStorage !== "undefined" ? localStorage.getItem(ACTIVE_KEY) : null;
+if (activeModel && /gemini-1\.5/.test(activeModel)) { activeModel = "gemini-2.5-flash"; try { localStorage.setItem(ACTIVE_KEY, activeModel); } catch {} }
 function rememberModel(m: string) {
   activeModel = m;
   try { localStorage.setItem(ACTIVE_KEY, m); } catch { /* ignore */ }
