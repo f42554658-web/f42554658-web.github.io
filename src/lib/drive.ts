@@ -276,13 +276,20 @@ async function tokenHasDriveScope(token: string): Promise<boolean> {
 
 // Just the folders inside a folder: used by the in-app folder browser.
 export async function listDriveFolders(token: string, parentId: string): Promise<{ id: string; name: string }[]> {
+  // At the top level show every folder he can see, including folders shared with
+  // him: those are not children of "root", so a parent query would hide them.
+  const q =
+    parentId === "root"
+      ? "mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+      : `'${parentId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
   const params = new URLSearchParams({
-    q: `'${parentId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
+    q,
     fields: "files(id,name)",
     orderBy: "name",
     pageSize: "200",
     supportsAllDrives: "true",
     includeItemsFromAllDrives: "true",
+    includePermissionsForView: "published",
     key: DRIVE_API_KEY,
   });
   const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`, {
