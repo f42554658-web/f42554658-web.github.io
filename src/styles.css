@@ -67,6 +67,7 @@
 
 :root {
   --radius: 0.9rem;
+  color-scheme: light;
   --background: oklch(0.975 0.012 85);
   --foreground: oklch(0.24 0.03 165);
   --card: oklch(0.993 0.006 85);
@@ -104,6 +105,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: oklch(0.19 0.025 165);
   --foreground: oklch(0.94 0.015 85);
   --card: oklch(0.23 0.025 165);

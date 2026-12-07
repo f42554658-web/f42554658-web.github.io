@@ -107,6 +107,13 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="ar" dir="rtl">
       <head>
         <HeadContent />
+        <script
+          // Applies the saved theme before the first paint so a dark-mode phone never flashes white.
+          dangerouslySetInnerHTML={{
+            __html:
+              'try{var r=localStorage.getItem("studley.theme");var t=r?r.replace(/^"|"$/g,""):(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");if(t==="dark"){document.documentElement.classList.add("dark");document.documentElement.style.colorScheme="dark"}}catch(e){}',
+          }}
+        />
       </head>
       <body>
         {children}

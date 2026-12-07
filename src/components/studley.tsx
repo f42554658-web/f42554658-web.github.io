@@ -52,14 +52,32 @@ export function FocusBar() {
 }
 
 
+/** Follow the phone or laptop setting until the user picks a mode himself. */
+function systemTheme() {
+  try {
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useI18n();
   const [key, , ready] = useLocal<string>(KEYS.apiKey, "");
-  const [theme, setTheme] = useLocal<string>("studley.theme", "light");
+  const [theme, setTheme] = useLocal<string>("studley.theme", systemTheme());
   const loc = useLocation();
   const onHome = loc.pathname === "/";
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", theme === "dark");
+    const dark = theme === "dark";
+    document.documentElement.classList.toggle("dark", dark);
+    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+    let meta = document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.name = "theme-color";
+      document.head.appendChild(meta);
+    }
+    meta.content = dark ? "#10211c" : "#fbf8ef";
   }, [theme]);
   useEffect(() => {
     const id = setInterval(() => {
