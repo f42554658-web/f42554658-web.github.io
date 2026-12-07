@@ -83,7 +83,6 @@ function Tutor() {
   const [input, setInput] = useState("");
   const [images, setImages] = useState<ChatImage[]>([]);
   const [imageBusy, setImageBusy] = useState(false);
-  const [shareBusy, setShareBusy] = useState(false);
   const imageInput = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -127,10 +126,85 @@ function Tutor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, sel]);
 
+  // Live screen sharing: one capture session stays open, frames are sampled every couple of seconds,
+  // and every question he asks (typed or by voice) carries the frame from right then.
+  const [live, setLive] = useState(false);
+  const [liveErr, setLiveErr] = useState<string | null>(null);
+  const [preview, setPreview] = useState("");
+  const liveRef = useRef(false);
+  const streamRef = useRef<MediaStream | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const frameRef = useRef("");
+  useEffect(() => { liveRef.current = live; }, [live]);
+
+  const grabFrame = () => {
+    const v = videoRef.current;
+    if (!v || !v.videoWidth) return frameRef.current;
+    const scale = Math.min(1, 1024 / Math.max(v.videoWidth, v.videoHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(v.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(v.videoHeight * scale));
+    const context = canvas.getContext("2d");
+    if (!context) return frameRef.current;
+    context.drawImage(v, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.62);
+  };
+
+  const stopLive = () => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    videoRef.current = null;
+    frameRef.current = "";
+    setPreview("");
+    setLive(false);
+    liveRef.current = false;
+  };
+
+  const startLive = async () => {
+    const md = navigator.mediaDevices as MediaDevices & { getDisplayMedia?: (c: DisplayMediaStreamOptions) => Promise<MediaStream> };
+    if (!md?.getDisplayMedia) {
+      setLiveErr(tr("المتصفح ده مش بيسمح بمشاركة الشاشة. استخدم زر إرفاق صورة وصوّر الشاشة بدلها.", "This browser does not allow screen sharing. Use the attach-image button and photograph the screen instead."));
+      return;
+    }
+    setLiveErr(null);
+    try {
+      const stream = await md.getDisplayMedia({ video: { frameRate: 2 }, audio: false });
+      streamRef.current = stream;
+      const video = document.createElement("video");
+      video.srcObject = stream;
+      video.muted = true;
+      video.playsInline = true;
+      await video.play();
+      videoRef.current = video;
+      stream.getVideoTracks()[0]?.addEventListener("ended", () => stopLive());
+      const shot = grabFrame();
+      if (shot) { frameRef.current = shot; setPreview(shot); }
+      setLive(true);
+      liveRef.current = true;
+    } catch (e) {
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      if ((e as Error).name !== "NotAllowedError") setLiveErr(tr("تعذر بدء مشاركة الشاشة. جرّب تاني.", "Could not start screen sharing. Please try again."));
+    }
+  };
+
+  useEffect(() => {
+    if (!live) return;
+    const id = window.setInterval(() => {
+      const shot = grabFrame();
+      if (shot) { frameRef.current = shot; setPreview(shot); }
+    }, 2000);
+    return () => window.clearInterval(id);
+  }, [live]);
+
+  useEffect(() => () => { streamRef.current?.getTracks().forEach((track) => track.stop()); }, []);
+
   const send = async (override?: string) => {
     const q = (override ?? input).trim();
-    if ((!sel.length && !images.length) || (!q && !images.length)) return;
-    const userText = q || tr("اشرح محتوى الصورة المرفقة.", "Explain the attached image.");
+    const liveShot = liveRef.current ? grabFrame() : "";
+    if (!q && !images.length && !liveShot) return;
+    if (!sel.length && !images.length && !liveShot) return;
+    const userText = q || (liveShot ? tr("اشرح اللي في الشاشة دي.", "Explain what is on this screen.") : tr("اشرح محتوى الصورة المرفقة.", "Explain the attached image."));
     const base = readLocal<ChatMsg[]>(KEYS.chat(key), []);
     const next: ChatMsg[] = [...base, { role: "user", text: userText, ...(images.length ? { images } : {}) }];
     setMsgs(next);
@@ -144,12 +218,17 @@ function Tutor() {
     const body = sel.length ? (many ? multiContext(sel, 300000) : docContext(sel[0]!, 200000)) : tr("لا يوجد ملف مادة مختار. أجب اعتماداً على الصورة المرفقة فقط.", "No course document is selected. Answer using only the attached image.");
     try {
       const reply = await geminiStream({
-        system: `You are Studley, a patient Socratic tutor. Answer ONLY from the provided material and attached images. Explain step by step, from simple to deeper. ${many ? 'Several files are provided together: treat them as one syllabus, connect and compare ideas across them, point out overlaps and contradictions, and cite every claim as (file title — p. N).' : sel.length ? `Cite sources as (${sel[0]!.type === "youtube" ? "section" : "p."} N) using the [Page N] markers.` : "If an image is unclear, say so rather than guessing."} If the answer isn't in the material or image, say so. When asked to explain: go through it section by section in order, explain every idea simply with examples, mark the most important terms/definitions/rules in **bold** and critical exam points with ==highlight==, use headings (##) and bullets, use markdown tables for any comparison, and cite pages when available. Always use **bold** for key terms and ==...== for must-remember facts. End with one short check-for-understanding question and invite the student to ask about any part they did not understand. ${langHint(lang)}\n\nMATERIAL:\n${body}`,
+        system: `You are Studley, a patient Socratic tutor. Answer ONLY from the provided material and attached images.${liveShot ? " The last attached image is a live screenshot of the screen taken seconds ago: answer about what he is looking at right now, and say plainly if it is too small or unclear to read." : ""} Explain step by step, from simple to deeper. ${many ? 'Several files are provided together: treat them as one syllabus, connect and compare ideas across them, point out overlaps and contradictions, and cite every claim as (file title — p. N).' : sel.length ? `Cite sources as (${sel[0]!.type === "youtube" ? "section" : "p."} N) using the [Page N] markers.` : "If an image is unclear, say so rather than guessing."} If the answer isn't in the material or image, say so. When asked to explain: go through it section by section in order, explain every idea simply with examples, mark the most important terms/definitions/rules in **bold** and critical exam points with ==highlight==, use headings (##) and bullets, use markdown tables for any comparison, and cite pages when available. Always use **bold** for key terms and ==...== for must-remember facts. End with one short check-for-understanding question and invite the student to ask about any part they did not understand. ${langHint(lang)}\n\nMATERIAL:\n${body}`,
         contents: next.slice(-8).map((m, i, recent) => ({
           role: m.role,
           parts: [
             { text: m.text },
-            ...(i === recent.length - 1 ? (m.images ?? []).map((image) => ({ inline_data: { mime_type: image.mimeType, data: image.dataUrl.split(",")[1] ?? image.dataUrl } })) : []),
+            ...(i === recent.length - 1
+              ? [
+                  ...(m.images ?? []).map((image) => ({ inline_data: { mime_type: image.mimeType, data: image.dataUrl.split(",")[1] ?? image.dataUrl } })),
+                  ...(liveShot ? [{ inline_data: { mime_type: "image/jpeg", data: liveShot.split(",")[1] ?? liveShot } }] : []),
+                ]
+              : []),
           ],
         })),
       }, (full) => setMsgs([...next, { role: "model", text: full }]));
@@ -327,53 +406,6 @@ function Tutor() {
     } finally {
       setImageBusy(false);
       if (imageInput.current) imageInput.current.value = "";
-    }
-  };
-
-  // One screenshot of whatever he is looking at, attached like a normal image so the tutor can explain it.
-  const shareScreen = async () => {
-    if (shareBusy) return;
-    if (images.length >= 4) {
-      setErr(tr("الحد أربع صور في السؤال الواحد.", "Four images per question at most."));
-      return;
-    }
-    const md = navigator.mediaDevices as MediaDevices & { getDisplayMedia?: (c: DisplayMediaStreamOptions) => Promise<MediaStream> };
-    if (!md?.getDisplayMedia) {
-      setErr(tr("المتصفح ده مش بيدعم مشاركة الشاشة. استخدم زر إرفاق صورة وصوّر الشاشة أو الملف.", "This browser cannot share the screen. Use the attach-image button and take a picture of the screen or file instead."));
-      return;
-    }
-    setShareBusy(true);
-    setErr(null);
-    let stream: MediaStream | null = null;
-    try {
-      stream = await md.getDisplayMedia({ video: true, audio: false });
-      const video = document.createElement("video");
-      video.srcObject = stream;
-      video.muted = true;
-      await video.play();
-      await new Promise((resolve) => setTimeout(resolve, 450));
-      const scale = Math.min(1, 1280 / Math.max(video.videoWidth || 1280, video.videoHeight || 720));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round((video.videoWidth || 1280) * scale));
-      canvas.height = Math.max(1, Math.round((video.videoHeight || 720) * scale));
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("SCREENSHOT_FAILED");
-      context.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.78));
-      if (!blob) throw new Error("SCREENSHOT_FAILED");
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("SCREENSHOT_FAILED"));
-        reader.onerror = () => reject(new Error("SCREENSHOT_FAILED"));
-        reader.readAsDataURL(blob);
-      });
-      setImages((current) => [...current, { dataUrl, mimeType: "image/jpeg" }]);
-      if (!input.trim()) setInput(tr("اشرح اللي في الشاشة دي واربطه بالمادة.", "Explain what is on this screen and connect it to the material."));
-    } catch (e) {
-      if ((e as Error).name !== "NotAllowedError") setErr(tr("تعذر أخذ لقطة من الشاشة. جرّب تاني.", "Could not take a screenshot of the screen. Please try again."));
-    } finally {
-      stream?.getTracks().forEach((t) => t.stop());
-      setShareBusy(false);
     }
   };
 
@@ -582,6 +614,23 @@ function Tutor() {
             ))}
           </div>
         ) : null}
+        {live || liveErr ? (
+          <div className={`mb-2 flex flex-wrap items-center gap-2 rounded-2xl border p-2 ${live ? "border-destructive/50 bg-destructive/10" : "border-border bg-card"}`}>
+            {live ? (
+              <>
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-destructive">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-destructive" />
+                  {tr("الشاشة بتتبعت لايف", "Screen sharing live")}
+                </span>
+                {preview ? <img src={preview} alt={tr("آخر لقطة من الشاشة", "Latest frame of your screen")} className="h-10 w-16 rounded-md border border-border object-cover" /> : null}
+                <span className="min-w-0 flex-1 text-[11px] text-muted-foreground">{tr("اسأل بصوتك أو بالكتابة في أي لحظة، وهيوصل مع السؤال آخر لقطة من الشاشة.", "Ask by voice or by typing at any moment; the latest frame goes with the question.")}</span>
+                <button type="button" onClick={stopLive} className="rounded-full bg-destructive px-3 py-1 text-xs font-semibold text-destructive-foreground">{tr("إيقاف", "Stop")}</button>
+              </>
+            ) : (
+              <span className="text-xs text-muted-foreground">{liveErr}</span>
+            )}
+          </div>
+        ) : null}
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <Btn type="button" variant={voice ? "primary" : "outline"} onClick={toggleVoice} className="h-auto px-3 py-2">
             {voice ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
@@ -620,7 +669,7 @@ function Tutor() {
           className="min-w-0 flex-1 resize-none rounded-2xl border border-input bg-card px-4 py-3"
         />
         <Btn variant="outline" onClick={() => imageInput.current?.click()} disabled={imageBusy || images.length >= 4} className="h-auto shrink-0 px-3" title={tr("إرفاق صورة", "Attach image")}><ImagePlus className="h-5 w-5" /></Btn>
-        <Btn variant="outline" onClick={() => void shareScreen()} disabled={shareBusy || imageBusy || images.length >= 4} className="h-auto shrink-0 px-3" title={tr("شارك شاشتك", "Share your screen")}><ScreenShare className="h-5 w-5" /></Btn>
+        <Btn variant="outline" onClick={() => (live ? stopLive() : void startLive())} disabled={imageBusy} className={`h-auto shrink-0 px-3 ${live ? "border-destructive text-destructive" : ""}`} title={live ? tr("إيقاف مشاركة الشاشة", "Stop sharing your screen") : tr("شارك شاشتك لايف", "Share your screen live")}><ScreenShare className="h-5 w-5" /></Btn>
         <MicButton onText={setInput} disabled={busy} />
         <Btn onClick={() => send()} disabled={busy || imageBusy || ((!sel.length && !images.length) || (!input.trim() && !images.length))} className="h-auto shrink-0 px-4"><Send className="h-5 w-5 rtl:-scale-x-100" /></Btn>
         </div>
