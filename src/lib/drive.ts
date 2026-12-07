@@ -12,6 +12,10 @@
 export const DRIVE_API_KEY = "AIzaSyDWc_w9bolZ5R_3aJzlAHD31YskR1oFZfU";
 export const DRIVE_CLIENT_ID = "724837301339-3jgh16o0c4c2acev2qr5tv3s53vq1s21.apps.googleusercontent.com";
 /** Per-file access: the app only ever sees the files the user picks. */
+// Project number of the same Google Cloud project that owns the OAuth client
+// and the API key.
+const DRIVE_APP_ID = "724837301339";
+
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 
 const GAPI_SRC = "https://apis.google.com/js/api.js";
@@ -213,8 +217,16 @@ export async function pickDriveFiles(token: string, locale: string): Promise<Pic
     /* the file-type filter is a convenience; importing still checks each file */
   }
   return new Promise<PickedDriveFile[]>((resolve) => {
-    const builder = new picker.PickerBuilder()
-      .setOAuthToken(token)
+    const builder = new picker.PickerBuilder();
+    builder.setOAuthToken(token);
+    // The Drive app id is what attributes a pick to this project, so Drive can
+    // record the per-file grant that makes the file readable under drive.file.
+    try {
+      if (typeof (builder as any).setAppId === "function") (builder as any).setAppId(DRIVE_APP_ID);
+    } catch {
+      /* an unsupported builder option must not block the picker */
+    }
+    builder
       .setDeveloperKey(DRIVE_API_KEY)
       .setTitle(locale === "ar" ? "اختر ملفات من درايف" : "Pick files from Drive")
       .addView(view)
