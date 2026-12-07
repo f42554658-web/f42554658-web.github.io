@@ -1,0 +1,202 @@
+/**
+ * Google Drive import for the Library page.
+ *
+ * Flow: Google Identity Services gives us a Drive token (drive.file scope only),
+ * the Google Picker lets the user choose files, and we download just those files.
+ *
+ * Order matters: `gapi.load("picker", …)` must finish before anything touches
+ * `google.picker`. Checking for the picker first is what used to show a false
+ * "account not allowed" error before Google was ever contacted.
+ */
+
+export const DRIVE_API_KEY = "AIzaSyDWc_w9bolZ5R_3aJzlAHD31YskR1oFZfU";
+export const DRIVE_CLIENT_ID = "724837301339-3jgh16o0c4c2acev2qr5tv3s53vq1s21.apps.googleusercontent.com";
+/** Per-file access: the app only sees the files the user picks. */
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+
+const GAPI_SRC = "https://apis.google.com/js/api.js";
+const GIS_SRC = "https://accounts.google.com/gsi/client";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+declare global {
+  interface Window {
+    gapi?: any;
+    google?: any;
+    __studleyGapi?: Promise<void>;
+  }
+}
+
+const loadScript = (src: string) =>
+  new Promise<void>((resolve, reject) => {
+    if (typeof document === "undefined") {
+      reject(new Error("no browser"));
+      return;
+    }
+    const found = Array.from(document.querySelectorAll<HTMLScriptElement>("script")).find((s) => s.src === src);
+    const done = () => resolve();
+    if (found) {
+      if (found.dataset["loaded"] === "1") {
+        resolve();
+        return;
+      }
+      found.addEventListener("load", done);
+      found.addEventListener("error", () => reject(new Error("script failed")));
+      return;
+    }
+    const s = document.createElement("script");
+    s.src = src;
+    s.async = true;
+    s.addEventListener("load", () => {
+      s.dataset["loaded"] = "1";
+      resolve();
+    });
+    s.addEventListener("error", () => reject(new Error("script failed")));
+    document.head.appendChild(s);
+  });
+
+/** Waits for google.picker to really be there (the load callback is not always called). */
+function waitForPicker(timeoutMs = 20000): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const started = Date.now();
+    const tick = () => {
+      if (window.google?.picker?.PickerBuilder) {
+        resolve();
+        return;
+      }
+      if (Date.now() - started > timeoutMs) {
+        reject(new Error("picker-unavailable"));
+        return;
+      }
+      setTimeout(tick, 120);
+    };
+    tick();
+  });
+}
+
+/** Loads gapi and the Picker library once per page load. */
+export function loadPicker(): Promise<void> {
+  window.__studleyGapi ??= (async () => {
+    await loadScript(GAPI_SRC);
+    const gapi = window.gapi;
+    if (!gapi?.load) throw new Error("gapi-unavailable");
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      try {
+        gapi.load("picker", { callback: finish, onerror: finish });
+      } catch {
+        finish();
+      }
+      // Fallback: resolve as soon as the picker namespace appears.
+      void waitForPicker().then(finish, finish);
+    });
+    await waitForPicker();
+  })();
+  return window.__studleyGapi;
+}
+
+let cachedToken: { value: string; expires: number } | null = null;
+
+/** Opens Google's sign-in (silently when a token is still valid) and returns a Drive token. */
+export async function driveToken(): Promise<string> {
+  if (cachedToken && cachedToken.expires > Date.now() + 60000) return cachedToken.value;
+  await loadScript(GIS_SRC);
+  const oauth2 = window.google?.accounts?.oauth2;
+  if (!oauth2?.initTokenClient) throw new Error("gis-unavailable");
+  const token = await new Promise<string>((resolve, reject) => {
+    const client = oauth2.initTokenClient({
+      client_id: DRIVE_CLIENT_ID,
+      scope: DRIVE_SCOPE,
+      callback: (resp: any) => {
+        if (resp?.access_token) resolve(resp.access_token);
+        else if (resp?.error === "access_denied") reject(new Error("cancelled"));
+        else reject(new Error(resp?.error_description || resp?.error || "token-failed"));
+      },
+      error_callback: (err: any) => {
+        if (err?.type === "popup_closed" || err?.type === "popup_closed_by_user") reject(new Error("cancelled"));
+        else reject(new Error(err?.message || err?.type || "token-failed"));
+      },
+    });
+    client.requestAccessToken();
+  });
+  cachedToken = { value: token, expires: Date.now() + 50 * 60 * 1000 };
+  return token;
+}
+
+export type PickedDriveFile = { id: string; name: string; mimeType: string };
+
+/** Files the app knows how to read. Google Docs/Slides/Sheets are exported as PDF. */
+const SELECTABLE = [
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/vnd.google-apps.document",
+  "application/vnd.google-apps.presentation",
+  "application/vnd.google-apps.plaintext",
+  "text/plain",
+  "text/markdown",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/heic",
+].join(",");
+
+/** Opens the Picker and resolves with the chosen files (empty when the user cancels). */
+export async function pickDriveFiles(token: string, locale: string): Promise<PickedDriveFile[]> {
+  await loadPicker();
+  const picker = window.google?.picker;
+  if (!picker?.PickerBuilder) throw new Error("picker-unavailable");
+  const view = new picker.DocsView(picker.ViewId.DOCS)
+    .setIncludeFolders(true)
+    .setSelectFolderEnabled(false)
+    .setSelectableMimeTypes(SELECTABLE);
+  return new Promise<PickedDriveFile[]>((resolve) => {
+    const builder = new picker.PickerBuilder()
+      .setOAuthToken(token)
+      .setDeveloperKey(DRIVE_API_KEY)
+      .setOrigin(window.location.origin)
+      .setTitle(locale === "ar" ? "اختر ملفات من درايف" : "Pick files from Drive")
+      .addView(view)
+      .enableFeature(picker.Feature.MULTISELECT_ENABLED)
+      .setCallback((data: any) => {
+        if (data?.action === picker.Action.PICKED) {
+          const docs: any[] = data.docs ?? [];
+          resolve(
+            docs.map((d) => ({
+              id: String(d.id ?? ""),
+              name: String(d.name ?? "file"),
+              mimeType: String(d.mimeType ?? ""),
+            })),
+          );
+        } else if (data?.action === picker.Action.CANCEL) {
+          resolve([]);
+        }
+      });
+    builder.build().setVisible(true);
+  });
+}
+
+/** Downloads one picked file. Google-native files are exported as PDF. */
+export async function downloadDriveFile(f: PickedDriveFile, token: string): Promise<{ blob: Blob; name: string }> {
+  const native = f.mimeType.startsWith("application/vnd.google-apps.");
+  const url = native
+    ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}/export?mimeType=application%2Fpdf`
+    : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?alt=media`;
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const j = await res.json();
+      detail = j?.error?.message ?? detail;
+    } catch {
+      /* keep the status code */
+    }
+    throw new Error(detail);
+  }
+  const blob = await res.blob();
+  const name = native ? f.name.replace(/\.[a-z0-9]+$/i, "") + ".pdf" : f.name;
+  return { blob, name };
+}

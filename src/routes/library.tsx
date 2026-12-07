@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { FileText, FolderPlus, GraduationCap, Image as ImageIcon, Presentation, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
+import { CheckCircle2, FileText, FolderPlus, GraduationCap, HardDriveDownload, Image as ImageIcon, Presentation, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
 import { Btn, ErrorNote, LiveTimer, Md, PageTitle, SpeakButton, printHtml, useSubjects } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { AUTO_EXPLAIN_KEY, docContext, uid, useDocs, writeLocal, type Doc } from "@/lib/store";
@@ -9,6 +9,7 @@ import { extractPptxSlides } from "@/lib/pptx";
 import { fileToJpegDataUrl, pdfPageImages } from "@/lib/images";
 import { ocrImages, type OcrImage } from "@/lib/ocr";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
+import { downloadDriveFile, driveToken, pickDriveFiles } from "@/lib/drive";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/library")({
@@ -26,6 +27,7 @@ function Library() {
   const [open, setOpen] = useState<string | null>(null);
   const [subjects, setSubjects] = useSubjects();
   const [newSub, setNewSub] = useState("");
+  const [note, setNote] = useState<string | null>(null);
   const [filter, setFilter] = useState("*");
   const nav = useNavigate();
   const explain = (id: string) => {
@@ -37,23 +39,42 @@ function Library() {
   const shown = docs.filter((d) => filter === "*" || (d.subject ?? "") === filter);
 
 
+  /** Turns one file into a Doc: PDF/PPTX text, plain text, or AI reading for images. */
+  const buildDoc = async (f: File): Promise<Doc> => {
+    const name = f.name.replace(/\.[a-z0-9]+$/i, "");
+    if (f.type.startsWith("image/")) {
+      setProg(tr("أحضّر الصورة…", "Preparing the image…"));
+      const imgs: OcrImage[] = [{ img: await fileToJpegDataUrl(f), page: 1 }];
+      setProg(tr("أقرأ النص من الصورة بالذكاء الاصطناعي…", "Reading the text from the image with AI…"));
+      const pages = await ocrImages(imgs, lang, (i, n) => setProg(tr(`قراءة الصور ${i}/${n}…`, `Reading images ${i}/${n}…`)));
+      if (!pages.join("").trim()) throw new Error(tr("لم أستطع قراءة أي نص من الصورة.", "Couldn't read any text from the image."));
+      return { id: uid(), title: name, type: "images", pages, createdAt: Date.now() };
+    }
+    if (/\.(txt|md)$/i.test(f.name) || f.type.startsWith("text/")) {
+      const text = await f.text();
+      if (!text.trim()) throw new Error(tr("الملف فاضي.", "The file is empty."));
+      return { id: uid(), title: name, type: "text", pages: [text], createdAt: Date.now() };
+    }
+    const isPpt = /\.pptx$/i.test(f.name);
+    if (/\.ppt$/i.test(f.name)) throw new Error(tr("صيغة .ppt القديمة غير مدعومة — احفظ الملف كـ .pptx أو PDF ثم ارفعه.", "Old .ppt is not supported — save as .pptx or PDF."));
+    let pages = isPpt ? await extractPptxSlides(f) : await extractPdfPages(f);
+    if (!pages.join("").trim()) {
+      // Scanned / image-only file: read the text with Gemini Vision instead.
+      setProg(tr("الملف صور بدون نص قابل للنسخ — أصدّر صفحاته…", "Image-only file — rendering its pages…"));
+      const imgs: OcrImage[] = await pdfPageImages(f, (i, n) => setProg(tr(`تصدير الصفحات ${i}/${n}…`, `Rendering pages ${i}/${n}…`)), 80);
+      if (!imgs.length) throw new Error(tr("لا يحتوي الملف على نص قابل للاستخراج.", "The file has no extractable text."));
+      setProg(tr("أقرأ النص من الصور بالذكاء الاصطناعي…", "Reading the text from images with AI…"));
+      pages = await ocrImages(imgs, lang, (i, n) => setProg(tr(`قراءة الصفحات ${i}/${n}…`, `Reading pages ${i}/${n}…`)));
+    }
+    if (!pages.join("").trim()) throw new Error(tr("لم أستطع قراءة أي نص من الملف.", "Couldn't read any text from the file."));
+    return { id: uid(), title: name, type: isPpt ? "pptx" : "pdf", pages, createdAt: Date.now() };
+  };
+
   const addPdf = async (f: File): Promise<string | null> => {
     setBusy("pdf");
     setErr(null);
     try {
-      const isPpt = /\.pptx$/i.test(f.name);
-      if (/\.ppt$/i.test(f.name)) throw new Error(tr("صيغة .ppt القديمة غير مدعومة — احفظ الملف كـ .pptx أو PDF ثم ارفعه.", "Old .ppt is not supported — save as .pptx or PDF."));
-      let pages = isPpt ? await extractPptxSlides(f) : await extractPdfPages(f);
-      if (!pages.join("").trim()) {
-        // Scanned / image-only file: read the text with Gemini Vision instead.
-        setProg(tr("الملف صور بدون نص قابل للنسخ — أصدّر صفحاته…", "Image-only file — rendering its pages…"));
-        const imgs: OcrImage[] = await pdfPageImages(f, (i, n) => setProg(tr(`تصدير الصفحات ${i}/${n}…`, `Rendering pages ${i}/${n}…`)), 80);
-        if (!imgs.length) throw new Error(tr("لا يحتوي الملف على نص قابل للاستخراج.", "The file has no extractable text."));
-        setProg(tr("أقرأ النص من الصور بالذكاء الاصطناعي…", "Reading the text from images with AI…"));
-        pages = await ocrImages(imgs, lang, (i, n) => setProg(tr(`قراءة الصفحات ${i}/${n}…`, `Reading pages ${i}/${n}…`)));
-      }
-      if (!pages.join("").trim()) throw new Error(tr("لم أستطع قراءة أي نص من الملف.", "Couldn't read any text from the file."));
-      const d: Doc = { id: uid(), title: f.name.replace(/\.(pdf|pptx)$/i, ""), type: isPpt ? "pptx" : "pdf", pages, createdAt: Date.now() };
+      const d = await buildDoc(f);
       setDocs((p) => [d, ...p]);
       import("@/lib/filestore").then((m) => m.putFile(d.id, f)).catch(() => {});
       return d.id;
@@ -107,6 +128,63 @@ function Library() {
     const imgs = files.filter((x) => x.type.startsWith("image/"));
     if (imgs.length) firstId ??= await addImages(imgs);
     if (firstId) explain(firstId);
+  };
+
+  /** Files an imported doc under the best matching subject, using the AI when a key is set. */
+  const autoSubject = async (title: string, pages: string[]): Promise<string | undefined> => {
+    const sample = pages.join("\n").slice(0, 4000).trim();
+    if (sample) {
+      try {
+        const r = await geminiJSON<{ subject?: string }>({
+          system: "You file study files under the right subject. Answer with JSON only.",
+          contents: `File title: ${title}\nKnown subjects: ${subjects.length ? subjects.join(" | ") : "(none yet)"}\n\nFirst part of the file:\n${sample}\n\nReturn JSON {"subject": string}. Pick the best match from the known subjects with exactly the same spelling; if nothing fits, write a short new subject name in the file's own language, at most 3 words.`,
+        });
+        const got = (r.subject ?? "").trim();
+        if (got) return subjects.find((s) => s.toLowerCase() === got.toLowerCase()) ?? got;
+      } catch {
+        /* no AI key or a bad reply: fall back to the file name */
+      }
+    }
+    const lower = title.toLowerCase();
+    return subjects.find((s) => s.trim() !== "" && lower.includes(s.toLowerCase()));
+  };
+
+  const importFromDrive = async () => {
+    setBusy("drive");
+    setErr(null);
+    setNote(null);
+    try {
+      setProg(tr("أفتح حساب جوجل…", "Opening your Google account…"));
+      const token = await driveToken();
+      setProg(tr("أفتح نافذة اختيار ملفات درايف…", "Opening the Drive picker…"));
+      const picked = await pickDriveFiles(token, lang);
+      if (!picked.length) return;
+      const fresh: string[] = [];
+      let ok = 0;
+      for (let i = 0; i < picked.length; i++) {
+        const f = picked[i]!;
+        setProg(tr(`أستورد ${i + 1} من ${picked.length}: ${f.name}`, `Importing ${i + 1} of ${picked.length}: ${f.name}`));
+        try {
+          const { blob, name } = await downloadDriveFile(f, token);
+          const file = new File([blob], name, { type: blob.type || f.mimeType });
+          const d = await buildDoc(file);
+          const subject = await autoSubject(d.title, d.pages);
+          if (subject && !subjects.includes(subject) && !fresh.includes(subject)) fresh.push(subject);
+          setDocs((p) => [{ ...d, subject }, ...p]);
+          import("@/lib/filestore").then((m) => m.putFile(d.id, file)).catch(() => {});
+          ok++;
+        } catch (e) {
+          setErr(tr(`تعذّر استيراد «${f.name}»: ${(e as Error).message}`, `Couldn't import "${f.name}": ${(e as Error).message}`));
+        }
+      }
+      if (fresh.length) setSubjects((p) => Array.from(new Set([...p, ...fresh])));
+      if (ok) setNote(tr(`تم استيراد ${ok} ملف وتصنيفه تحت مادته.`, `Imported ${ok} file${ok > 1 ? "s" : ""} and filed them under their subjects.`));
+    } catch (e) {
+      setErr(driveError((e as Error).message, tr));
+    } finally {
+      setBusy(null);
+      setProg("");
+    }
   };
 
   const addYt = async () => {
@@ -187,7 +265,30 @@ function Library() {
           <p className="text-xs text-muted-foreground">{tr("الفيديوهات العامة فقط. قد تستغرق الفيديوهات الطويلة دقيقة أو أكثر.", "Public videos only. Long videos may take a minute or more.")}</p>
         </div>
       </div>
+      <div className="mt-4 flex flex-wrap items-center gap-4 rounded-3xl border border-border bg-card p-6">
+        <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-accent">
+          <HardDriveDownload className="h-6 w-6 text-accent-foreground" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="font-semibold">{tr("استيراد من Google Drive", "Import from Google Drive")}</div>
+          <div className="text-sm text-muted-foreground">
+            {tr("اختر ملفات محاضراتك من درايف، تُضاف لموادك وتُنسب للمادة المناسبة تلقائياً.", "Pick lecture files from Drive — they're added to your materials and filed under the right subject automatically.")}
+          </div>
+          {busy === "drive" && prog ? <div className="mt-1 text-xs font-semibold text-primary">{prog}</div> : null}
+        </div>
+        <Btn disabled={!!busy} onClick={() => void importFromDrive()}>
+          <HardDriveDownload className="h-4 w-4" /> {busy === "drive" ? t("working") : tr("ارفع من درايف", "Import from Drive")}
+        </Btn>
+      </div>
+      <p className="mt-2 px-1 text-xs text-muted-foreground">
+        {tr("تدخل بحساب جوجل مرة واحدة، ولا يظهر لنا إلا الملفات التي تختارها بنفسك.", "You sign in to Google once, and we only see the files you pick yourself.")}
+      </p>
       <ErrorNote error={err} />
+      {note ? (
+        <div className="mt-3 flex items-center gap-2 rounded-2xl border border-border bg-accent p-3 text-sm text-accent-foreground">
+          <CheckCircle2 className="h-4 w-4 shrink-0" /> {note}
+        </div>
+      ) : null}
       <div className="mt-6 rounded-3xl border border-border bg-card p-4">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <span className="font-semibold">{tr("موادي", "My subjects")}</span>
@@ -262,4 +363,16 @@ function Library() {
       </div>
     </div>
   );
+}
+
+/** Turns Drive/Google error codes into something the user can act on. */
+function driveError(msg: string, tr: (ar: string, en: string) => string): string | null {
+  if (msg === "cancelled") return null;
+  if (msg === "picker-unavailable")
+    return tr("تعذّر تحميل أداة اختيار ملفات درايف. تأكد من اتصال الإنترنت وأعد المحاولة.", "Couldn't load the Drive file picker. Check your connection and try again.");
+  if (msg === "gis-unavailable" || msg === "script failed")
+    return tr("تعذّر تحميل تسجيل دخول جوجل. أوقف مانع الإعلانات أو أي إضافة تحجب جوجل ثم أعد المحاولة.", "Couldn't load Google sign-in. Turn off any ad or script blocker and try again.");
+  if (/origin|referer|referrer|api key|not allowed|invalid_client|idpiframe/i.test(msg))
+    return tr("جوجل رفضت الطلب من هذا العنوان. أبلغني لأضبط إعدادات جوجل.", "Google refused the request from this address. Tell me so I can fix the Google settings.");
+  return msg;
 }
