@@ -11,14 +11,8 @@
 
 export const DRIVE_API_KEY = "AIzaSyDWc_w9bolZ5R_3aJzlAHD31YskR1oFZfU";
 export const DRIVE_CLIENT_ID = "724837301339-3jgh16o0c4c2acev2qr5tv3s53vq1s21.apps.googleusercontent.com";
-/**
- * Read-only Drive access. drive.file looked like the tidier choice, but Drive
- * answered "The user has not granted the app read access to the file" for files
- * picked in the Picker, so the per-file grant never applied. Read-only access
- * lets the app open exactly the files the user picks, and Google shows the wider
- * consent line before it is granted.
- */
-const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
+/** Per-file access: the app only ever sees the files the user picks. */
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 
 const GAPI_SRC = "https://apis.google.com/js/api.js";
 const GIS_SRC = "https://accounts.google.com/gsi/client";
@@ -32,8 +26,15 @@ declare global {
   }
 }
 
+const withTimeout = <T,>(p: Promise<T>, ms: number, code: string): Promise<T> =>
+  Promise.race([
+    p,
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error(code)), ms)),
+  ]);
+
 const loadScript = (src: string) =>
-  new Promise<void>((resolve, reject) => {
+  withTimeout(
+    new Promise<void>((resolve, reject) => {
     if (typeof document === "undefined") {
       reject(new Error("no browser"));
       return;
@@ -58,7 +59,10 @@ const loadScript = (src: string) =>
     });
     s.addEventListener("error", () => reject(new Error("script failed")));
     document.head.appendChild(s);
-  });
+    }),
+    20000,
+    "script-timeout",
+  );
 
 /** Waits for google.picker to really be there (the load callback is not always called). */
 function waitForPicker(timeoutMs = 20000): Promise<void> {
@@ -107,16 +111,33 @@ export function loadPicker(): Promise<void> {
 
 let cachedToken: { value: string; expires: number } | null = null;
 
+/**
+ * Warms up Google's scripts before the user taps the button. The token request
+ * has to run inside the tap itself: waiting for a script load first loses the
+ * user gesture, the browser blocks the popup, and Google falls back to an
+ * embedded sign-in frame that can never finish.
+ */
+export function preloadDrive(): void {
+  void loadScript(GIS_SRC).catch(() => {});
+  void loadPicker().catch(() => {});
+}
+
+/** True when Google's sign-in library is already on the page. */
+export const driveReady = () => Boolean(window.google?.accounts?.oauth2?.initTokenClient);
+
 /** Opens Google's sign-in (silently when a token is still valid) and returns a Drive token. */
 export async function driveToken(): Promise<string> {
   if (cachedToken && cachedToken.expires > Date.now() + 60000) return cachedToken.value;
   await loadScript(GIS_SRC);
   const oauth2 = window.google?.accounts?.oauth2;
   if (!oauth2?.initTokenClient) throw new Error("gis-unavailable");
-  const token = await new Promise<string>((resolve, reject) => {
+  const token = await withTimeout(
+    new Promise<string>((resolve, reject) => {
     const client = oauth2.initTokenClient({
       client_id: DRIVE_CLIENT_ID,
       scope: DRIVE_SCOPE,
+      // Always a real popup: an embedded sign-in frame can never finish, it just hangs.
+      ux_mode: "popup",
       callback: (resp: any) => {
         if (resp?.access_token) resolve(resp.access_token);
         else if (resp?.error === "access_denied") reject(new Error("cancelled"));
@@ -124,12 +145,19 @@ export async function driveToken(): Promise<string> {
       },
       error_callback: (err: any) => {
         if (err?.type === "popup_closed" || err?.type === "popup_closed_by_user") reject(new Error("cancelled"));
+        else if (err?.type === "popup_failed_to_open") reject(new Error("popup-blocked"));
         else reject(new Error(err?.message || err?.type || "token-failed"));
       },
     });
-    // An empty prompt keeps a repeat import silent once consent is granted.
-    client.requestAccessToken({ prompt: "" });
-  });
+    try {
+      client.requestAccessToken();
+    } catch (e) {
+      reject(new Error(e instanceof Error ? e.message : "token-failed"));
+    }
+    }),
+    20000,
+    "signin-timeout",
+  );
   cachedToken = { value: token, expires: Date.now() + 50 * 60 * 1000 };
   return token;
 }
@@ -188,7 +216,6 @@ export async function pickDriveFiles(token: string, locale: string): Promise<Pic
     const builder = new picker.PickerBuilder()
       .setOAuthToken(token)
       .setDeveloperKey(DRIVE_API_KEY)
-      .setOrigin(window.location.origin)
       .setTitle(locale === "ar" ? "اختر ملفات من درايف" : "Pick files from Drive")
       .addView(view)
       .enableFeature(picker.Feature.MULTISELECT_ENABLED)

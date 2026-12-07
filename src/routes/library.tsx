@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, FileText, FolderPlus, GraduationCap, HardDriveDownload, Image as ImageIcon, Presentation, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
 import { Btn, ErrorNote, LiveTimer, Md, PageTitle, SpeakButton, printHtml, useSubjects } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
@@ -9,7 +9,7 @@ import { extractPptxSlides } from "@/lib/pptx";
 import { fileToJpegDataUrl, pdfPageImages } from "@/lib/images";
 import { ocrImages, type OcrImage } from "@/lib/ocr";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
-import { downloadDriveFile, driveToken, pickDriveFiles } from "@/lib/drive";
+import { downloadDriveFile, driveReady, driveToken, pickDriveFiles, preloadDrive } from "@/lib/drive";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/library")({
@@ -28,6 +28,11 @@ function Library() {
   const [subjects, setSubjects] = useSubjects();
   const [newSub, setNewSub] = useState("");
   const [note, setNote] = useState<string | null>(null);
+  // Load Google's scripts while he is still reading the page, so tapping the
+  // button opens the sign-in popup instead of stalling.
+  useEffect(() => {
+    preloadDrive();
+  }, []);
   // On phones the result of an upload or a Drive import can land below the fold,
   // so bring the action area (progress, error, success) back into view instead of
   // leaving him to scroll and find it.
@@ -168,6 +173,12 @@ function Library() {
     reveal();
     try {
       setProg(tr("أفتح حساب جوجل…", "Opening your Google account…"));
+      if (!driveReady()) {
+        // Scripts are still loading: ask for a second tap rather than opening an
+        // embedded sign-in frame that cannot complete.
+        preloadDrive();
+        throw new Error("not-ready");
+      }
       const token = await driveToken();
       setProg(tr("أفتح نافذة اختيار ملفات درايف…", "Opening the Drive picker…"));
       const picked = await pickDriveFiles(token, lang);
@@ -384,6 +395,10 @@ function Library() {
 /** Turns Drive/Google error codes into something the user can act on. */
 function driveError(msg: string, tr: (ar: string, en: string) => string): string | null {
   if (msg === "cancelled") return null;
+  if (msg === "not-ready")
+    return tr("جوجل لسه بتحمّل. استنى ثانية واضغط الزر تاني.", "Google is still loading. Wait a second and tap the button again.");
+  if (msg === "popup-blocked" || msg === "signin-timeout")
+    return tr("المتصفح منع نافذة تسجيل الدخول. اسمح بالنوافذ المنبثقة لهذا الموقع واضغط الزر تاني.", "The browser blocked the sign-in window. Allow popups for this site and tap the button again.");
   if (msg === "picker-unavailable")
     return tr("تعذّر تحميل أداة اختيار ملفات درايف. تأكد من اتصال الإنترنت وأعد المحاولة.", "Couldn't load the Drive file picker. Check your connection and try again.");
   if (msg === "gis-unavailable" || msg === "script failed")
