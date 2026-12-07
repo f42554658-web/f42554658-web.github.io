@@ -403,6 +403,11 @@ function driveError(msg: string, tr: (ar: string, en: string) => string): string
     return tr("تعذّر تحميل أداة اختيار ملفات درايف. تأكد من اتصال الإنترنت وأعد المحاولة.", "Couldn't load the Drive file picker. Check your connection and try again.");
   if (msg === "gis-unavailable" || msg === "script failed")
     return tr("تعذّر تحميل تسجيل دخول جوجل. أوقف مانع الإعلانات أو أي إضافة تحجب جوجل ثم أعد المحاولة.", "Couldn't load Google sign-in. Turn off any ad or script blocker and try again.");
+  if (/^40[34]:/.test(msg))
+    return tr(
+      "تعذّر قراءة الملف من درايف. جرّب مرة تانية، ولو فضلت المشكلة ارفع الملف من زر «ارفع ملف» فوق.",
+      "Couldn't read that file from Drive. Try again, and if it keeps failing upload it with the upload button above.",
+    );
   if (/origin|referer|referrer|api key|not allowed|invalid_client|idpiframe/i.test(msg))
     return tr("جوجل رفضت الطلب من هذا العنوان. أبلغني لأضبط إعدادات جوجل.", "Google refused the request from this address. Tell me so I can fix the Google settings.");
   return msg;
