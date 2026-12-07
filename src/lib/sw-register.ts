@@ -17,7 +17,9 @@ export async function registerOffline() {
     return;
   }
   try {
-    await navigator.serviceWorker.register("/sw.js");
+    // updateViaCache none: GitHub Pages caches sw.js for ten minutes, and a
+    // cached copy would delay the next deploy from taking over.
+    await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
   } catch {
     /* ignore */
   }
