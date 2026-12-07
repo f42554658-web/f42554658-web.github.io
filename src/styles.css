@@ -181,3 +181,7 @@
 [data-palette="royal"] { --emph: oklch(0.52 0.22 295); }
 [data-palette="focus"] { --emph: oklch(0.55 0.21 27); }
 @theme inline { --color-emph: var(--emph); }
+
+/* While the Drive folder sheet is open it owns the whole screen, so the bottom
+   tab bar must not cover its import button. */
+body.folder-sheet-open [data-bottom-nav] { display: none !important; }

@@ -149,7 +149,7 @@ function MobileNav() {
   const more = NAV.filter((n) => !MAIN.includes(n.to));
   const item = "flex min-w-0 flex-col items-center gap-1 py-2 text-[11px] text-muted-foreground";
   return (
-    <div className="fixed inset-x-0 bottom-0 z-50 lg:hidden print:hidden">
+    <div className="fixed inset-x-0 bottom-0 z-50 lg:hidden print:hidden" data-bottom-nav>
       {open ? (
         <div className="mx-auto mb-2 grid max-w-md grid-cols-3 gap-2 rounded-2xl border border-border bg-card p-3 shadow-lg mx-3">
           {more.map((n) => (

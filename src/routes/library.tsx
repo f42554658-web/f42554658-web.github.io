@@ -224,6 +224,13 @@ function Library() {
       );
   };
 
+  // The folder sheet takes the whole screen, so the app's bottom bar goes away
+  // while it is open and comes back when it closes.
+  useEffect(() => {
+    document.body.classList.toggle("folder-sheet-open", folderOpen);
+    return () => document.body.classList.remove("folder-sheet-open");
+  }, [folderOpen]);
+
   const loadFolder = async (token: string, id: string) => {
     setFolderItems(null);
     setFolderCounts(null);
@@ -429,8 +436,8 @@ function Library() {
         {tr("تدخل بحساب جوجل مرة واحدة وتوافق على صلاحية قراءة درايف (Read-only) عشان نقدر نقرأ المجلد كامل. إحنا مش بنرفع ولا بنعدّل ولا بنمسح أي حاجة في درايف — قراءة بس.", "You sign in to Google once and allow read-only Drive access so a whole folder can be read. Nothing in your Drive is ever uploaded, changed or deleted — read only.")}
       </p>
       {folderOpen ? (
-        <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 sm:items-center sm:p-6" dir="rtl">
-          <div className="flex h-full w-full flex-col overflow-hidden bg-card sm:h-auto sm:max-h-[85vh] sm:max-w-lg sm:rounded-3xl sm:border sm:border-border">
+        <div className="fixed inset-0 z-[60] flex items-stretch justify-center bg-black/40 sm:items-center sm:p-6" dir="rtl">
+          <div className="flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-card sm:h-auto sm:max-h-[85vh] sm:max-w-lg sm:rounded-3xl sm:border sm:border-border">
             <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border p-4">
               <div className="truncate font-semibold">{tr("اختار مجلد من درايف", "Pick a Drive folder")}</div>
               <button onClick={() => setFolderOpen(false)} className="rounded-full p-2 hover:bg-accent" aria-label={tr("إغلاق", "Close")}>
