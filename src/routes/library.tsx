@@ -33,6 +33,7 @@ function Library() {
   const [folderOpen, setFolderOpen] = useState(false);
   const [folderPath, setFolderPath] = useState<{ id: string; name: string }[]>([{ id: "root", name: "Drive" }]);
   const [folderItems, setFolderItems] = useState<{ id: string; name: string }[] | null>(null);
+  const [folderCounts, setFolderCounts] = useState<{ files: number; have: number } | null>(null);
   const [folderToken, setFolderToken] = useState<string | null>(null);
   // Load Google's scripts while he is still reading the page, so tapping the
   // button opens the sign-in popup instead of stalling.
@@ -225,10 +226,19 @@ function Library() {
 
   const loadFolder = async (token: string, id: string) => {
     setFolderItems(null);
+    setFolderCounts(null);
     try {
-      setFolderItems(await listDriveFolders(token, id));
+      // Subfolders to browse, plus a count of the importable files already in
+      // here, so a folder with files and no subfolders still makes sense.
+      const [subs, files] = await Promise.all([listDriveFolders(token, id), listDriveFolder(token, id)]);
+      const ids = new Set(docs.map((d) => d.driveId).filter((v): v is string => !!v));
+      const names = new Set(docs.map((d) => d.title.trim().toLowerCase()));
+      const have = files.filter((f) => ids.has(f.id) || names.has(f.name.trim().toLowerCase())).length;
+      setFolderItems(subs);
+      setFolderCounts({ files: files.length, have });
     } catch (e) {
       setFolderItems([]);
+      setFolderCounts({ files: 0, have: 0 });
       setErr(driveError((e as Error).message, tr));
     }
   };
@@ -419,15 +429,15 @@ function Library() {
         {tr("تدخل بحساب جوجل مرة واحدة وتوافق على صلاحية قراءة درايف (Read-only) عشان نقدر نقرأ المجلد كامل. إحنا مش بنرفع ولا بنعدّل ولا بنمسح أي حاجة في درايف — قراءة بس.", "You sign in to Google once and allow read-only Drive access so a whole folder can be read. Nothing in your Drive is ever uploaded, changed or deleted — read only.")}
       </p>
       {folderOpen ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-6" dir="rtl">
-          <div className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-border bg-card sm:rounded-3xl">
-            <div className="flex items-center justify-between gap-2 border-b border-border p-4">
+        <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 sm:items-center sm:p-6" dir="rtl">
+          <div className="flex h-full w-full flex-col overflow-hidden bg-card sm:h-auto sm:max-h-[85vh] sm:max-w-lg sm:rounded-3xl sm:border sm:border-border">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border p-4">
               <div className="truncate font-semibold">{tr("اختار مجلد من درايف", "Pick a Drive folder")}</div>
               <button onClick={() => setFolderOpen(false)} className="rounded-full p-2 hover:bg-accent" aria-label={tr("إغلاق", "Close")}>
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex items-center gap-1 overflow-x-auto border-b border-border px-3 py-2 text-xs text-muted-foreground">
+            <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-3 py-2 text-xs text-muted-foreground">
               {folderPath.map((f, i) => (
                 <button
                   key={f.id}
@@ -442,11 +452,15 @@ function Library() {
                 </button>
               ))}
             </div>
-            <div className="min-h-[160px] flex-1 overflow-y-auto p-2">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
               {folderItems === null ? (
                 <div className="p-6 text-center text-sm text-muted-foreground">{tr("بجيب المجلدات…", "Loading folders…")}</div>
               ) : folderItems.length === 0 ? (
-                <div className="p-6 text-center text-sm text-muted-foreground">{tr("مفيش مجلدات جوّه هنا.", "No folders in here.")}</div>
+                <div className="p-6 text-center text-sm text-muted-foreground">
+                  {folderCounts && folderCounts.files > 0
+                    ? tr("مفيش مجلدات فرعية هنا، بس فيه ملفات جاهزة للاستيراد — اضغط «استيراد المجلد ده».", "No subfolders here, but there are files ready to import — tap \u201cImport this folder\u201d.")
+                    : tr("المجلد ده فاضي.", "This folder is empty.")}
+                </div>
               ) : (
                 folderItems.map((f) => (
                   <button
@@ -463,9 +477,19 @@ function Library() {
                 ))
               )}
             </div>
-            <div className="flex items-center justify-between gap-2 border-t border-border p-3">
-              <span className="truncate text-xs text-muted-foreground">{folderPath[folderPath.length - 1]?.name}</span>
-              <Btn disabled={!folderToken} onClick={() => void importFolderNow()}>
+            <div className="shrink-0 border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span className="truncate">{folderPath[folderPath.length - 1]?.name}</span>
+                <span>
+                  {folderCounts === null
+                    ? tr("بعدّ الملفات…", "Counting files…")
+                    : tr(
+                        `${folderCounts.files} ملف${folderCounts.have ? ` · ${folderCounts.have} عندك بالفعل` : ""}`,
+                        `${folderCounts.files} file${folderCounts.files === 1 ? "" : "s"}${folderCounts.have ? ` · ${folderCounts.have} already yours` : ""}`,
+                      )}
+                </span>
+              </div>
+              <Btn className="w-full" disabled={!folderToken || folderCounts?.files === 0} onClick={() => void importFolderNow()}>
                 <FolderDown className="h-4 w-4" /> {tr("استيراد المجلد ده", "Import this folder")}
               </Btn>
             </div>
