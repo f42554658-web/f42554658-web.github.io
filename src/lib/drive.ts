@@ -66,12 +66,12 @@ const loadScript = (src: string) =>
     s.addEventListener("error", () => reject(new Error("script failed")));
     document.head.appendChild(s);
     }),
-    20000,
+    60000,
     "script-timeout",
   );
 
 /** Waits for google.picker to really be there (the load callback is not always called). */
-function waitForPicker(timeoutMs = 20000): Promise<void> {
+function waitForPicker(timeoutMs = 60000): Promise<void> {
   return new Promise((resolve, reject) => {
     const started = Date.now();
     const tick = () => {
@@ -161,7 +161,7 @@ export async function driveToken(): Promise<string> {
       reject(new Error(e instanceof Error ? e.message : "token-failed"));
     }
     }),
-    20000,
+    60000,
     "signin-timeout",
   );
   // A token minted before the read-only scope was added (or one where he left
@@ -272,6 +272,34 @@ async function tokenHasDriveScope(token: string): Promise<boolean> {
     // The check is a guard rail, not a gate: a network hiccup must not block.
     return true;
   }
+}
+
+// Just the folders inside a folder: used by the in-app folder browser.
+export async function listDriveFolders(token: string, parentId: string): Promise<{ id: string; name: string }[]> {
+  const params = new URLSearchParams({
+    q: `'${parentId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
+    fields: "files(id,name)",
+    orderBy: "name",
+    pageSize: "200",
+    supportsAllDrives: "true",
+    includeItemsFromAllDrives: "true",
+    key: DRIVE_API_KEY,
+  });
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    let detail = "";
+    try {
+      const j = await res.json();
+      detail = String(j?.error?.message ?? "");
+    } catch {
+      /* no JSON body */
+    }
+    throw new Error(`${res.status}${detail ? `: ${detail}` : ""}`);
+  }
+  const j = await res.json();
+  return ((j?.files ?? []) as any[]).map((f) => ({ id: String(f.id), name: String(f.name ?? "folder") }));
 }
 
 const FOLDER_MIME = "application/vnd.google-apps.folder";

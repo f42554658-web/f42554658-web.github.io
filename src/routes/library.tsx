@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, FileText, FolderDown, FolderPlus, GraduationCap, HardDriveDownload, Image as ImageIcon, Presentation, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
+import { CheckCircle2, FileText, Folder, FolderDown, FolderPlus, GraduationCap, HardDriveDownload, Image as ImageIcon, Presentation, Printer, ScrollText, Sparkles, Trash2, Upload, X, Youtube } from "lucide-react";
 import { Btn, ErrorNote, LiveTimer, Md, PageTitle, SpeakButton, printHtml, useSubjects } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { AUTO_EXPLAIN_KEY, docContext, uid, useDocs, writeLocal, type Doc } from "@/lib/store";
@@ -9,7 +9,7 @@ import { extractPptxSlides } from "@/lib/pptx";
 import { fileToJpegDataUrl, pdfPageImages } from "@/lib/images";
 import { ocrImages, type OcrImage } from "@/lib/ocr";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
-import { downloadDriveFile, driveReady, driveToken, listDriveFolder, pickDriveFiles, pickDriveFolder, preloadDrive, type PickedDriveFile } from "@/lib/drive";
+import { downloadDriveFile, driveReady, driveToken, listDriveFolder, listDriveFolders, pickDriveFiles, pickDriveFolder, preloadDrive, type PickedDriveFile } from "@/lib/drive";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/library")({
@@ -28,6 +28,12 @@ function Library() {
   const [subjects, setSubjects] = useSubjects();
   const [newSub, setNewSub] = useState("");
   const [note, setNote] = useState<string | null>(null);
+  // Our own folder browser: the Google folder picker will not enable its Select
+  // button for folders, so folders are browsed in-app instead.
+  const [folderOpen, setFolderOpen] = useState(false);
+  const [folderPath, setFolderPath] = useState<{ id: string; name: string }[]>([{ id: "root", name: "Drive" }]);
+  const [folderItems, setFolderItems] = useState<{ id: string; name: string }[] | null>(null);
+  const [folderToken, setFolderToken] = useState<string | null>(null);
   // Load Google's scripts while he is still reading the page, so tapping the
   // button opens the sign-in popup instead of stalling.
   useEffect(() => {
@@ -196,6 +202,62 @@ function Library() {
       );
   };
 
+  const loadFolder = async (token: string, id: string) => {
+    setFolderItems(null);
+    try {
+      setFolderItems(await listDriveFolders(token, id));
+    } catch (e) {
+      setFolderItems([]);
+      setErr(driveError((e as Error).message, tr));
+    }
+  };
+
+  const openFolders = async () => {
+    setErr(null);
+    setNote(null);
+    reveal();
+    try {
+      if (!driveReady()) {
+        preloadDrive();
+        throw new Error("not-ready");
+      }
+      setProg(tr("أفتح حساب جوجل…", "Opening your Google account…"));
+      const token = await driveToken();
+      setFolderToken(token);
+      setFolderPath([{ id: "root", name: tr("درايفي", "My Drive") }]);
+      setFolderOpen(true);
+      setProg("");
+      await loadFolder(token, "root");
+    } catch (e) {
+      setErr(driveError((e as Error).message, tr));
+    } finally {
+      setProg("");
+    }
+  };
+
+  const importFolderNow = async () => {
+    const token = folderToken;
+    const cur = folderPath[folderPath.length - 1];
+    if (!token || !cur) return;
+    setFolderOpen(false);
+    setBusy("drive");
+    setErr(null);
+    setNote(null);
+    reveal();
+    try {
+      setProg(tr(`بقرأ محتويات «${cur.name}»…`, `Reading "${cur.name}"…`));
+      const picked = await listDriveFolder(token, cur.id);
+      if (!picked.length) throw new Error("folder-empty-now");
+      await importPicked(picked, token);
+    } catch (e) {
+      setErr(driveError((e as Error).message, tr));
+    } finally {
+      setBusy(null);
+      setProg("");
+      reveal(true);
+    }
+  };
+
   const importFromDrive = async (mode: "files" | "folder") => {
     setBusy("drive");
     setErr(null);
@@ -324,7 +386,7 @@ function Library() {
           {busy === "drive" && prog ? <div className="mt-1 text-xs font-semibold text-primary">{prog}</div> : null}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Btn disabled={!!busy} onClick={() => void importFromDrive("folder")}>
+          <Btn disabled={!!busy} onClick={() => void openFolders()}>
             <FolderDown className="h-4 w-4" /> {busy === "drive" ? t("working") : tr("استيراد مجلد من درايف", "Import a Drive folder")}
           </Btn>
           <Btn disabled={!!busy} onClick={() => void importFromDrive("files")}>
@@ -335,6 +397,60 @@ function Library() {
       <p className="mt-2 px-1 text-xs text-muted-foreground">
         {tr("تدخل بحساب جوجل مرة واحدة وتوافق على صلاحية قراءة درايف (Read-only) عشان نقدر نقرأ المجلد كامل. إحنا مش بنرفع ولا بنعدّل ولا بنمسح أي حاجة في درايف — قراءة بس.", "You sign in to Google once and allow read-only Drive access so a whole folder can be read. Nothing in your Drive is ever uploaded, changed or deleted — read only.")}
       </p>
+      {folderOpen ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-6" dir="rtl">
+          <div className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-border bg-card sm:rounded-3xl">
+            <div className="flex items-center justify-between gap-2 border-b border-border p-4">
+              <div className="truncate font-semibold">{tr("اختار مجلد من درايف", "Pick a Drive folder")}</div>
+              <button onClick={() => setFolderOpen(false)} className="rounded-full p-2 hover:bg-accent" aria-label={tr("إغلاق", "Close")}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex items-center gap-1 overflow-x-auto border-b border-border px-3 py-2 text-xs text-muted-foreground">
+              {folderPath.map((f, i) => (
+                <button
+                  key={f.id}
+                  onClick={() => {
+                    setFolderPath(folderPath.slice(0, i + 1));
+                    if (folderToken) void loadFolder(folderToken, f.id);
+                  }}
+                  className="shrink-0 rounded-lg px-2 py-1 hover:bg-accent"
+                >
+                  {f.name}
+                  {i < folderPath.length - 1 ? " /" : ""}
+                </button>
+              ))}
+            </div>
+            <div className="min-h-[160px] flex-1 overflow-y-auto p-2">
+              {folderItems === null ? (
+                <div className="p-6 text-center text-sm text-muted-foreground">{tr("بجيب المجلدات…", "Loading folders…")}</div>
+              ) : folderItems.length === 0 ? (
+                <div className="p-6 text-center text-sm text-muted-foreground">{tr("مفيش مجلدات جوّه هنا.", "No folders in here.")}</div>
+              ) : (
+                folderItems.map((f) => (
+                  <button
+                    key={f.id}
+                    onClick={() => {
+                      setFolderPath([...folderPath, f]);
+                      if (folderToken) void loadFolder(folderToken, f.id);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-3 text-right hover:bg-accent"
+                  >
+                    <Folder className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span className="truncate">{f.name}</span>
+                  </button>
+                ))
+              )}
+            </div>
+            <div className="flex items-center justify-between gap-2 border-t border-border p-3">
+              <span className="truncate text-xs text-muted-foreground">{folderPath[folderPath.length - 1]?.name}</span>
+              <Btn disabled={!folderToken} onClick={() => void importFolderNow()}>
+                <FolderDown className="h-4 w-4" /> {tr("استيراد المجلد ده", "Import this folder")}
+              </Btn>
+            </div>
+          </div>
+        </div>
+      ) : null}
       <ErrorNote error={err} />
       {note ? (
         <div className="mt-3 flex items-center gap-2 rounded-2xl border border-border bg-accent p-3 text-sm text-accent-foreground">
