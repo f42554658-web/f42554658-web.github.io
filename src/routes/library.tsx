@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, FileText, FolderPlus, GraduationCap, HardDriveDownload, Image as ImageIcon, Presentation, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
+import { CheckCircle2, FileText, FolderOpen, FolderPlus, GraduationCap, HardDriveDownload, Image as ImageIcon, Presentation, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
 import { Btn, ErrorNote, LiveTimer, Md, PageTitle, SpeakButton, printHtml, useSubjects } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { AUTO_EXPLAIN_KEY, docContext, uid, useDocs, writeLocal, type Doc } from "@/lib/store";
@@ -9,7 +9,7 @@ import { extractPptxSlides } from "@/lib/pptx";
 import { fileToJpegDataUrl, pdfPageImages } from "@/lib/images";
 import { ocrImages, type OcrImage } from "@/lib/ocr";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
-import { downloadDriveFile, driveReady, driveToken, pickDriveFiles, preloadDrive } from "@/lib/drive";
+import { downloadDriveFile, driveReady, driveToken, listDriveFolder, pickDriveFiles, pickDriveFolder, preloadDrive, type PickedDriveFile } from "@/lib/drive";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/library")({
@@ -166,6 +166,36 @@ function Library() {
     return subjects.find((s) => s.trim() !== "" && lower.includes(s.toLowerCase()));
   };
 
+  const importPicked = async (picked: PickedDriveFile[], token: string) => {
+    const fresh: string[] = [];
+    let ok = 0;
+    let failed = 0;
+    for (let i = 0; i < picked.length; i++) {
+      const f = picked[i]!;
+      setProg(tr(`أستورد ${i + 1} من ${picked.length}: ${f.name}`, `Importing ${i + 1} of ${picked.length}: ${f.name}`));
+      try {
+        const { blob, name } = await downloadDriveFile(f, token);
+        const file = new File([blob], name, { type: blob.type || f.mimeType });
+        const d = await buildDoc(file);
+        const subject = await autoSubject(d.title, d.pages);
+        if (subject && !subjects.includes(subject) && !fresh.includes(subject)) fresh.push(subject);
+        setDocs((p) => [{ ...d, subject }, ...p]);
+        import("@/lib/filestore").then((m) => m.putFile(d.id, file)).catch(() => {});
+        ok++;
+      } catch (e) {
+        failed++;
+        setErr(tr(`تعذّر استيراد «${f.name}»: ${(e as Error).message}`, `Couldn't import "${f.name}": ${(e as Error).message}`));
+      }
+    }
+    if (fresh.length) setSubjects((p) => Array.from(new Set([...p, ...fresh])));
+    if (ok)
+      setNote(
+        failed
+          ? tr(`تم استيراد ${ok} من ${picked.length} ملف.`, `Imported ${ok} of ${picked.length} files.`)
+          : tr(`تم استيراد ${ok} ملف وتصنيفه تحت مادته.`, `Imported ${ok} file${ok > 1 ? "s" : ""} and filed them under their subjects.`),
+      );
+  };
+
   const importFromDrive = async () => {
     setBusy("drive");
     setErr(null);
@@ -183,26 +213,36 @@ function Library() {
       setProg(tr("أفتح نافذة اختيار ملفات درايف…", "Opening the Drive picker…"));
       const picked = await pickDriveFiles(token, lang);
       if (!picked.length) return;
-      const fresh: string[] = [];
-      let ok = 0;
-      for (let i = 0; i < picked.length; i++) {
-        const f = picked[i]!;
-        setProg(tr(`أستورد ${i + 1} من ${picked.length}: ${f.name}`, `Importing ${i + 1} of ${picked.length}: ${f.name}`));
-        try {
-          const { blob, name } = await downloadDriveFile(f, token);
-          const file = new File([blob], name, { type: blob.type || f.mimeType });
-          const d = await buildDoc(file);
-          const subject = await autoSubject(d.title, d.pages);
-          if (subject && !subjects.includes(subject) && !fresh.includes(subject)) fresh.push(subject);
-          setDocs((p) => [{ ...d, subject }, ...p]);
-          import("@/lib/filestore").then((m) => m.putFile(d.id, file)).catch(() => {});
-          ok++;
-        } catch (e) {
-          setErr(tr(`تعذّر استيراد «${f.name}»: ${(e as Error).message}`, `Couldn't import "${f.name}": ${(e as Error).message}`));
-        }
+      await importPicked(picked, token);
+    } catch (e) {
+      setErr(driveError((e as Error).message, tr));
+    } finally {
+      setBusy(null);
+      setProg("");
+      reveal(true);
+    }
+  };
+
+  const importFromFolder = async () => {
+    setBusy("folder");
+    setErr(null);
+    setNote(null);
+    reveal();
+    try {
+      setProg(tr("أفتح حساب جوجل…", "Opening your Google account…"));
+      if (!driveReady()) {
+        preloadDrive();
+        throw new Error("not-ready");
       }
-      if (fresh.length) setSubjects((p) => Array.from(new Set([...p, ...fresh])));
-      if (ok) setNote(tr(`تم استيراد ${ok} ملف وتصنيفه تحت مادته.`, `Imported ${ok} file${ok > 1 ? "s" : ""} and filed them under their subjects.`));
+      const token = await driveToken();
+      setProg(tr("أفتح نافذة اختيار المجلد…", "Opening the folder picker…"));
+      const folder = await pickDriveFolder(token, lang);
+      if (!folder) return;
+      setProg(tr("أقرأ محتويات المجلد…", "Reading the folder…"));
+      const files = await listDriveFolder(token, folder.id);
+      if (!files.length) throw new Error("folder-empty");
+      setNote(tr(`المجلد «${folder.name}» فيه ${files.length} ملف، بستوردهم الآن.`, `"${folder.name}" has ${files.length} files. Importing them now.`));
+      await importPicked(files, token);
     } catch (e) {
       setErr(driveError((e as Error).message, tr));
     } finally {
@@ -302,12 +342,17 @@ function Library() {
           </div>
           {busy === "drive" && prog ? <div className="mt-1 text-xs font-semibold text-primary">{prog}</div> : null}
         </div>
-        <Btn disabled={!!busy} onClick={() => void importFromDrive()}>
-          <HardDriveDownload className="h-4 w-4" /> {busy === "drive" ? t("working") : tr("ارفع من درايف", "Import from Drive")}
-        </Btn>
+        <div className="flex flex-wrap items-center gap-2">
+          <Btn disabled={!!busy} onClick={() => void importFromDrive()}>
+            <HardDriveDownload className="h-4 w-4" /> {busy === "drive" ? t("working") : tr("ارفع من درايف", "Import from Drive")}
+          </Btn>
+          <Btn disabled={!!busy} onClick={() => void importFromFolder()}>
+            <FolderOpen className="h-4 w-4" /> {busy === "folder" ? t("working") : tr("استيراد مجلد", "Import a folder")}
+          </Btn>
+        </div>
       </div>
       <p className="mt-2 px-1 text-xs text-muted-foreground">
-        {tr("تدخل بحساب جوجل مرة واحدة، ولا يظهر لنا إلا الملفات التي تختارها بنفسك.", "You sign in to Google once, and we only see the files you pick yourself.")}
+        {tr("تدخل بحساب جوجل مرة واحدة، ولا يظهر لنا إلا الملفات التي تختارها بنفسك. تقدر تختار أكتر من ملف مرة واحدة من نفس النافذة.", "You sign in to Google once, and we only see the files you pick yourself. You can select several files at once in the same window.")}
       </p>
       <ErrorNote error={err} />
       {note ? (
@@ -403,6 +448,11 @@ function driveError(msg: string, tr: (ar: string, en: string) => string): string
     return tr("تعذّر تحميل أداة اختيار ملفات درايف. تأكد من اتصال الإنترنت وأعد المحاولة.", "Couldn't load the Drive file picker. Check your connection and try again.");
   if (msg === "gis-unavailable" || msg === "script failed")
     return tr("تعذّر تحميل تسجيل دخول جوجل. أوقف مانع الإعلانات أو أي إضافة تحجب جوجل ثم أعد المحاولة.", "Couldn't load Google sign-in. Turn off any ad or script blocker and try again.");
+  if (msg === "folder-empty")
+    return tr(
+      "جوجل مش سامحة للتطبيق يقرأ الملفات اللي جوّه المجلد. اختار الملفات نفسها من النافذة — تقدر تختار أكتر من ملف مرة واحدة.",
+      "Google isn't letting the app read the files inside that folder. Pick the files themselves instead — you can select several at once.",
+    );
   if (/^40[34]:/.test(msg))
     return tr(
       "تعذّر قراءة الملف من درايف. جرّب مرة تانية، ولو فضلت المشكلة ارفع الملف من زر «ارفع ملف» فوق.",
