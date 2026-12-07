@@ -172,11 +172,52 @@ function Tutor() {
   useEffect(() => { voiceRef.current = voice; }, [voice]);
   useEffect(() => { stateRef.current = voiceState; }, [voiceState]);
 
+  const speakingRef = useRef(false);
+  const bargeRef = useRef<any>(null);
+  const busyRef = useRef(false);
+  useEffect(() => { busyRef.current = busy; }, [busy]);
+
   const stopListen = () => {
     const rec = recRef.current;
     recRef.current = null;
     try { rec?.abort?.(); } catch { try { rec?.stop?.(); } catch { /* ignore */ } }
   };
+
+  const stopBarge = () => {
+    const rec = bargeRef.current;
+    bargeRef.current = null;
+    try { rec?.abort?.(); } catch { try { rec?.stop?.(); } catch { /* ignore */ } }
+  };
+
+  /** While the answer is being spoken, keep an ear open: talking over it cuts it off and asks the new question. */
+  const startBarge = () => {
+    if (bargeRef.current) return;
+    const w = window as any;
+    const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SR) return;
+    const rec = new SR();
+    bargeRef.current = rec;
+    rec.lang = lang === "ar" ? "ar-EG" : "en-US";
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.onresult = (e: any) => {
+      const text = Array.from(e.results as ArrayLike<any>).map((r: any) => r[0]?.transcript ?? "").join(" ").trim();
+      if (!text) return;
+      speakingRef.current = false;
+      stopBarge();
+      stopSpeakOut();
+      setVoiceState("thinking");
+      void sendRef.current(text);
+    };
+    rec.onend = () => {
+      bargeRef.current = null;
+      if (speakingRef.current && voiceRef.current) window.setTimeout(() => { if (speakingRef.current && voiceRef.current) startBargeRef.current(); }, 300);
+    };
+    rec.onerror = () => { bargeRef.current = null; };
+    try { rec.start(); } catch { bargeRef.current = null; }
+  };
+  const startBargeRef = useRef(startBarge);
+  startBargeRef.current = startBarge;
 
   const startListen = () => {
     if (recRef.current) return;
@@ -217,7 +258,9 @@ function Tutor() {
     if (voice) {
       setVoice(false);
       voiceRef.current = false;
+      speakingRef.current = false;
       stopListen();
+      stopBarge();
       stopSpeakOut();
       setVoiceState("off");
       return;
@@ -237,8 +280,12 @@ function Tutor() {
     if (last && last.text !== spokenRef.current) {
       spokenRef.current = last.text;
       setVoiceState("speaking");
+      speakingRef.current = true;
+      startBargeRef.current();
       void speakOut(last.text, lang).then(() => {
-        if (voiceRef.current) startListenRef.current();
+        speakingRef.current = false;
+        stopBarge();
+        if (voiceRef.current && !busyRef.current) startListenRef.current();
       });
       return;
     }
@@ -246,7 +293,7 @@ function Tutor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voice, busy, msgs]);
 
-  useEffect(() => () => { stopListen(); stopSpeakOut(); }, []);
+  useEffect(() => () => { stopListen(); stopBarge(); stopSpeakOut(); }, []);
 
   const addImages = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -495,7 +542,7 @@ function Tutor() {
           {voice ? (
             <>
               <span className="text-xs text-muted-foreground">
-                {voiceState === "listening" ? tr("بيسمعك… اتكلم عادي", "Listening… just talk") : voiceState === "thinking" ? tr("بيفكر…", "Thinking…") : tr("بيتكلم…", "Speaking…")}
+                {voiceState === "listening" ? tr("بيسمعك… اتكلم عادي", "Listening… just talk") : voiceState === "thinking" ? tr("بيفكر…", "Thinking…") : tr("بيتكلم… قول أي حاجة تقطعه", "Speaking… say anything to cut in")}
               </span>
               {voiceState === "speaking" ? (
                 <button type="button" onClick={() => { stopSpeakOut(); startListenRef.current(); }} className="rounded-full border border-border bg-background px-3 py-1 text-xs hover:bg-muted">
