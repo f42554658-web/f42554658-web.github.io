@@ -37,7 +37,7 @@ export default defineConfig({
           additionalManifestEntries: [
             {
               url: "/_shell.html",
-              revision: process.env.GITHUB_SHA ?? String(Date.now()),
+              revision: process.env["GITHUB_SHA"] ?? String(Date.now()),
             },
           ],
           skipWaiting: true,
