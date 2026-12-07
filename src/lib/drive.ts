@@ -162,7 +162,7 @@ export async function driveToken(): Promise<string> {
   return token;
 }
 
-export type PickedDriveFile = { id: string; name: string; mimeType: string };
+export type PickedDriveFile = { id: string; name: string; mimeType: string; resourceKey?: string };
 
 /** Files the app knows how to read. Google Docs/Slides/Sheets are exported as PDF. */
 const SELECTABLE = [
@@ -227,6 +227,8 @@ export async function pickDriveFiles(token: string, locale: string): Promise<Pic
               id: String(d.id ?? ""),
               name: String(d.name ?? "file"),
               mimeType: String(d.mimeType ?? ""),
+              // Files shared by link answer "File not found" without this key.
+              ...(d.resourceKey ? { resourceKey: String(d.resourceKey) } : {}),
             })),
           );
         } else if (data?.action === picker.Action.CANCEL) {
@@ -240,9 +242,10 @@ export async function pickDriveFiles(token: string, locale: string): Promise<Pic
 /** Downloads one picked file. Google-native files are exported as PDF. */
 export async function downloadDriveFile(f: PickedDriveFile, token: string): Promise<{ blob: Blob; name: string }> {
   const native = f.mimeType.startsWith("application/vnd.google-apps.");
+  const rk = f.resourceKey ? `&resourceKey=${encodeURIComponent(f.resourceKey)}` : "";
   const url = native
-    ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}/export?mimeType=application%2Fpdf&key=${DRIVE_API_KEY}`
-    : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?alt=media&supportsAllDrives=true&key=${DRIVE_API_KEY}`;
+    ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}/export?mimeType=application%2Fpdf&key=${DRIVE_API_KEY}${rk}`
+    : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?alt=media&supportsAllDrives=true&key=${DRIVE_API_KEY}${rk}`;
   let lastDetail = "download-failed";
   // The access the Picker grants for a picked file can take a moment to apply,
   // and a just-picked file answers 404 until it does, so retry briefly.
