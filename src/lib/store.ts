@@ -58,6 +58,8 @@ export type Doc = {
   questions?: string[];
   subject?: string | undefined;
   createdAt: number;
+  /** Drive file id, so re-importing the same folder never duplicates a file. */
+  driveId?: string;
 };
 
 

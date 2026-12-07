@@ -176,16 +176,33 @@ function Library() {
     const fresh: string[] = [];
     let ok = 0;
     let failed = 0;
+    let skipped = 0;
+    // Nothing lands twice: the Drive file id is the identity, and a file name we
+    // already hold is the second guard for the same lecture arriving another way.
+    const seenIds = new Set(docs.map((d) => d.driveId).filter((v): v is string => !!v));
+    const seenNames = new Set(docs.map((d) => d.title.trim().toLowerCase()));
     for (let i = 0; i < picked.length; i++) {
       const f = picked[i]!;
+      if (seenIds.has(f.id)) {
+        skipped++;
+        setProg(tr(`تخطيت «${f.name}» — عندك بالفعل (${i + 1} من ${picked.length})`, `Skipped "${f.name}" — already in your library (${i + 1} of ${picked.length})`));
+        continue;
+      }
       setProg(tr(`أستورد ${i + 1} من ${picked.length}: ${f.name}`, `Importing ${i + 1} of ${picked.length}: ${f.name}`));
       try {
         const { blob, name } = await downloadDriveFile(f, token);
         const file = new File([blob], name, { type: blob.type || f.mimeType });
         const d = await buildDoc(file);
+        const nameKey = d.title.trim().toLowerCase();
+        if (seenNames.has(nameKey)) {
+          skipped++;
+          continue;
+        }
         const subject = await autoSubject(d.title, d.pages);
         if (subject && !subjects.includes(subject) && !fresh.includes(subject)) fresh.push(subject);
-        setDocs((p) => [{ ...d, subject }, ...p]);
+        seenIds.add(f.id);
+        seenNames.add(nameKey);
+        setDocs((p) => [{ ...d, subject, driveId: f.id }, ...p]);
         import("@/lib/filestore").then((m) => m.putFile(d.id, file)).catch(() => {});
         ok++;
       } catch (e) {
@@ -194,11 +211,15 @@ function Library() {
       }
     }
     if (fresh.length) setSubjects((p) => Array.from(new Set([...p, ...fresh])));
-    if (ok)
+    if (ok || skipped)
       setNote(
         failed
-          ? tr(`تم استيراد ${ok} من ${picked.length} ملف.`, `Imported ${ok} of ${picked.length} files.`)
-          : tr(`تم استيراد ${ok} ملف وتصنيفه تحت مادته.`, `Imported ${ok} file${ok > 1 ? "s" : ""} and filed them under their subjects.`),
+          ? tr(`تم استيراد ${ok} من ${picked.length} ملف${skipped ? `، وتخطيت ${skipped} عندك بالفعل` : ""}.`, `Imported ${ok} of ${picked.length} files${skipped ? `, skipped ${skipped} you already had` : ""}.`)
+          : skipped && !ok
+            ? tr(`كل الملفات دي عندك بالفعل — تخطيت ${skipped} ملف.`, `You already have all of these — skipped ${skipped} file${skipped > 1 ? "s" : ""}.`)
+            : skipped
+              ? tr(`تم استيراد ${ok} ملف جديد، وتخطيت ${skipped} عندك بالفعل.`, `Imported ${ok} new file${ok > 1 ? "s" : ""} and skipped ${skipped} you already had.`)
+              : tr(`تم استيراد ${ok} ملف وتصنيفه تحت مادته.`, `Imported ${ok} file${ok > 1 ? "s" : ""} and filed them under their subjects.`),
       );
   };
 
