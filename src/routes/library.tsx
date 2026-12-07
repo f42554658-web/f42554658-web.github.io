@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, FileText, Folder, FolderDown, FolderPlus, GraduationCap, HardDriveDownload, Image as ImageIcon, Presentation, Printer, ScrollText, Sparkles, Trash2, Upload, X, Youtube } from "lucide-react";
-import { Btn, ErrorNote, LiveTimer, Md, PageTitle, SpeakButton, printHtml, useSubjects } from "@/components/studley";
+import { Btn, ErrorNote, LiveTimer, Md, PageTitle, ReadingSize, SpeakButton, printHtml, useSubjects } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { AUTO_EXPLAIN_KEY, docContext, uid, useDocs, writeLocal, type Doc } from "@/lib/store";
 import { extractPdfPages } from "@/lib/pdf";
@@ -577,11 +577,12 @@ function Library() {
               <div className="border-t border-border p-4">
                 <div className="mb-3 flex flex-wrap gap-2">
                   <SpeakButton text={d.summary} />
+                  <ReadingSize />
                   <Btn variant="outline" onClick={() => printHtml(d.title, d.summary + (d.questions?.length ? "\n\n" + d.questions.map((q, i) => `${i + 1}. ${q}`).join("\n") : ""), lang === "ar" ? "rtl" : "ltr")}><Printer className="h-4 w-4" /> PDF</Btn>
                 </div>
                 <Md text={d.summary} />
                 {d.questions?.length ? (
-                  <ol className="mt-4 list-decimal space-y-1 ps-6">{d.questions.map((q, i) => <li key={i}>{q}</li>)}</ol>
+                  <ol className="mt-4 list-decimal space-y-1 ps-6" style={{ fontSize: "var(--reading-size, 1.05rem)" }}>{d.questions.map((q, i) => <li key={i}>{q}</li>)}</ol>
                 ) : null}
               </div>
             ) : null}

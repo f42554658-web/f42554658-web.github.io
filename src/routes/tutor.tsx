@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Printer, Send, Sparkles, Trash2, X } from "lucide-react";
-import { Btn, DocMultiPicker, ErrorNote, Lightbox, Md, MicButton, PageTitle, SpeakButton, printHtml } from "@/components/studley";
+import { Btn, DocMultiPicker, ErrorNote, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc } from "@/lib/store";
 import { getDocImages, type DocImage } from "@/lib/docimages";
@@ -311,6 +311,7 @@ function Tutor() {
                 <MsgSlides doc={sel.length === 1 ? sel[0] : undefined} text={m.text} />
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <SpeakButton text={m.text} />
+                  <ReadingSize />
                   {!busy ? (
                     <>
                       <button onClick={() => send(tr("احكِ لي آخر شرح كقصة ممتعة بشخصيات وأحداث تثبّت المفاهيم في ذهني، واربط كل حدث بالمفهوم العلمي الحقيقي ورقم الصفحة.", "Retell your last explanation as a fun story with characters and events that lock the concepts in my memory; map every event to the real concept and page."))} className="rounded-full border border-border bg-background px-3 py-1 text-sm hover:bg-muted">📖 {tr("احكِها كقصة", "Tell it as a story")}</button>

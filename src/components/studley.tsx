@@ -65,6 +65,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useI18n();
   const [key, , ready] = useLocal<string>(KEYS.apiKey, "");
   const [theme, setTheme] = useLocal<string>("studley.theme", systemTheme());
+  useReadingSize();
   const loc = useLocation();
   const onHome = loc.pathname === "/";
   useEffect(() => {
@@ -635,6 +636,29 @@ function inline(text: string, key: string): ReactNode[] {
   });
 }
 
+const READING_SIZES = ["0.95rem", "1.05rem", "1.2rem"];
+
+/** Reading text size for summaries and answers: small, normal, large. */
+export function useReadingSize() {
+  const [idx, setIdx] = useLocal<number>("studley.reading", 1);
+  useEffect(() => {
+    document.documentElement.style.setProperty("--reading-size", READING_SIZES[idx] ?? READING_SIZES[1]!);
+  }, [idx]);
+  return [idx, setIdx] as const;
+}
+
+export function ReadingSize() {
+  const { tr } = useI18n();
+  const [idx, setIdx] = useReadingSize();
+  return (
+    <div className="inline-flex items-center overflow-hidden rounded-lg border border-border" role="group" aria-label={tr("حجم خط القراءة", "Reading text size")}>
+      <button type="button" onClick={() => setIdx(Math.max(0, idx - 1))} disabled={idx === 0} className="px-2 py-1.5 text-xs text-muted-foreground hover:bg-muted disabled:opacity-40" aria-label={tr("أصغر", "Smaller")}>أ−</button>
+      <span className="border-x border-border px-2 py-1.5 text-xs text-muted-foreground">{idx === 0 ? tr("صغير", "Small") : idx === 1 ? tr("عادي", "Normal") : tr("كبير", "Large")}</span>
+      <button type="button" onClick={() => setIdx(Math.min(2, idx + 1))} disabled={idx === 2} className="px-2 py-1.5 text-sm hover:bg-muted disabled:opacity-40" aria-label={tr("أكبر", "Larger")}>أ+</button>
+    </div>
+  );
+}
+
 export function Md({ text }: { text: string }) {
   const ls = cleanAi(text).split("\n");
   const out: ReactNode[] = [];
@@ -670,5 +694,5 @@ export function Md({ text }: { text: string }) {
     }
     out.push(<p key={i}>{inline(l, "p" + i)}</p>);
   }
-  return <div className="space-y-2 leading-relaxed">{out}</div>;
+  return <div className="space-y-2 leading-relaxed" style={{ fontSize: "var(--reading-size, 1.05rem)" }}>{out}</div>;
 }
