@@ -71,6 +71,35 @@ function Progress() {
     return { d, pct, miss, pages, has: parts.length > 0 };
   });
 
+  // Everything grouped by the subject the user files his documents under.
+  const bySubject = (() => {
+    const map = new Map<string, { name: string; docs: number; pages: number; cards: number; mastered: number; quiz: number[]; miss: number; ready: number[] }>();
+    for (const r of readiness) {
+      const name = (r.d.subject ?? "").trim() || tr("بدون مادة", "No subject");
+      const row = map.get(name) ?? { name, docs: 0, pages: 0, cards: 0, mastered: 0, quiz: [], miss: 0, ready: [] };
+      const dc = cards.filter((c) => c.docId === r.d.id);
+      row.docs += 1;
+      row.pages += r.d.pages.length;
+      row.cards += dc.length;
+      row.mastered += dc.filter((c) => c.interval >= 6 || c.reps >= 2).length;
+      row.quiz.push(...results.filter((q) => q.docId === r.d.id).map((q) => q.right / Math.max(1, q.total)));
+      row.miss += r.miss;
+      if (r.has) row.ready.push(r.pct);
+      map.set(name, row);
+    }
+    return [...map.values()]
+      .map((r) => ({
+        ...r,
+        cardPct: r.cards ? Math.round((r.mastered / r.cards) * 100) : null,
+        quizPct: r.quiz.length ? Math.round((r.quiz.reduce((a, b) => a + b, 0) / r.quiz.length) * 100) : null,
+        readyPct: r.ready.length ? Math.round(r.ready.reduce((a, b) => a + b, 0) / r.ready.length) : null,
+      }))
+      .sort((a, b) => (b.readyPct ?? -1) - (a.readyPct ?? -1));
+  })();
+  const scored = bySubject.filter((r) => r.readyPct !== null);
+  const weakest = scored.length ? scored[scored.length - 1] : undefined;
+  const strongest = scored.length > 1 ? scored[0] : undefined;
+
   return (
     <div>
       <PageTitle title={t("progress")} sub={tr("نظرة شاملة على رحلة مذاكرتك.", "A full view of your study journey.")} />
@@ -83,6 +112,45 @@ function Progress() {
         <Stat icon={Layers} label={tr("مراجعات البطاقات", "Card reviews")} value={reviewed} />
         <Stat icon={TrendingUp} label={tr("أيام متتالية", "Day streak")} value={streak} sub={`${msgs} ${tr("سؤالاً للمدرس", "tutor questions")}`} />
         <Stat icon={Timer} label={tr("جلسات التركيز", "Focus sessions")} value={pomos} sub={tr("جلسة مكتملة (25 دقيقة)", "completed 25-min sessions")} />
+      </div>
+
+      <div className="mt-6 min-w-0 max-w-full overflow-hidden rounded-3xl border border-border bg-card p-5">
+        <h2 className="mb-1 flex items-center gap-2 font-display text-lg font-bold"><Layers className="h-5 w-5 text-primary" /> {tr("تقدّمك حسب المادة", "Progress by subject")}</h2>
+        <p className="mb-4 text-xs text-muted-foreground">
+          {bySubject.length
+            ? tr("كل مادة لوحدها: مستنداتها، بطاقاتها، اختباراتها وجاهزيتها.", "Each subject on its own: documents, cards, quizzes and readiness.")
+            : tr("ملفاتك بتتجمع هنا حسب المادة اللي تحطها في المكتبة.", "Your files group here by the subject you set in the Library.")}
+        </p>
+        {bySubject.length ? (
+          <>
+            <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+              {bySubject.map((r) => {
+                const pct = r.readyPct ?? r.cardPct ?? 0;
+                const tone = r.readyPct === null ? "bg-primary/50" : pct >= 75 ? "bg-success" : pct >= 45 ? "bg-accent-strong" : "bg-destructive";
+                return (
+                  <div key={r.name} className="min-w-0 rounded-2xl border border-border p-4">
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <span className="min-w-0 truncate font-display text-base font-bold">{r.name}</span>
+                      <span className="shrink-0 font-display text-2xl font-bold">{r.readyPct !== null ? `${r.readyPct}%` : r.cardPct !== null ? `${r.cardPct}%` : "—"}</span>
+                    </div>
+                    <div className="h-2.5 w-full max-w-full overflow-hidden rounded-full bg-muted"><div className={`h-full max-w-full rounded-full ${tone}`} style={{ width: `${pct}%` }} /></div>
+                    <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+                      <span>{r.docs} {tr("مستند", "docs")} · {r.pages} {tr("صفحة", "pages")}</span>
+                      <span>{tr("بطاقات:", "Cards:")} {r.mastered}/{r.cards}</span>
+                      <span>{tr("اختبار:", "Quiz:")} {r.quizPct !== null ? `${r.quizPct}%` : "—"}</span>
+                      <span>{tr("أخطاء:", "Mistakes:")} {r.miss}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            {weakest && strongest ? (
+              <div className="mt-4 rounded-2xl border border-accent-strong/40 bg-accent p-4 text-sm text-accent-foreground">
+                {tr("أولوية النهاردة:", "Today's priority:")} <b>{weakest.name}</b> ({weakest.readyPct}%) — {tr("أقوى مادة عندك", "your strongest is")} <b>{strongest.name}</b> ({strongest.readyPct}%).
+              </div>
+            ) : null}
+          </>
+        ) : null}
       </div>
 
       <div className="mt-6 min-w-0 max-w-full overflow-hidden rounded-3xl border border-border bg-card p-5">
