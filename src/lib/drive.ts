@@ -208,19 +208,27 @@ export async function downloadDriveFile(f: PickedDriveFile, token: string): Prom
   const native = f.mimeType.startsWith("application/vnd.google-apps.");
   const url = native
     ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}/export?mimeType=application%2Fpdf`
-    : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?alt=media`;
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-  if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
+    : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?alt=media&supportsAllDrives=true`;
+  let lastDetail = "download-failed";
+  // The access the Picker grants for a picked file can take a moment to apply,
+  // and a just-picked file answers 404 until it does, so retry briefly.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    if (res.ok) {
+      const blob = await res.blob();
+      const name = native ? f.name.replace(/\.[a-z0-9]+$/i, "") + ".pdf" : f.name;
+      return { blob, name };
+    }
+    let detail = "";
     try {
       const j = await res.json();
-      detail = j?.error?.message ?? detail;
+      detail = String(j?.error?.message ?? "");
     } catch {
-      /* keep the status code */
+      /* no JSON body */
     }
-    throw new Error(detail);
+    lastDetail = `${res.status}${detail ? `: ${detail}` : ""}`;
+    if (res.status !== 404) break;
+    await new Promise((r) => setTimeout(r, 1200));
   }
-  const blob = await res.blob();
-  const name = native ? f.name.replace(/\.[a-z0-9]+$/i, "") + ".pdf" : f.name;
-  return { blob, name };
+  throw new Error(lastDetail);
 }
