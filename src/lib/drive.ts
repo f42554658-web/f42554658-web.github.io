@@ -11,8 +11,14 @@
 
 export const DRIVE_API_KEY = "AIzaSyDWc_w9bolZ5R_3aJzlAHD31YskR1oFZfU";
 export const DRIVE_CLIENT_ID = "724837301339-3jgh16o0c4c2acev2qr5tv3s53vq1s21.apps.googleusercontent.com";
-/** Per-file access: the app only sees the files the user picks. */
-const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+/**
+ * Read-only Drive access. drive.file looked like the tidier choice, but Drive
+ * answered "The user has not granted the app read access to the file" for files
+ * picked in the Picker, so the per-file grant never applied. Read-only access
+ * lets the app open exactly the files the user picks, and Google shows the wider
+ * consent line before it is granted.
+ */
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
 
 const GAPI_SRC = "https://apis.google.com/js/api.js";
 const GIS_SRC = "https://accounts.google.com/gsi/client";
@@ -121,7 +127,8 @@ export async function driveToken(): Promise<string> {
         else reject(new Error(err?.message || err?.type || "token-failed"));
       },
     });
-    client.requestAccessToken();
+    // An empty prompt keeps a repeat import silent once consent is granted.
+    client.requestAccessToken({ prompt: "" });
   });
   cachedToken = { value: token, expires: Date.now() + 50 * 60 * 1000 };
   return token;

@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CheckCircle2, FileText, FolderPlus, GraduationCap, HardDriveDownload, Image as ImageIcon, Presentation, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
 import { Btn, ErrorNote, LiveTimer, Md, PageTitle, SpeakButton, printHtml, useSubjects } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
@@ -28,6 +28,16 @@ function Library() {
   const [subjects, setSubjects] = useSubjects();
   const [newSub, setNewSub] = useState("");
   const [note, setNote] = useState<string | null>(null);
+  // On phones the result of an upload or a Drive import can land below the fold,
+  // so bring the action area (progress, error, success) back into view instead of
+  // leaving him to scroll and find it.
+  const actionRef = useRef<HTMLDivElement | null>(null);
+  const reveal = (focus = false) => {
+    const el = actionRef.current;
+    if (!el) return;
+    el.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (focus) window.setTimeout(() => el.focus({ preventScroll: true }), 400);
+  };
   const [filter, setFilter] = useState("*");
   const nav = useNavigate();
   const explain = (id: string) => {
@@ -119,6 +129,7 @@ function Library() {
   };
 
   const onFiles = async (fl: File[]) => {
+    reveal();
     const files = Array.from(fl);
     let firstId: string | null = null;
     for (const f of files.filter((x) => !x.type.startsWith("image/"))) {
@@ -127,6 +138,7 @@ function Library() {
     }
     const imgs = files.filter((x) => x.type.startsWith("image/"));
     if (imgs.length) firstId ??= await addImages(imgs);
+    reveal(true);
     if (firstId) explain(firstId);
   };
 
@@ -153,6 +165,7 @@ function Library() {
     setBusy("drive");
     setErr(null);
     setNote(null);
+    reveal();
     try {
       setProg(tr("أفتح حساب جوجل…", "Opening your Google account…"));
       const token = await driveToken();
@@ -184,6 +197,7 @@ function Library() {
     } finally {
       setBusy(null);
       setProg("");
+      reveal(true);
     }
   };
 
@@ -250,6 +264,7 @@ function Library() {
   return (
     <div>
       <PageTitle title={t("library")} sub={tr("كل المعالجة تتم داخل متصفحك.", "All processing happens in your browser.")} />
+      <div ref={actionRef} tabIndex={-1} className="scroll-mt-24 outline-none">
       <div className="grid gap-4 md:grid-cols-2">
         <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-border bg-card p-8 text-center hover:border-primary">
           <Upload className="h-8 w-8 text-primary" />
@@ -289,6 +304,7 @@ function Library() {
           <CheckCircle2 className="h-4 w-4 shrink-0" /> {note}
         </div>
       ) : null}
+      </div>
       <div className="mt-6 rounded-3xl border border-border bg-card p-4">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <span className="font-semibold">{tr("موادي", "My subjects")}</span>
