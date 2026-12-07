@@ -37,7 +37,8 @@ jobs:
         run: |
           mkdir -p site
           cp -r .output/public/. site/
-          mv site/_shell.html site/index.html
+          # Keep _shell.html: the service worker serves it for offline navigations.
+          cp site/_shell.html site/index.html
           cp site/index.html site/404.html
           touch site/.nojekyll
 
