@@ -149,10 +149,34 @@ export async function pickDriveFiles(token: string, locale: string): Promise<Pic
   await loadPicker();
   const picker = window.google?.picker;
   if (!picker?.PickerBuilder) throw new Error("picker-unavailable");
-  const view = new picker.DocsView(picker.ViewId.DOCS)
-    .setIncludeFolders(true)
-    .setSelectFolderEnabled(false)
-    .setSelectableMimeTypes(SELECTABLE);
+  // Build the view method by method: chaining here breaks on the Picker's own
+  // view wrappers (a folder-enabled view is not a DocsView), which threw a
+  // TypeError before the dialog could open.
+  let view: any;
+  try {
+    view = new picker.DocsView(picker.ViewId.DOCS);
+  } catch {
+    view = new picker.View(picker.ViewId.DOCS);
+  }
+  for (const [name, value] of [
+    ["setIncludeFolders", true],
+    ["setSelectFolderEnabled", false],
+  ] as const) {
+    const fn = view[name];
+    if (typeof fn === "function") {
+      try {
+        fn.call(view, value);
+      } catch {
+        /* an unsupported option must not block the picker */
+      }
+    }
+  }
+  try {
+    if (typeof view.setSelectableMimeTypes === "function") view.setSelectableMimeTypes(SELECTABLE);
+    else if (typeof view.setMimeTypes === "function") view.setMimeTypes(SELECTABLE);
+  } catch {
+    /* the file-type filter is a convenience; importing still checks each file */
+  }
   return new Promise<PickedDriveFile[]>((resolve) => {
     const builder = new picker.PickerBuilder()
       .setOAuthToken(token)
