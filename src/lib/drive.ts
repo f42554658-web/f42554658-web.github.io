@@ -16,7 +16,9 @@ export const DRIVE_CLIENT_ID = "724837301339-3jgh16o0c4c2acev2qr5tv3s53vq1s21.ap
 // and the API key.
 const DRIVE_APP_ID = "724837301339";
 
-const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+// Read-only Drive access: it is what makes importing a whole folder possible.
+// Nothing is ever written to his Drive.
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
 
 const GAPI_SRC = "https://apis.google.com/js/api.js";
 const GIS_SRC = "https://accounts.google.com/gsi/client";
@@ -162,6 +164,13 @@ export async function driveToken(): Promise<string> {
     20000,
     "signin-timeout",
   );
+  // A token minted before the read-only scope was added (or one where he left
+  // the Drive permission unticked) cannot import a folder, so refuse it here
+  // instead of failing later with a confusing 403.
+  if (!(await tokenHasDriveScope(token))) {
+    cachedToken = null;
+    throw new Error("scope-missing");
+  }
   cachedToken = { value: token, expires: Date.now() + 50 * 60 * 1000 };
   return token;
 }
@@ -252,6 +261,123 @@ export async function pickDriveFiles(token: string, locale: string): Promise<Pic
 }
 
 /** Downloads one picked file. Google-native files are exported as PDF. */
+async function tokenHasDriveScope(token: string): Promise<boolean> {
+  try {
+    const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(token)}`);
+    if (!res.ok) return true;
+    const j = await res.json();
+    const scopes = String(j?.scope ?? "").split(/\s+/);
+    return scopes.includes(DRIVE_SCOPE);
+  } catch {
+    // The check is a guard rail, not a gate: a network hiccup must not block.
+    return true;
+  }
+}
+
+const FOLDER_MIME = "application/vnd.google-apps.folder";
+
+// Folder picking: a Picker view that lists folders only, with the current
+// folder selectable.
+export async function pickDriveFolder(token: string, locale: string): Promise<PickedDriveFile | null> {
+  await loadPicker();
+  const picker = window.google?.picker;
+  if (!picker?.PickerBuilder) throw new Error("picker-unavailable");
+  let view: any;
+  try {
+    view = new picker.DocsView(picker.ViewId.FOLDERS);
+  } catch {
+    view = new picker.View(picker.ViewId.FOLDERS);
+  }
+  for (const [name, value] of [
+    ["setIncludeFolders", true],
+    ["setSelectFolderEnabled", true],
+  ] as const) {
+    const fn = view[name];
+    if (typeof fn === "function") {
+      try {
+        fn.call(view, value);
+      } catch {
+        /* an unsupported option must not block the picker */
+      }
+    }
+  }
+  return new Promise<PickedDriveFile | null>((resolve) => {
+    const builder = new picker.PickerBuilder();
+    builder.setOAuthToken(token);
+    try {
+      if (typeof (builder as any).setAppId === "function") (builder as any).setAppId(DRIVE_APP_ID);
+    } catch {
+      /* an unsupported builder option must not block the picker */
+    }
+    builder.setDeveloperKey(DRIVE_API_KEY);
+    builder.setTitle(locale === "ar" ? "اختر مجلد من درايف" : "Pick a Drive folder");
+    builder.addView(view);
+    builder.setCallback((data: any) => {
+      if (data?.action === picker.Action.PICKED) {
+        const d = (data.docs ?? [])[0];
+        resolve(
+          d
+            ? { id: String(d.id ?? ""), name: String(d.name ?? "folder"), mimeType: String(d.mimeType ?? FOLDER_MIME) }
+            : null,
+        );
+      } else if (data?.action === picker.Action.CANCEL) {
+        resolve(null);
+      }
+    });
+    builder.build().setVisible(true);
+  });
+}
+
+// Everything importable inside a folder, subfolders included.
+export async function listDriveFolder(
+  token: string,
+  folderId: string,
+  maxDepth = 4,
+  limit = 400,
+): Promise<PickedDriveFile[]> {
+  const files: PickedDriveFile[] = [];
+  const walk = async (id: string, depth: number) => {
+    let pageToken = "";
+    for (let page = 0; page < 10 && files.length < limit; page++) {
+      const params = new URLSearchParams({
+        q: `'${id}' in parents and trashed = false`,
+        fields: "nextPageToken,files(id,name,mimeType)",
+        pageSize: "200",
+        supportsAllDrives: "true",
+        includeItemsFromAllDrives: "true",
+        key: DRIVE_API_KEY,
+      });
+      if (pageToken) params.set("pageToken", pageToken);
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        let detail = "";
+        try {
+          const j = await res.json();
+          detail = String(j?.error?.message ?? "");
+        } catch {
+          /* no JSON body */
+        }
+        throw new Error(`${res.status}${detail ? `: ${detail}` : ""}`);
+      }
+      const j = await res.json();
+      for (const f of j?.files ?? []) {
+        if (f.mimeType === FOLDER_MIME) {
+          if (depth + 1 < maxDepth) await walk(String(f.id), depth + 1);
+        } else if (SELECTABLE.includes(String(f.mimeType))) {
+          files.push({ id: String(f.id), name: String(f.name ?? "file"), mimeType: String(f.mimeType) });
+          if (files.length >= limit) break;
+        }
+      }
+      pageToken = String(j?.nextPageToken ?? "");
+      if (!pageToken) break;
+    }
+  };
+  await walk(folderId, 0);
+  return files;
+}
+
 export async function downloadDriveFile(f: PickedDriveFile, token: string): Promise<{ blob: Blob; name: string }> {
   const native = f.mimeType.startsWith("application/vnd.google-apps.");
   const rk = f.resourceKey ? `&resourceKey=${encodeURIComponent(f.resourceKey)}` : "";
