@@ -207,8 +207,8 @@ export async function pickDriveFiles(token: string, locale: string): Promise<Pic
 export async function downloadDriveFile(f: PickedDriveFile, token: string): Promise<{ blob: Blob; name: string }> {
   const native = f.mimeType.startsWith("application/vnd.google-apps.");
   const url = native
-    ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}/export?mimeType=application%2Fpdf`
-    : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?alt=media&supportsAllDrives=true`;
+    ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}/export?mimeType=application%2Fpdf&key=${DRIVE_API_KEY}`
+    : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?alt=media&supportsAllDrives=true&key=${DRIVE_API_KEY}`;
   let lastDetail = "download-failed";
   // The access the Picker grants for a picked file can take a moment to apply,
   // and a just-picked file answers 404 until it does, so retry briefly.
