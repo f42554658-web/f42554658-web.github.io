@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Printer, Send, Sparkles, Trash2, X } from "lucide-react";
-import { Btn, DocMultiPicker, ErrorNote, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml } from "@/components/studley";
+import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Mic, MicOff, Printer, Send, Sparkles, Trash2, X } from "lucide-react";
+import { Btn, DocMultiPicker, ErrorNote, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, speakOut, stopSpeakOut } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc } from "@/lib/store";
 import { getDocImages, type DocImage } from "@/lib/docimages";
@@ -159,6 +159,94 @@ function Tutor() {
       setBusy(false);
     }
   };
+
+  // Hands-free voice mode: ask by voice, hear the answer, and the mic reopens by itself.
+  const [voice, setVoice] = useState(false);
+  const [voiceState, setVoiceState] = useState<"off" | "listening" | "thinking" | "speaking">("off");
+  const voiceRef = useRef(false);
+  const stateRef = useRef<"off" | "listening" | "thinking" | "speaking">("off");
+  const spokenRef = useRef("");
+  const recRef = useRef<any>(null);
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  useEffect(() => { voiceRef.current = voice; }, [voice]);
+  useEffect(() => { stateRef.current = voiceState; }, [voiceState]);
+
+  const stopListen = () => {
+    const rec = recRef.current;
+    recRef.current = null;
+    try { rec?.abort?.(); } catch { try { rec?.stop?.(); } catch { /* ignore */ } }
+  };
+
+  const startListen = () => {
+    if (recRef.current) return;
+    const w = window as any;
+    const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SR) {
+      setErr(tr("المتصفح ده مش بيدعم الإدخال الصوتي. جرّب Chrome أو Safari.", "This browser does not support voice input. Try Chrome or Safari."));
+      setVoice(false);
+      voiceRef.current = false;
+      setVoiceState("off");
+      return;
+    }
+    const rec = new SR();
+    recRef.current = rec;
+    rec.lang = lang === "ar" ? "ar-EG" : "en-US";
+    rec.interimResults = false;
+    rec.continuous = false;
+    rec.onresult = (e: any) => {
+      const text = Array.from(e.results as ArrayLike<any>).map((r: any) => r[0]?.transcript ?? "").join(" ").trim();
+      recRef.current = null;
+      if (!text) return;
+      setVoiceState("thinking");
+      void sendRef.current(text);
+    };
+    rec.onerror = () => { recRef.current = null; if (voiceRef.current) setVoiceState("listening"); };
+    rec.onend = () => { recRef.current = null; };
+    try {
+      rec.start();
+      setVoiceState("listening");
+    } catch {
+      recRef.current = null;
+    }
+  };
+  const startListenRef = useRef(startListen);
+  startListenRef.current = startListen;
+
+  const toggleVoice = () => {
+    if (voice) {
+      setVoice(false);
+      voiceRef.current = false;
+      stopListen();
+      stopSpeakOut();
+      setVoiceState("off");
+      return;
+    }
+    if (!sel.length) {
+      setErr(tr("اختار ملف من فوق الأول عشان وضع الصوت يبقى له حاجة يجاوب منها.", "Choose a file above first so voice mode has something to answer from."));
+      return;
+    }
+    setErr(null);
+    setVoice(true);
+    voiceRef.current = true;
+  };
+
+  useEffect(() => {
+    if (!voice || busy) return;
+    const last = [...msgs].reverse().find((m) => m.role === "model" && m.text.trim());
+    if (last && last.text !== spokenRef.current) {
+      spokenRef.current = last.text;
+      setVoiceState("speaking");
+      void speakOut(last.text, lang).then(() => {
+        if (voiceRef.current) startListenRef.current();
+      });
+      return;
+    }
+    if (!recRef.current) startListenRef.current();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voice, busy, msgs]);
+
+  useEffect(() => () => { stopListen(); stopSpeakOut(); }, []);
 
   const addImages = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -399,6 +487,26 @@ function Tutor() {
             ))}
           </div>
         ) : null}
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <Btn type="button" variant={voice ? "primary" : "outline"} onClick={toggleVoice} className="h-auto px-3 py-2">
+            {voice ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+            {voice ? tr("إيقاف وضع الصوت", "Stop voice mode") : tr("وضع الصوت", "Voice mode")}
+          </Btn>
+          {voice ? (
+            <>
+              <span className="text-xs text-muted-foreground">
+                {voiceState === "listening" ? tr("بيسمعك… اتكلم عادي", "Listening… just talk") : voiceState === "thinking" ? tr("بيفكر…", "Thinking…") : tr("بيتكلم…", "Speaking…")}
+              </span>
+              {voiceState === "speaking" ? (
+                <button type="button" onClick={() => { stopSpeakOut(); startListenRef.current(); }} className="rounded-full border border-border bg-background px-3 py-1 text-xs hover:bg-muted">
+                  {tr("اسأل دلوقتي", "Ask now")}
+                </button>
+              ) : null}
+            </>
+          ) : (
+            <span className="text-xs text-muted-foreground">{tr("تسأل بصوتك وتسمع الرد، من غير ما تلمس الشاشة.", "Ask with your voice and hear the answer without touching the screen.")}</span>
+          )}
+        </div>
         <div className="flex min-w-0 items-end gap-2">
         <input ref={imageInput} type="file" accept="image/*" multiple className="sr-only" onChange={(event) => void addImages(event.currentTarget.files)} />
         <textarea

@@ -411,6 +411,47 @@ export function SpeakButton({ text }: { text: string }) {
 }
 
 
+let speakStop = false;
+let currentAudio: HTMLAudioElement | null = null;
+
+/** Speaks text out loud with Gemini's voice (browser voice as a fallback) and resolves when it ends. */
+export async function speakOut(text: string, lang: string) {
+  speakStop = false;
+  for (const chunk of speechChunks(text)) {
+    if (speakStop) return;
+    try {
+      const blob = await geminiSpeech(chunk, { voice: lang === "ar" ? "Kore" : "Puck" });
+      if (speakStop) return;
+      const url = URL.createObjectURL(blob);
+      currentAudio = new Audio(url);
+      await new Promise<void>((resolve) => {
+        const a = currentAudio!;
+        a.onended = () => resolve();
+        a.onerror = () => resolve();
+        void a.play().catch(() => resolve());
+      });
+      URL.revokeObjectURL(url);
+    } catch {
+      if (speakStop) return;
+      await new Promise<void>((resolve) => {
+        const s = window.speechSynthesis;
+        if (!s) return resolve();
+        const u = new SpeechSynthesisUtterance(speechText(chunk));
+        u.lang = lang === "ar" ? "ar-SA" : "en-US";
+        u.onend = () => resolve();
+        s.speak(u);
+      });
+    }
+  }
+}
+
+/** Stops whatever speakOut is playing. */
+export function stopSpeakOut() {
+  speakStop = true;
+  try { currentAudio?.pause(); } catch { /* ignore */ }
+  window.speechSynthesis?.cancel();
+}
+
 export function ErrorNote({ error }: { error: string | null }) {
   if (!error) return null;
   return <div className="my-3 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</div>;
