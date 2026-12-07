@@ -115,7 +115,23 @@ export function loadPicker(): Promise<void> {
   return window.__studleyGapi;
 }
 
-let cachedToken: { value: string; expires: number } | null = null;
+const TOKEN_KEY = "studley.drive.token";
+
+// Kept for the browser session, so a reload does not send him back through
+// Google's account chooser every time.
+function readStoredToken(): { value: string; expires: number } | null {
+  try {
+    const raw = sessionStorage.getItem(TOKEN_KEY);
+    if (!raw) return null;
+    const j = JSON.parse(raw);
+    if (j && typeof j.value === "string" && typeof j.expires === "number" && j.expires > Date.now() + 60000) return j;
+  } catch {
+    /* no storage: fall back to memory */
+  }
+  return null;
+}
+
+let cachedToken: { value: string; expires: number } | null = readStoredToken();
 
 /**
  * Warms up Google's scripts before the user taps the button. The token request
@@ -169,9 +185,19 @@ export async function driveToken(): Promise<string> {
   // instead of failing later with a confusing 403.
   if (!(await tokenHasDriveScope(token))) {
     cachedToken = null;
+    try {
+      sessionStorage.removeItem(TOKEN_KEY);
+    } catch {
+      /* ignore */
+    }
     throw new Error("scope-missing");
   }
   cachedToken = { value: token, expires: Date.now() + 50 * 60 * 1000 };
+  try {
+    sessionStorage.setItem(TOKEN_KEY, JSON.stringify(cachedToken));
+  } catch {
+    /* ignore */
+  }
   return token;
 }
 
