@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, FileText, FolderOpen, FolderPlus, GraduationCap, HardDriveDownload, Image as ImageIcon, Presentation, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
+import { CheckCircle2, FileText, FolderPlus, GraduationCap, HardDriveDownload, Image as ImageIcon, Presentation, Printer, ScrollText, Sparkles, Trash2, Upload, Youtube } from "lucide-react";
 import { Btn, ErrorNote, LiveTimer, Md, PageTitle, SpeakButton, printHtml, useSubjects } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { AUTO_EXPLAIN_KEY, docContext, uid, useDocs, writeLocal, type Doc } from "@/lib/store";
@@ -9,7 +9,7 @@ import { extractPptxSlides } from "@/lib/pptx";
 import { fileToJpegDataUrl, pdfPageImages } from "@/lib/images";
 import { ocrImages, type OcrImage } from "@/lib/ocr";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
-import { downloadDriveFile, driveReady, driveToken, listDriveFolder, pickDriveFiles, pickDriveFolder, preloadDrive, type PickedDriveFile } from "@/lib/drive";
+import { downloadDriveFile, driveReady, driveToken, pickDriveFiles, preloadDrive, type PickedDriveFile } from "@/lib/drive";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/library")({
@@ -223,35 +223,6 @@ function Library() {
     }
   };
 
-  const importFromFolder = async () => {
-    setBusy("folder");
-    setErr(null);
-    setNote(null);
-    reveal();
-    try {
-      setProg(tr("أفتح حساب جوجل…", "Opening your Google account…"));
-      if (!driveReady()) {
-        preloadDrive();
-        throw new Error("not-ready");
-      }
-      const token = await driveToken();
-      setProg(tr("أفتح نافذة اختيار المجلد…", "Opening the folder picker…"));
-      const folder = await pickDriveFolder(token, lang);
-      if (!folder) return;
-      setProg(tr("أقرأ محتويات المجلد…", "Reading the folder…"));
-      const files = await listDriveFolder(token, folder.id);
-      if (!files.length) throw new Error("folder-empty");
-      setNote(tr(`المجلد «${folder.name}» فيه ${files.length} ملف، بستوردهم الآن.`, `"${folder.name}" has ${files.length} files. Importing them now.`));
-      await importPicked(files, token);
-    } catch (e) {
-      setErr(driveError((e as Error).message, tr));
-    } finally {
-      setBusy(null);
-      setProg("");
-      reveal(true);
-    }
-  };
-
   const addYt = async () => {
     setBusy("yt");
     setErr(null);
@@ -338,21 +309,16 @@ function Library() {
         <div className="min-w-0 flex-1">
           <div className="font-semibold">{tr("استيراد من Google Drive", "Import from Google Drive")}</div>
           <div className="text-sm text-muted-foreground">
-            {tr("اختر ملفات محاضراتك من درايف، تُضاف لموادك وتُنسب للمادة المناسبة تلقائياً.", "Pick lecture files from Drive — they're added to your materials and filed under the right subject automatically.")}
+            {tr("اختر ملفات محاضراتك من درايف (ملف أو أكتر في نفس المرة)، تُضاف لموادك وتُنسب للمادة المناسبة تلقائياً.", "Pick your lecture files from Drive, one or many at once — they're added to your materials and filed under the right subject automatically.")}
           </div>
           {busy === "drive" && prog ? <div className="mt-1 text-xs font-semibold text-primary">{prog}</div> : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Btn disabled={!!busy} onClick={() => void importFromDrive()}>
-            <HardDriveDownload className="h-4 w-4" /> {busy === "drive" ? t("working") : tr("ارفع من درايف", "Import from Drive")}
-          </Btn>
-          <Btn disabled={!!busy} onClick={() => void importFromFolder()}>
-            <FolderOpen className="h-4 w-4" /> {busy === "folder" ? t("working") : tr("استيراد مجلد", "Import a folder")}
-          </Btn>
-        </div>
+        <Btn disabled={!!busy} onClick={() => void importFromDrive()}>
+          <HardDriveDownload className="h-4 w-4" /> {busy === "drive" ? t("working") : tr("استيراد ملفات من درايف", "Import files from Drive")}
+        </Btn>
       </div>
       <p className="mt-2 px-1 text-xs text-muted-foreground">
-        {tr("تدخل بحساب جوجل مرة واحدة، ولا يظهر لنا إلا الملفات التي تختارها بنفسك. تقدر تختار أكتر من ملف مرة واحدة من نفس النافذة.", "You sign in to Google once, and we only see the files you pick yourself. You can select several files at once in the same window.")}
+        {tr("تدخل بحساب جوجل مرة واحدة، ولا يظهر لنا إلا الملفات التي تختارها بنفسك. اختار كل محاضراتك مرة واحدة من نفس النافذة — تدوس على كل ملف تحبه قبل ما تدوس Select.", "You sign in to Google once, and we only see the files you pick yourself. Pick all your lectures in one go — tap each file you want, then Select.")}
       </p>
       <ErrorNote error={err} />
       {note ? (
