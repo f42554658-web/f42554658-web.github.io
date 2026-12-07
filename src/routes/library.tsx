@@ -459,13 +459,35 @@ function Library() {
                 </button>
               ))}
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+            {/* The action lives at the top: nothing at the bottom of a phone screen
+                can be relied on, and this button must always be reachable. */}
+            <div className="shrink-0 border-b border-border p-3">
+              <Btn className="w-full" disabled={!folderToken || folderCounts?.files === 0} onClick={() => void importFolderNow()}>
+                <FolderDown className="h-4 w-4" />
+                {folderCounts && folderCounts.files > 0
+                  ? tr(`استيراد المجلد ده (${folderCounts.files} ملف)`, `Import this folder (${folderCounts.files} file${folderCounts.files === 1 ? "" : "s"})`)
+                  : tr("استيراد المجلد ده", "Import this folder")}
+              </Btn>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
+                <span className="truncate">{folderPath[folderPath.length - 1]?.name}</span>
+                <span>
+                  {folderCounts === null
+                    ? tr("بعدّ الملفات…", "Counting files…")
+                    : folderCounts.files === 0
+                      ? tr("مفيش ملفات هنا", "No files here")
+                      : folderCounts.have
+                        ? tr(`${folderCounts.have} عندك بالفعل`, `${folderCounts.have} already yours`)
+                        : tr("كله جديد", "All new")}
+                </span>
+              </div>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
               {folderItems === null ? (
                 <div className="p-6 text-center text-sm text-muted-foreground">{tr("بجيب المجلدات…", "Loading folders…")}</div>
               ) : folderItems.length === 0 ? (
                 <div className="p-6 text-center text-sm text-muted-foreground">
                   {folderCounts && folderCounts.files > 0
-                    ? tr("مفيش مجلدات فرعية هنا، بس فيه ملفات جاهزة للاستيراد — اضغط «استيراد المجلد ده».", "No subfolders here, but there are files ready to import — tap \u201cImport this folder\u201d.")
+                    ? tr("مفيش مجلدات فرعية هنا — الملفات اللي فوق جاهزة للاستيراد.", "No subfolders here — the files above are ready to import.")
                     : tr("المجلد ده فاضي.", "This folder is empty.")}
                 </div>
               ) : (
@@ -483,22 +505,6 @@ function Library() {
                   </button>
                 ))
               )}
-            </div>
-            <div className="shrink-0 border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span className="truncate">{folderPath[folderPath.length - 1]?.name}</span>
-                <span>
-                  {folderCounts === null
-                    ? tr("بعدّ الملفات…", "Counting files…")
-                    : tr(
-                        `${folderCounts.files} ملف${folderCounts.have ? ` · ${folderCounts.have} عندك بالفعل` : ""}`,
-                        `${folderCounts.files} file${folderCounts.files === 1 ? "" : "s"}${folderCounts.have ? ` · ${folderCounts.have} already yours` : ""}`,
-                      )}
-                </span>
-              </div>
-              <Btn className="w-full" disabled={!folderToken || folderCounts?.files === 0} onClick={() => void importFolderNow()}>
-                <FolderDown className="h-4 w-4" /> {tr("استيراد المجلد ده", "Import this folder")}
-              </Btn>
             </div>
           </div>
         </div>
