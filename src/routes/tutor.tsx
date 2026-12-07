@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Mic, MicOff, Printer, Send, Sparkles, Trash2, X } from "lucide-react";
+import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Mic, MicOff, Printer, ScreenShare, Send, Sparkles, Trash2, X } from "lucide-react";
 import { Btn, DocMultiPicker, ErrorNote, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, speakOut, stopSpeakOut } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc } from "@/lib/store";
@@ -83,6 +83,7 @@ function Tutor() {
   const [input, setInput] = useState("");
   const [images, setImages] = useState<ChatImage[]>([]);
   const [imageBusy, setImageBusy] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
   const imageInput = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -329,6 +330,53 @@ function Tutor() {
     }
   };
 
+  // One screenshot of whatever he is looking at, attached like a normal image so the tutor can explain it.
+  const shareScreen = async () => {
+    if (shareBusy) return;
+    if (images.length >= 4) {
+      setErr(tr("الحد أربع صور في السؤال الواحد.", "Four images per question at most."));
+      return;
+    }
+    const md = navigator.mediaDevices as MediaDevices & { getDisplayMedia?: (c: DisplayMediaStreamOptions) => Promise<MediaStream> };
+    if (!md?.getDisplayMedia) {
+      setErr(tr("المتصفح ده مش بيدعم مشاركة الشاشة. استخدم زر إرفاق صورة وصوّر الشاشة أو الملف.", "This browser cannot share the screen. Use the attach-image button and take a picture of the screen or file instead."));
+      return;
+    }
+    setShareBusy(true);
+    setErr(null);
+    let stream: MediaStream | null = null;
+    try {
+      stream = await md.getDisplayMedia({ video: true, audio: false });
+      const video = document.createElement("video");
+      video.srcObject = stream;
+      video.muted = true;
+      await video.play();
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      const scale = Math.min(1, 1280 / Math.max(video.videoWidth || 1280, video.videoHeight || 720));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round((video.videoWidth || 1280) * scale));
+      canvas.height = Math.max(1, Math.round((video.videoHeight || 720) * scale));
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("SCREENSHOT_FAILED");
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.78));
+      if (!blob) throw new Error("SCREENSHOT_FAILED");
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("SCREENSHOT_FAILED"));
+        reader.onerror = () => reject(new Error("SCREENSHOT_FAILED"));
+        reader.readAsDataURL(blob);
+      });
+      setImages((current) => [...current, { dataUrl, mimeType: "image/jpeg" }]);
+      if (!input.trim()) setInput(tr("اشرح اللي في الشاشة دي واربطه بالمادة.", "Explain what is on this screen and connect it to the material."));
+    } catch (e) {
+      if ((e as Error).name !== "NotAllowedError") setErr(tr("تعذر أخذ لقطة من الشاشة. جرّب تاني.", "Could not take a screenshot of the screen. Please try again."));
+    } finally {
+      stream?.getTracks().forEach((t) => t.stop());
+      setShareBusy(false);
+    }
+  };
+
   const goIntent = () => {
     if (!intent || !sel.length) return;
     handRoute(intent.to, sel[0]!.id);
@@ -572,6 +620,7 @@ function Tutor() {
           className="min-w-0 flex-1 resize-none rounded-2xl border border-input bg-card px-4 py-3"
         />
         <Btn variant="outline" onClick={() => imageInput.current?.click()} disabled={imageBusy || images.length >= 4} className="h-auto shrink-0 px-3" title={tr("إرفاق صورة", "Attach image")}><ImagePlus className="h-5 w-5" /></Btn>
+        <Btn variant="outline" onClick={() => void shareScreen()} disabled={shareBusy || imageBusy || images.length >= 4} className="h-auto shrink-0 px-3" title={tr("شارك شاشتك", "Share your screen")}><ScreenShare className="h-5 w-5" /></Btn>
         <MicButton onText={setInput} disabled={busy} />
         <Btn onClick={() => send()} disabled={busy || imageBusy || ((!sel.length && !images.length) || (!input.trim() && !images.length))} className="h-auto shrink-0 px-4"><Send className="h-5 w-5 rtl:-scale-x-100" /></Btn>
         </div>
