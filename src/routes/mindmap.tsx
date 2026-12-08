@@ -162,7 +162,7 @@ function MindMap() {
     setZoom(z);
     const overX = box.clientWidth - laid.width * z;
     panRef.current = small
-      ? { x: box.clientWidth / 2 - (laid.root.x + laid.root.w / 2), y: 12 }
+      ? { x: box.clientWidth / 2 - (laid.root.x + laid.root.w / 2), y: box.clientHeight / 2 - (laid.root.y + laid.root.h / 2) }
       : { x: overX / 2, y: (box.clientHeight - laid.height * z) / 2 };
     apply();
   };
