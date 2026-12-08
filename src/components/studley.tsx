@@ -486,8 +486,16 @@ export function SpeakButton({ text }: { text: string }) {
 
 
 export function ErrorNote({ error }: { error: string | null }) {
+  const { tr } = useI18n();
   if (!error) return null;
-  return <div className="my-3 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</div>;
+  // One place turns the few internal codes into a sentence, so no page shows "NO_KEY" raw.
+  const shown =
+    /NO_KEY/i.test(error)
+      ? tr("مفتاح Gemini مش متسجل في التطبيق. اضغط «إعداد المفتاح» فوق.", "No Gemini key is saved in the app. Tap Set up the key above.")
+      : /^[A-Z][A-Z_]{2,}$/.test(error.trim())
+        ? tr(`حصلت مشكلة غير متوقعة (${error.trim()}). جرّب تاني.`, `Something unexpected happened (${error.trim()}). Try again.`)
+        : error;
+  return <div className="my-3 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{shown}</div>;
 }
 
 /** Something worked but not completely — quieter than an error, and never silent. */
