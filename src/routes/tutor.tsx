@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Mic, MicOff, Printer, ScreenShare, Send, Sparkles, Trash2, X } from "lucide-react";
-import { Btn, DocMultiPicker, ErrorNote, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, speakOut, stopSpeakOut, unlockAudio } from "@/components/studley";
+import { Btn, DocMultiPicker, ErrorNote, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, describeSpeechError, speakOut, stopSpeakOut, unlockAudio } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc } from "@/lib/store";
 import { getDocImages, type DocImage } from "@/lib/docimages";
@@ -420,14 +420,16 @@ function Tutor() {
           stopBarge();
           if (voiceRef.current && !busyRef.current) startListenRef.current();
         })
-        .catch(() => {
+        .catch((e) => {
           speakingRef.current = false;
           stopBarge();
           stopListen();
           setVoice(false);
           voiceRef.current = false;
           setVoiceState("off");
-          setErr(tr("الصوت مطلعش من التليفون، فوقفت وضع الصوت. اتأكد إن مفتاح Gemini متسجل وإن صوت الموبايل مش على الصامت.", "The sound did not play on the phone, so voice mode stopped. Check the Gemini key is set and the phone is not on silent."));
+          const raw = e instanceof Error ? e.message : String(e);
+          const d = describeSpeechError(raw);
+          setErr(`${lang === "ar" ? d.ar : d.en} ${raw.slice(0, 140)}`);
         });
       return;
     }

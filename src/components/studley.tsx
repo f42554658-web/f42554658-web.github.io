@@ -333,6 +333,24 @@ export function unlockAudio() {
  * and falls back to the device voice only if that fails. Resolves only when sound actually
  * played; throws otherwise so the UI never claims "speaking" while the phone is silent.
  */
+function shortErr(e: unknown, max = 140) {
+  const m = e instanceof Error ? e.message : String(e);
+  return m.replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+/** Turns a raw speech failure into one readable line, so the phone can tell us what actually broke. */
+export function describeSpeechError(raw: string): { ar: string; en: string } {
+  const r = raw || "";
+  if (/NO_KEY/i.test(r)) return { ar: "مفتاح Gemini مش متسجل في التطبيق.", en: "No Gemini key is saved in the app." };
+  if (/API[_ ]?key not valid|API_KEY_INVALID|invalid.*key/i.test(r)) return { ar: "جوجل رفضت مفتاح Gemini.", en: "Google rejected the Gemini key." };
+  if (/quota|RESOURCE_EXHAUSTED|429|rate.?limit|exceeded/i.test(r)) return { ar: "الحصة على المفتاح ده خلصت أو اتعدت.", en: "The quota on this key is used up or exceeded." };
+  if (/not found|404|not supported|does not support|unsupported/i.test(r)) return { ar: "موديل الصوت مش متاح للمفتاح ده، وغالباً محتاج تفعيل الدفع في جوجل.", en: "The speech model is not available to this key; it usually needs billing enabled in Google." };
+  if (/AUDIO_BLOCKED|NotAllowedError/i.test(r)) return { ar: "المتصفح منع تشغيل الصوت.", en: "The browser blocked audio playback." };
+  if (/AUDIO_SILENT|AUDIO_FAILED/i.test(r)) return { ar: "الصوت اتولد بس مطلعش من السماعة.", en: "The audio was generated but nothing came out of the speaker." };
+  if (/NO_VOICE|NO_ARABIC_VOICE|no voice/i.test(r)) return { ar: "مفيش صوت عربي متسطب على الجهاز.", en: "No Arabic voice is installed on the device." };
+  return { ar: "الصوت مش شغال.", en: "Sound did not play." };
+}
+
 export async function speakOut(text: string, lang: string, onStart?: () => void): Promise<"gemini" | "device"> {
   speakStop = false;
   const chunks = speechChunks(text);
@@ -341,6 +359,7 @@ export async function speakOut(text: string, lang: string, onStart?: () => void)
   for (const chunk of chunks) {
     if (speakStop) return used;
     let played = false;
+    let geminiErr = "";
     try {
       const blob = await geminiSpeech(chunk, { voice: lang === "ar" ? "Kore" : "Puck" });
       if (speakStop) return used;
@@ -353,32 +372,40 @@ export async function speakOut(text: string, lang: string, onStart?: () => void)
         a.play().then(() => {
           played = true;
           if (!started) { started = true; onStart?.(); }
-        }).catch(() => reject(new Error("AUDIO_BLOCKED")));
+          // Playing but never advancing means nothing is actually audible.
+          window.setTimeout(() => {
+            if (!speakStop && a.currentTime === 0 && !a.ended) reject(new Error("AUDIO_SILENT"));
+          }, 900);
+        }).catch((err) => reject(new Error(`AUDIO_BLOCKED: ${shortErr(err, 90)}`)));
       });
       URL.revokeObjectURL(url);
       continue;
-    } catch {
+    } catch (e) {
+      geminiErr = shortErr(e);
       if (played) continue;
       if (speakStop) return used;
     }
     // Fallback: the device's own voice.
     const synth = window.speechSynthesis;
-    if (!synth) throw new Error("NO_SPEECH");
-    const voices = synth.getVoices() ?? [];
-    if (!voices.length) throw new Error("NO_VOICE");
-    if (lang === "ar" && !voices.some((v) => (v.lang ?? "").toLowerCase().startsWith("ar"))) throw new Error("NO_ARABIC_VOICE");
+    const voices = synth?.getVoices() ?? [];
+    const deviceProblem = !synth ? "NO_SPEECH" : !voices.length ? "NO_VOICE" : lang === "ar" && !voices.some((v) => (v.lang ?? "").toLowerCase().startsWith("ar")) ? "NO_ARABIC_VOICE" : "";
+    if (deviceProblem) throw new Error(`GEMINI: ${geminiErr || "unknown"} | DEVICE: ${deviceProblem}`);
     used = "device";
-    await new Promise<void>((resolve, reject) => {
-      const u = new SpeechSynthesisUtterance(speechText(chunk));
-      u.lang = lang === "ar" ? "ar-SA" : "en-US";
-      u.onend = () => resolve();
-      u.onerror = () => reject(new Error("DEVICE_VOICE_FAILED"));
-      synth.speak(u);
-      window.setTimeout(() => {
-        if (!synth.speaking && !synth.pending) reject(new Error("DEVICE_VOICE_SILENT"));
-      }, 1200);
-      if (!started) { started = true; onStart?.(); }
-    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const u = new SpeechSynthesisUtterance(speechText(chunk));
+        u.lang = lang === "ar" ? "ar-SA" : "en-US";
+        u.onend = () => resolve();
+        u.onerror = () => reject(new Error("DEVICE_VOICE_FAILED"));
+        synth!.speak(u);
+        window.setTimeout(() => {
+          if (!synth!.speaking && !synth!.pending) reject(new Error("DEVICE_VOICE_SILENT"));
+        }, 1200);
+        if (!started) { started = true; onStart?.(); }
+      });
+    } catch (e) {
+      throw new Error(`GEMINI: ${geminiErr || "unknown"} | DEVICE: ${shortErr(e, 80)}`);
+    }
   }
   return used;
 }
@@ -395,6 +422,7 @@ export function SpeakButton({ text }: { text: string }) {
   const { t, tr, lang } = useI18n();
   const [state, setState] = useState<"idle" | "loading" | "playing" | "failed">("idle");
   const [device, setDevice] = useState(false);
+  const [raw, setRaw] = useState("");
 
   useEffect(() => () => { stopSpeakOut(); }, []);
 
@@ -411,7 +439,10 @@ export function SpeakButton({ text }: { text: string }) {
         setDevice(path === "device");
         setState("idle");
       })
-      .catch(() => setState("failed"));
+      .catch((e) => {
+        setRaw(shortErr(e, 160));
+        setState("failed");
+      });
   };
 
   return (
@@ -421,7 +452,13 @@ export function SpeakButton({ text }: { text: string }) {
         {state === "loading" ? tr("جارٍ تحضير الصوت…", "Preparing audio…") : state === "playing" ? t("stop") : state === "failed" ? tr("الصوت مش شغال", "No sound") : t("listen")}
       </Btn>
       {state === "failed" ? (
-        <span className="max-w-full text-xs text-destructive">{tr("الصوت مطلعش. اتأكد إن مفتاح Gemini متسجل وإن صوت الموبايل مش صامت، وجرّب تاني.", "The sound did not play. Check the Gemini key is set and the phone is not on silent, then try again.")}</span>
+        <span className="max-w-full text-xs text-destructive">
+          {(() => {
+            const d = describeSpeechError(raw);
+            return lang === "ar" ? d.ar : d.en;
+          })()}
+          {raw ? <span className="block break-all text-[10px] text-muted-foreground" dir="ltr">{raw}</span> : null}
+        </span>
       ) : null}
       {state === "idle" && device ? <span className="text-[10px] text-muted-foreground">{tr("صوت المتصفح", "device voice")}</span> : null}
     </div>
