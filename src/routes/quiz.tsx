@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, ClipboardList, Sparkles, XCircle } from "lucide-react";
 import { Btn, DocPicker, ErrorNote, Md, PageTitle, SpeakButton } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { bankKey, KEYS, logActivity, logMistake, logWeakness, readLocal, takeRouteDoc, uid, useDocs, useLocal, writeLocal, docContext, type Doc, type QuizResult } from "@/lib/store";
+import { bankKey, KEYS, logActivity, logMistake, logWeakness, readLocal, saneBank, takeRouteDoc, uid, useDocs, useLocal, writeLocal, docContext, type Doc, type QuizResult } from "@/lib/store";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 
 import { meta } from "@/lib/meta";
@@ -39,7 +39,7 @@ function Quiz() {
   const [prog, setProg] = useState("");
   const [filter, setFilter] = useState<"all" | Q["type"]>("all");
   useEffect(() => {
-    if (doc) { setQs(readLocal<Q[]>(bankKey(doc.id), [])); setAns({}); setFb({}); }
+    if (doc) { setQs(saneBank<Q>(readLocal<unknown>(bankKey(doc.id), []))); setAns({}); setFb({}); }
   }, [doc?.id]);
 
   const chunks = (d: Doc) => {

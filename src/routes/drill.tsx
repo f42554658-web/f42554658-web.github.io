@@ -5,7 +5,7 @@ import { Btn, DocPicker, ErrorNote, Md, MicButton, PageTitle, SpeakButton } from
 import { Compare, EssayBank, Reverse, Stylist } from "@/components/drill-tools";
 import { Spotter } from "@/components/spotter";
 import { useI18n } from "@/lib/i18n";
-import { bankKey, docContext, logActivity, logMistake, MISTAKES_KEY, readLocal, uid, useDocs, useLocal, type Mistake } from "@/lib/store";
+import { bankKey, docContext, logActivity, logMistake, MISTAKES_KEY, readLocal, saneBank, uid, useDocs, useLocal, type Mistake } from "@/lib/store";
 import { geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
 
@@ -151,7 +151,7 @@ function Blitz() {
   const start = () => {
     const mistakes = readLocal<Mistake[]>(MISTAKES_KEY, []).sort((a, b) => b.misses - a.misses);
     const bank: QItem[] = docs.flatMap((d) =>
-      readLocal<{ type: string; question: string; options?: string[]; answer: number | string; explanation?: string; page?: number }[]>(bankKey(d.id), [])
+      saneBank<{ type: string; question: string; options?: string[]; answer: number | string; explanation?: string; page?: number }>(readLocal<unknown>(bankKey(d.id), []))
         .filter((q) => q.type === "mcq" || q.type === "fill")
         .map((q) => ({ ...q, type: q.type as "mcq" | "fill", id: uid(), docId: d.id, docTitle: d.title, streak: 0, misses: 0, date: 0 })),
     );

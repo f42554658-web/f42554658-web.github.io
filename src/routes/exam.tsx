@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlarmClock, ClipboardList, Printer, Sparkles, Timer, Trophy } from "lucide-react";
 import { Btn, DocMultiPicker, ErrorNote, Md, MicButton, PageTitle, printHtml } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { bankKey, docContext, KEYS, logActivity, logMistake, logWeakness, readLocal, takeRouteDoc, uid, useDocs, useLocal, writeLocal, type Doc, type QuizResult } from "@/lib/store";
+import { bankKey, docContext, KEYS, logActivity, logMistake, logWeakness, readLocal, saneBank, takeRouteDoc, uid, useDocs, useLocal, writeLocal, type Doc, type QuizResult } from "@/lib/store";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 import { runJob } from "@/lib/jobs";
 
@@ -71,7 +71,7 @@ function Exam() {
   const bank = useMemo(
     () =>
       sel.flatMap((d) =>
-        readLocal<Q[]>(bankKey(d.id), []).map((q) => ({ ...q, docId: d.id, docTitle: d.title }) as Item),
+        saneBank<Q>(readLocal<unknown>(bankKey(d.id), [])).map((q) => ({ ...q, docId: d.id, docTitle: d.title }) as Item),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ids.join("+"), phase, bankVer],

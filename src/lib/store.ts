@@ -160,6 +160,19 @@ export function logActivity(field: keyof DayActivity, n = 1) {
   writeLocal(ACTIVITY_KEY, all);
 }
 export const AUTO_EXPLAIN_KEY = "studley.autoExplain";
+/**
+ * A question bank read back from storage. An older build could leave the key holding
+ * `{questions: [...]}` instead of an array; that shape used to blank the quiz page.
+ */
+export function saneBank<T>(v: unknown): T[] {
+  const list = Array.isArray(v)
+    ? v
+    : v && typeof v === "object" && Array.isArray((v as { questions?: unknown }).questions)
+      ? ((v as { questions: unknown[] }).questions)
+      : [];
+  return list.filter((q): q is T => Boolean(q) && typeof q === "object" && String((q as { question?: unknown }).question ?? "").trim() !== "");
+}
+
 export const bankKey = (docId: string) => `studley.bank.${docId}`;
 
 /** Subjects / study groups the user creates to group similar files. */
