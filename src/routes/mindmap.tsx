@@ -605,7 +605,7 @@ ${docContext(doc, 220000)}`,
                         className="absolute flex items-center gap-1.5 rounded-full shadow-sm"
                         style={{ left: g.headerX, top: g.headerY, width: g.headerW, height: g.w < 220 ? 50 : POSTER.headerH, backgroundColor: bg, color: "#ffffff" }}
                       >
-                        <button onClick={() => setPick(g.path)} className={`min-w-0 flex-1 text-start font-extrabold ${g.w < 220 ? "px-1.5 text-[11.5px] leading-[15px]" : "px-3 text-[14.5px] leading-[18px]"}`} dir="auto">
+                        <button onClick={() => setPick(g.path)} className={`min-w-0 flex-1 text-start font-extrabold ${g.w < 220 ? "px-2 pe-0 text-[11.5px] leading-[15px]" : "px-3 text-[14.5px] leading-[18px]"}`} dir="auto">
                           <span className="line-clamp-3 break-words">{g.title}</span>
                         </button>
                         {g.childCount ? (
@@ -617,9 +617,12 @@ ${docContext(doc, 220000)}`,
                             <ChevronDown className={`h-3.5 w-3.5 transition ${g.open ? "" : rtl ? "rotate-90" : "-rotate-90"}`} />
                           </button>
                         ) : null}
-                        <span className={`me-1 grid shrink-0 place-items-center rounded-full bg-white ${g.w < 220 ? "h-6 w-6" : "h-8 w-8"}`} style={{ color: bg }}>
-                          <Icon className={g.w < 220 ? "h-3.5 w-3.5" : "h-[18px] w-[18px]"} strokeWidth={2.4} />
-                        </span>
+                        {/* On a phone the name gets the whole label: the icon steps aside so nothing is cut. */}
+                        {g.w < 220 ? null : (
+                          <span className="me-1 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white" style={{ color: bg }}>
+                            <Icon className="h-[18px] w-[18px]" strokeWidth={2.4} />
+                          </span>
+                        )}
                       </div>
                     </div>
                   );
