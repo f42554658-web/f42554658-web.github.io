@@ -367,7 +367,7 @@ function Library() {
     try {
       const summary = await gemini({
         system: `You are an expert study assistant. ${langHint(lang)}`,
-        contents: `Write a clear, structured study summary with headings and bullet points, citing page numbers like (p. 3). Then a section of 8 key review questions.\n\n${docContext(d)}`,
+        contents: `Write a deep study summary a student can revise from without reopening the document. Use "## " headings and short bullets, and cite the page after each claim like (p. 3). Write these sections in this order:\n## الخلاصة في خمس سطور — the whole document in five dense lines.\n## المفاهيم والتعريفات — every key term with a precise one-line definition, no vague wording.\n## كيف بيشتغل — the mechanisms, processes and cause to effect chains, step by step and in order.\n## المقارنات — a markdown table of the comparisons, classifications or differences the material draws.\n## الأرقام والقواعد — every number, formula, threshold and rule worth memorizing, each with its page.\n## فخاخ الامتحان — the points students confuse, and the correct reading of each.\n## أسئلة على مستوى الامتحان — 10 numbered questions: 4 recall, 4 application (a short case or a number to work through), 2 analysis or compare. Put the answer on one line under each question.\nNever add anything that is not in the document. If a section has no material, write "لا يوجد في الملف" under it. ${langHint(lang)}\n\n${docContext(d)}`,
       });
       setDocs((p) => p.map((x) => (x.id === d.id ? { ...x, summary } : x)));
     } catch (e) {

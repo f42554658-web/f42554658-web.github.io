@@ -44,7 +44,7 @@ function Flashcards() {
     setErr(null);
     try {
       const r = await geminiJSON<{ cards: { front: string; back: string; page?: number }[] }>({
-        contents: `Create 15 high-quality flashcards testing the key concepts, definitions and facts. Avoid duplicates of: ${deck.map((c) => c.front).join(" | ").slice(0, 3000)}. Return JSON {"cards":[{"front":string,"back":string,"page":number}]} where page is the [Page N] source. ${langHint(lang)}\n\n${docContext(doc)}`,
+        contents: `Create 15 exam-level flashcards from the material. Each card must test understanding, never a single word: about half ask why, how, or what happens if, or give a short case and ask for the reasoning; a quarter compare two look-alike concepts and ask for the difference; a quarter target the traps, exceptions and qualifiers students get wrong. The front is one clear question. The back starts with the direct answer and adds the reasoning in at most three lines. No yes/no cards, nothing answerable by guessing, no duplicates of: ${deck.map((c) => c.front).join(" | ").slice(0, 3000)}. Return JSON {"cards":[{"front":string,"back":string,"page":number}]} where page is the [Page N] source. ${langHint(lang)}\n\n${docContext(doc)}`,
       });
       setCards((p) => [...p, ...r.cards.map((c) => newCard({ id: uid(), docId, front: c.front, back: c.back, page: c.page }))]);
       setNow(Date.now());
