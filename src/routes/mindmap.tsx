@@ -219,7 +219,7 @@ ${docContext(doc, 220000)}`,
       </PageTitle>
       <ErrorNote error={err} />
       {map ? (
-        <div className="mb-2 flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 [&>*]:shrink-0 lg:flex-wrap lg:overflow-visible">
+        <div className="mb-2 flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 lg:flex-wrap lg:overflow-visible">
           <div className="flex shrink-0 items-center gap-1 rounded-xl border border-border bg-card px-2 py-1">
             <button onClick={() => zoomAt(zoomRef.current - 0.15, (boxRef.current?.clientWidth ?? 0) / 2, (boxRef.current?.clientHeight ?? 0) / 2)} className="rounded-lg p-1 hover:bg-muted" aria-label={tr("تصغير", "Zoom out")}><Minus className="h-4 w-4" /></button>
             <span className="w-12 text-center text-sm tabular-nums" dir="ltr">{Math.round(zoom * 100)}%</span>
@@ -237,7 +237,7 @@ ${docContext(doc, 220000)}`,
         </div>
       ) : null}
       {branches.length ? (
-        <div className="mb-2 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 [&>*]:shrink-0 lg:flex-wrap lg:overflow-visible">
+        <div className="mb-2 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 lg:flex-wrap lg:overflow-visible">
           {branches.map((b) => (
             <button
               key={b.path}
@@ -341,7 +341,9 @@ ${docContext(doc, 220000)}`,
           }}
         >
           {map && laid ? (
-            <div ref={innerRef} className="absolute p-4 will-change-transform" style={{ transform: `translate3d(${panRef.current.x}px, ${panRef.current.y}px, 0) scale(${zoom})`, transformOrigin: "top left" }}>
+            {/* Pinned to the box's own top-left corner: an auto offset in an RTL page starts from the
+                right edge, which put the whole map outside the frame on a phone. */}
+            <div ref={innerRef} className="absolute p-4 will-change-transform" style={{ left: 0, top: 0, transform: `translate3d(${panRef.current.x}px, ${panRef.current.y}px, 0) scale(${zoom})`, transformOrigin: "top left" }}>
               <div className="relative" style={{ width: laid.width, height: laid.height }}>
                 <svg className="absolute inset-0" width={laid.width} height={laid.height} aria-hidden>
                   {laid.links.map((l, i) => (
