@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Mic, MicOff, Printer, Send, Sparkles, Trash2, X } from "lucide-react";
 import { Btn, DocMultiPicker, ErrorNote, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, describeSpeechError, speakOut, stopSpeakOut, unlockAudio } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
+import { clarifyQuestion, resolvedLine, resolveMessage } from "@/lib/resolve";
 import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc } from "@/lib/store";
 import { getDocImages, type DocImage } from "@/lib/docimages";
 import { geminiStream, geminiJSON, langHint } from "@/lib/gemini";
@@ -152,7 +153,18 @@ function Tutor() {
     setInput("");
     setImages([]);
     setIntent(detectIntent(q) ?? null);
+    // What does this follow-up point at? Resolved from the saved chat, not left to the model to guess.
+    const ref = resolveMessage(
+      userText,
+      base.map((m) => ({ role: m.role === "model" ? ("assistant" as const) : ("user" as const), text: m.text })),
+      [],
+    );
+    const clarify = clarifyQuestion(ref);
     logActivity("msgs");
+    if (clarify) {
+      setMsgs([...next, { role: "model", text: clarify }]);
+      return;
+    }
     setBusy(true);
     setErr(null);
     const many = sel.length > 1;
@@ -186,7 +198,7 @@ HARD RULES
 3. If the excerpts do not contain the answer, your whole answer is "مش موجود في الملف" followed by one short line naming what is missing. Do not guess, do not answer from memory, do not fill the gap from general knowledge.
 4. If the question is clearly general and not about the files (a greeting, who you are, how to study, a question about the app), answer it plainly in one or two lines and say plainly that this is not from the file.
 5. If the question is about the subject but the excerpts only cover part of the file, say which pages you can see and that the rest of the file may hold the answer.
-CONVERSATION: this is one continuous conversation with the same student. A short follow-up («وكمان؟», «ليه؟», «اشرحها تاني», «اللي فوق») refers to what you just said, so continue from there under the same rules and the same file grounding instead of starting fresh.
+${resolvedLine(ref) ? `WHAT HIS MESSAGE REFERS TO (worked out from this chat — use it, never mention it): ${resolvedLine(ref)}\n` : ""}CONVERSATION: this is one continuous conversation with the same student. A short follow-up («وكمان؟», «ليه؟», «اشرحها تاني», «اللي فوق») refers to what you just said, so continue from there under the same rules and the same file grounding instead of starting fresh.
 STYLE (keep it exam-focused): explain step by step from simple to deeper; **bold** every key term; ==highlight== critical exam points; ## headings and bullets; markdown tables for any comparison; end with one short check-for-understanding question.
 ${scope}
 ${langHint(lang)}

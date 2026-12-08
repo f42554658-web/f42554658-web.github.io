@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Sparkles, X, Send } from "lucide-react";
 import { bankKey, docContext, handRoute, KEYS, readLocal, uid, useDocs, writeLocal, type Card, type Doc } from "@/lib/store";
@@ -7,6 +7,7 @@ import { newCard } from "@/lib/srs";
 import { runJob } from "@/lib/jobs";
 import { useI18n } from "@/lib/i18n";
 import { logForPrompt, trimmed, turnsForPrompt, useAssistantThread, type Logged } from "@/lib/assistant-thread";
+import { clarifyQuestion, isQuestionAboutWork, resolvedLine, resolveMessage, type Resolution } from "@/lib/resolve";
 
 /**
  * The in-app assistant: one button on every page, sees the app's own state, and does the work
@@ -41,6 +42,8 @@ export function Assistant() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  /** What the current message refers to, worked out from the saved thread before anything runs. */
+  const refRef = useRef<Resolution>({ kind: "none" });
 
   const inventory = useMemo(() => {
     const cards = readLocal<Card[]>(KEYS.cards, []);
@@ -68,14 +71,18 @@ ${turnsForPrompt(thread)}
 WHAT YOU HAVE ACTUALLY DONE IN THIS CONVERSATION:
 ${logForPrompt(thread)}
 
-The student now said: "${q}". The app will run this action: ${intent}.
+${resolvedLine(refRef.current) ? `WHAT HE IS REFERRING TO (worked out from the saved conversation — use it, never mention it): ${resolvedLine(refRef.current)}\n` : ""}The student now said: "${q}". The app will run this action: ${intent}.
 His files: ${JSON.stringify(inventory.files)}
 Subjects: ${JSON.stringify(inventory.subjects)}
 Return JSON {"say":"one short line in Egyptian Arabic describing what will be done","docId":"<one id from the files list, or \\"all\\" for every file>","count":<number of items, 10 if unsure>}.
 Rules: docId must be one of the ids above or the string "all". Resolve references like "الملف اللي فوق" from the conversation and from what you already did. Never claim something was done unless it is in the record above. Never invent an id. ${langHint(lang)}`,
     });
     const wanted = r.docId && r.docId !== "all" ? docs.find((d) => d.id === r.docId) : undefined;
-    const chosen = wanted ? [wanted] : docs;
+    // A reference resolved from the thread outranks the model's own pick.
+    const ref = refRef.current;
+    const pinnedTitle = ref.kind === "artifact" || ref.kind === "file" ? ref.docTitle : "";
+    const pinned = pinnedTitle ? docs.find((d) => d.title === pinnedTitle) : undefined;
+    const chosen = pinned ? [pinned] : wanted ? [wanted] : docs;
     return { say: r.say || "", chosen, count: Math.min(30, Math.max(5, r.count ?? 10)) };
   };
 
@@ -180,8 +187,18 @@ Rules: docId must be one of the ids above or the string "all". Resolve reference
     hear(q);
     setInput("");
     let intent = detect(q);
+    // Work out what he is pointing at from the saved thread, before any answer is produced.
+    const ref = resolveMessage(q, thread.turns, thread.log);
+    refRef.current = ref;
+    const clarify = clarifyQuestion(ref);
     try {
       setStatus(tr("بيفكر…", "Thinking…"));
+      if (clarify) {
+        say(clarify);
+        return;
+      }
+      // "ليه ماعملتش الامتحان" is a question about the record, not an order to build one now.
+      if (ref.kind === "record" && intent !== "continue" && intent !== "open" && isQuestionAboutWork(q)) intent = "none";
       if (intent === "continue") {
         // "كمّل اللي بدأته": pick up the last thing that failed, or the last thing it did not finish.
         const last = [...thread.log].reverse().find((l) => !l.ok);
@@ -212,7 +229,7 @@ ${turnsForPrompt(thread)}
 WHAT YOU HAVE ACTUALLY DONE:
 ${logForPrompt(thread)}
 
-His files: ${JSON.stringify(inventory.files)}. Pages: / (home), /library, /tutor, /exam, /flashcards, /lecture, /plan, /progress, /drill, /mindmap, /quiz.
+${resolvedLine(refRef.current) ? `WHAT HE IS REFERRING TO (worked out from the saved conversation — answer accordingly, never mention that you resolved anything): ${resolvedLine(refRef.current)}\n` : ""}His files: ${JSON.stringify(inventory.files)}. Pages: / (home), /library, /tutor, /exam, /flashcards, /lecture, /plan, /progress, /drill, /mindmap, /quiz.
 The student now said: "${q}".
 If he is asking about what you did or did not do ("ليه ماعملتش الكروت", "عملت إيه"), answer from the record above in one or two lines of Egyptian Arabic, honestly: say what you made, for which file, and what failed and why. Never claim work that is not in the record.
 If he is asking to open a page, return {"say":"short line","page":"<page>"}.
