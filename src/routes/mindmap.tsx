@@ -98,6 +98,7 @@ function MindMap() {
   const [narrow, setNarrow] = useState(false);
   const innerRef = useRef<HTMLDivElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const panRef = useRef({ x: 0, y: 0 });
   const zoomRef = useRef(1);
   const frameRef = useRef(0);
@@ -456,6 +457,9 @@ ${docContext(doc, 220000)}`,
           ref={boxRef}
           className="relative h-[70vh] min-h-[22rem] w-full min-w-0 cursor-grab touch-none overflow-hidden rounded-3xl border border-border bg-card active:cursor-grabbing"
           onPointerDown={(e) => {
+            // A tap on a branch label belongs to the label: capturing the pointer here would
+            // swallow its click and leave the phone with a map that cannot be opened.
+            if ((e.target as HTMLElement | null)?.closest?.("button")) return;
             pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
             e.currentTarget.setPointerCapture(e.pointerId);
             if (pointers.current.size === 2) {
@@ -706,8 +710,13 @@ ${docContext(doc, 220000)}`,
                       >
                         <button
                           onClick={() => {
-                            if (narrow) { setFocusPath(g.path); setPick(g.path); }
-                            else setPick(g.path);
+                            if (narrow) {
+                              setFocusPath(g.path);
+                              setPick(g.path);
+                              // On a phone the card lives under the map, so bring it into view
+                              // instead of leaving him looking at the circle he just tapped.
+                              requestAnimationFrame(() => panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+                            } else setPick(g.path);
                           }}
                           className={`min-w-0 flex-1 text-start font-extrabold ${g.w < 220 ? "px-2 pe-0 text-[13px] leading-[16px]" : "px-3 text-[14.5px] leading-[18px]"}`}
                           dir="auto"
@@ -745,7 +754,7 @@ ${docContext(doc, 220000)}`,
           )}
         </div>
 
-        <div className="min-w-0 overflow-hidden rounded-3xl border border-border bg-card p-4">
+        <div ref={panelRef} className="min-w-0 overflow-hidden rounded-3xl border border-border bg-card p-4">
           {pick ? (
             <div>
               <div className="flex items-start justify-between gap-2">
