@@ -3,7 +3,6 @@ import { ScanLine, Users, LayoutDashboard, QrCode, FileBarChart, Settings, UserC
 
 import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
-import { SyncIndicator } from "./SyncIndicator";
 import { getActivePortal, getPortalDef, clearActivePortal } from "@/lib/portals";
 import { syncNow } from "@/lib/sync";
 import { toast } from "sonner";
@@ -41,7 +40,6 @@ export function AppNav() {
             {def.emoji} {def.nameAr}
           </span>
         )}
-        <SyncIndicator />
         {portal && (
           <>
             <button

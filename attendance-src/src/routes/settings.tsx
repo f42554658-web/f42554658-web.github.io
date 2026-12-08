@@ -4,6 +4,7 @@ import { useI18n, LangToggle } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
 import { Moon, Sun, Info, Shield, Trash2, KeyRound, LogOut } from "lucide-react";
 import { purgeOlderThan } from "@/lib/db";
+import { SyncIndicator } from "@/components/SyncIndicator";
 import { toast } from "sonner";
 import {
   getActivePortal, getPortalDef, getPortalPassword, setPortalPassword, clearActivePortal,
@@ -65,6 +66,8 @@ function SettingsPage() {
           <LangToggle />
         </Row>
       </section>
+
+      <SyncIndicator variant="panel" />
 
       {activeId && (
         <section className="space-y-3 rounded-2xl border border-border bg-card p-4">

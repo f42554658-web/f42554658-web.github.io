@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { subscribeSync, syncNow, type SyncStatus } from "@/lib/sync";
+import { subscribeSync, syncNow, syncAllNow, pendingCount, type SyncStatus } from "@/lib/sync";
 
 /** Sync state. The chip shows the time of the last successful sync so a
  *  working app never looks stuck; the dot pulses only while a cycle is
  *  actually in flight. When something fails it says why in one plain line,
  *  and the whole chip retries on a tap. */
-export function SyncIndicator() {
+export function SyncIndicator({ variant = "chip" }: { variant?: "chip" | "panel" } = {}) {
   const { t, lang } = useI18n();
   const [online, setOnline] = useState(true);
   const [status, setStatus] = useState<SyncStatus | null>(null);
@@ -57,6 +57,41 @@ export function SyncIndicator() {
   };
 
   const hint = state === "online" || syncing ? label : `${label} — ${t("sync_retry")}`;
+  const pending = status ? pendingCount() : 0;
+
+  if (variant === "panel") {
+    return (
+      <section className="space-y-3 rounded-2xl border border-border bg-card p-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">{t("sync_section")}</h2>
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className={`h-2 w-2 rounded-full ${color}`} />
+            {label}
+          </span>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {t("sync_pending")}: {pending}
+        </p>
+        {state === "error" && status?.lastError && (
+          <p className="rounded-lg bg-destructive/10 p-2 text-xs text-destructive">{status.lastError}</p>
+        )}
+        <button
+          type="button"
+          disabled={busy || syncing}
+          onClick={async () => {
+            if (busy) return;
+            setBusy(true);
+            try { await syncAllNow(); } catch { /* shown above */ }
+            setBusy(false);
+          }}
+          className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground disabled:opacity-60"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${busy || syncing ? "animate-spin" : ""}`} />
+          {t("sync_now")}
+        </button>
+      </section>
+    );
+  }
 
   return (
     <button

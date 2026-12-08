@@ -206,6 +206,9 @@ const dict = {
   sync_never: { ar: "لم تتم المزامنة بعد", en: "Not synced yet" },
   sync_error: { ar: "تعذرت المزامنة", en: "Sync failed" },
   sync_retry: { ar: "اضغط لإعادة المحاولة", en: "tap to retry" },
+  sync_section: { ar: "المزامنة", en: "Sync" },
+  sync_pending: { ar: "في الانتظار للإرسال", en: "Waiting to send" },
+  sync_now: { ar: "مزامنة الآن", en: "Sync now" },
 };
 
 type Key = keyof typeof dict;
