@@ -154,12 +154,16 @@ function MindMap() {
     if (!box || !laid) return;
     const w = box.clientWidth - 32;
     const h = box.clientHeight - 32;
-    const z = narrow
-      ? clamp(w / Math.max(laid.width, 1), 0.3, 1.2)
-      : clamp(Math.min(w / Math.max(laid.width, 1), h / Math.max(laid.height, 1)), 0.3, 1.2);
+    // A phone keeps the cards at full size and pans through the map: shrinking the whole
+    // poster to fit the screen is what made it unreadable.
+    const z = narrow ? 1 : clamp(Math.min(w / Math.max(laid.width, 1), h / Math.max(laid.height, 1)), 0.3, 1.2);
     zoomRef.current = z;
     setZoom(z);
-    panRef.current = { x: (box.clientWidth - laid.width * z) / 2, y: narrow ? 10 : (box.clientHeight - laid.height * z) / 2 };
+    const overX = box.clientWidth - laid.width * z;
+    panRef.current = {
+      x: narrow ? (overX > 0 ? overX / 2 : rtl ? overX : 0) : overX / 2,
+      y: narrow ? 0 : (box.clientHeight - laid.height * z) / 2,
+    };
     apply();
   };
 
