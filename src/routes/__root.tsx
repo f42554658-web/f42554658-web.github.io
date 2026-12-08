@@ -4,6 +4,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   type ErrorComponentProps,
   HeadContent,
   Scripts,
@@ -16,6 +17,8 @@ import { I18nProvider } from "../lib/i18n";
 import { Shell } from "../components/studley";
 import { Assistant } from "../components/assistant";
 import { registerOffline } from "../lib/sw-register";
+import { installChunkReload } from "../lib/chunk-reload";
+import { PanelBoundary } from "../components/boundary";
 
 function NotFoundComponent() {
   return (
@@ -50,10 +53,13 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          This page didn't load
+          الصفحة دي مش قادرة تفتح
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong on our end. You can try refreshing or head back home.
+          حصل خطأ ومفيش حاجة من بياناتك اتأثرت. جرّب تحديث الصفحة، ولو المشكلة فضلت ارجع للمكتبة.
+        </p>
+        <p className="mt-1 text-[11px] text-muted-foreground" dir="ltr">
+          This page failed to load. Your data is untouched — reload to try again.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
@@ -63,13 +69,19 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
             }}
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            Try again
+            جرّب تاني
+          </button>
+          <button
+            onClick={() => location.reload()}
+            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+          >
+            حدّث الصفحة
           </button>
           <a
             href="/"
             className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
-            Go home
+            المكتبة
           </a>
         </div>
       </div>
@@ -126,7 +138,11 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const pathname = useRouterState({ select: (st) => st.location.pathname });
   useEffect(() => {
+    // A page left open across a deploy asks for a JavaScript file that no longer exists; this
+    // reloads it once instead of showing a dead page.
+    installChunkReload();
     void registerOffline();
   }, []);
 
@@ -136,7 +152,9 @@ function RootComponent() {
       <I18nProvider>
         <Shell>
           <Assistant />
-          <Outlet />
+          <PanelBoundary key={pathname}>
+            <Outlet />
+          </PanelBoundary>
         </Shell>
       </I18nProvider>
     </QueryClientProvider>
