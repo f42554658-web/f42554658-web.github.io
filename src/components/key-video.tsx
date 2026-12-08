@@ -11,7 +11,7 @@ const CAPTIONS = `${BASE}/videos/gemini-key.ar.vtt`;
  * burned in, so it plays itself. If the file is missing or will not load, it renders nothing
  * at all and the card stays exactly as it was.
  */
-export function KeyVideo({ cap = "min(70vh, 560px)" }: { cap?: string }) {
+export function KeyVideo({ cap = "min(70vh, 560px)", compact = false }: { cap?: string; compact?: boolean }) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -33,8 +33,13 @@ export function KeyVideo({ cap = "min(70vh, 560px)" }: { cap?: string }) {
 
   return (
     <video
-      className="mb-4 block w-full"
-      style={{ height: "auto", borderRadius: 16, maxHeight: cap, background: "#000" }}
+      className="mb-4 block"
+      style={
+        compact
+          ? // Keeps the portrait ratio instead of letterboxing into black bars.
+            { width: "auto", height: cap, maxWidth: "100%", marginInline: "auto", borderRadius: 16 }
+          : { width: "100%", height: "auto", maxHeight: cap, borderRadius: 16, background: "#000" }
+      }
       src={SRC}
       poster={POSTER}
       muted

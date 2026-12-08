@@ -354,7 +354,7 @@ export function Tutorial() {
           </span>
           <h2 className="font-display text-base font-bold">{step.title}</h2>
         </div>
-        {step.id === "key" ? <KeyVideo cap="min(32vh, 280px)" /> : null}
+        {step.id === "key" ? <KeyVideo cap="min(34vh, 290px)" compact /> : null}
         <p className="mt-2 text-sm leading-7 text-muted-foreground">{step.body}</p>
         {note ? <p className="mt-1 text-xs font-semibold text-primary">{note}</p> : null}
 
