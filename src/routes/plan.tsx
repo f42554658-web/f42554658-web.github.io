@@ -3,7 +3,8 @@ import { useState } from "react";
 import { CalendarClock, ImagePlus, Pause, Play, RotateCcw, ScanText, Sparkles } from "lucide-react";
 import { Btn, ErrorNote, PageTitle } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { KEYS, WEAK_KEY, useDocs, useLocal, type Card, type QuizResult, type Weakness } from "@/lib/store";
+import { KEYS, WEAK_KEY, useDocs, useLocal, writeLocal, type Card, type QuizResult, type Weakness } from "@/lib/store";
+import { runJob } from "@/lib/jobs";
 import { mmss, usePomodoro } from "@/lib/pomodoro";
 
 import { geminiJSON, langHint } from "@/lib/gemini";
@@ -118,9 +119,20 @@ Recent quiz scores:\n${quiz}
 Materials:\n${stats.join("\n") || "none"}
 Student's timetable (text): ${sched.text || "not provided"}${sched.img ? "\nA photo of their timetable is attached — read it carefully and use it." : ""}
 Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"start":"HH:MM","end":"HH:MM","text":string,"minutes":number}]}]}. ${langHint(lang)}`;
-      const r = await geminiJSON<{ days: Day[] }>({ contents: [{ role: "user", parts: [{ text: prompt }, ...imgPart()] }] });
-      const byDate = new Map((r.days ?? []).map((d) => [d.date, d]));
-      setPlan(dates.map((d) => ({ date: d, tasks: (byDate.get(d)?.tasks ?? []).map((x) => ({ ...x, text: x.start && !x.text.startsWith(x.start) ? `${x.start}–${x.end ?? ""} · ${x.text}` : x.text })) })));
+      const built = await runJob({
+        title: tr("خطة المذاكرة", "Study plan"),
+        to: "/plan",
+        run: async (progress) => {
+          progress(tr("بيوزّع الأيام", "spreading the days"));
+          const r = await geminiJSON<{ days: Day[] }>({ contents: [{ role: "user", parts: [{ text: prompt }, ...imgPart()] }] });
+          const byDate = new Map((r.days ?? []).map((d) => [d.date, d]));
+          const days2 = dates.map((d) => ({ date: d, tasks: (byDate.get(d)?.tasks ?? []).map((x) => ({ ...x, text: x.start && !x.text.startsWith(x.start) ? `${x.start}–${x.end ?? ""} · ${x.text}` : x.text })) }));
+          // Written by the job, so the plan is kept even if he leaves the page while it builds.
+          writeLocal(KEYS.plan, days2);
+          return days2;
+        },
+      });
+      setPlan(built);
     } catch (e) {
       setErr((e as Error).message);
     } finally {

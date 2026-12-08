@@ -5,7 +5,7 @@ import { Btn, DocPicker, ErrorNote, LiveTimer, PageTitle, printHtml } from "@/co
 import { useI18n } from "@/lib/i18n";
 import { docContext, KEYS, logActivity, readLocal, uid, useDocs, writeLocal, type Card, type Doc } from "@/lib/store";
 import { geminiJSON, langHint } from "@/lib/gemini";
-import { setJob } from "@/lib/examstyle";
+import { runJob } from "@/lib/jobs";
 import { newCard } from "@/lib/srs";
 import { meta } from "@/lib/meta";
 import { buildReport, transcribeAll } from "@/lib/lecture";
@@ -51,21 +51,33 @@ function Lecture() {
     if (!file) return;
     if (file.size > MAX) { setErr(tr("الملف ضخم جداً (أكبر من 300MB).", "File too large (300MB+).")); return; }
     setBusy(true); setErr(null); setMsg("");
-    setJob({ title: tr("تحليل المحاضرة", "Lecture"), prog: "…", to: "/lecture" });
     try {
-      const transcript = await transcribeAll(file, doc, lang, (d, t, stage) =>
-        setProg({ done: d, total: t, stage: stage === "preparing" ? tr("بجهّز التسجيل", "Preparing the recording") : tr("بيفرّغ كلام الدكتور", "Transcribing") }),
-      );
-      if (!transcript.length) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
-      setProg({ done: 0, total: 1, stage: tr("بيقرا المحاضرة ويحدد المهم", "Reading the lecture for what matters") });
-      const report = await buildReport(transcript, doc ? docContext(doc, 300000) : "", lang);
-      if (!report.summary) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
-      const s: Saved = { id: uid(), title: file.name.replace(/[-_ ]\(?1\)?(?=\.[^.]+$)/, ""), docId, createdAt: Date.now(), report, transcript };
-      const all = [s, ...readLocal<Saved[]>(LECT_KEY, [])].slice(0, 30);
-      writeLocal(LECT_KEY, all); setSaved(all); setCur(s); logActivity("msgs");
-      await putFile(`lecture:${s.id}`, file).catch(() => {}); setMsg("");
-      setJob({ title: tr("المحاضرة جاهزة", "Lecture ready"), prog: "", to: "/lecture", done: true });
-    } catch (e) { setErr((e as Error).message); setJob({ title: tr("فشل تحليل المحاضرة", "Lecture failed"), prog: "", to: "/lecture", error: (e as Error).message }); } finally { setBusy(false); setProg(null); }
+      const s = await runJob({
+        title: tr("تحليل المحاضرة", "Lecture"),
+        to: "/lecture",
+        run: async (progress) => {
+          const transcript = await transcribeAll(file, doc, lang, (d, t, stage) => {
+            const line = stage === "preparing" ? tr("بجهّز التسجيل", "Preparing the recording") : tr("بيفرّغ كلام الدكتور", "Transcribing");
+            setProg({ done: d, total: t, stage: line });
+            progress(t ? `${d}/${t} — ${line}` : line);
+          });
+          if (!transcript.length) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
+          setProg({ done: 0, total: 1, stage: tr("بيقرا المحاضرة ويحدد المهم", "Reading the lecture for what matters") });
+          progress(tr("بيقرا المحاضرة ويحدد المهم", "Reading the lecture for what matters"));
+          const report = await buildReport(transcript, doc ? docContext(doc, 300000) : "", lang);
+          if (!report.summary) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
+          const made: Saved = { id: uid(), title: file.name.replace(/[-_ ]\(?1\)?(?=\.[^.]+$)/, ""), docId, createdAt: Date.now(), report, transcript };
+          // Saved inside the job: the lecture is kept even if he moves to another page while it runs.
+          writeLocal(LECT_KEY, [made, ...readLocal<Saved[]>(LECT_KEY, [])].slice(0, 30));
+          await putFile(`lecture:${made.id}`, file).catch(() => {});
+          return made;
+        },
+      });
+      setSaved(readLocal<Saved[]>(LECT_KEY, []));
+      setCur(s);
+      logActivity("msgs");
+      setMsg("");
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); setProg(null); }
   };
 
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -209,13 +221,24 @@ function Transcript({ cur, busy, jump, now, onSave }: { cur: Saved; busy: boolea
   const run = async () => {
     setWork(true); setErr(null); setProg({ done: 0, total: 0, stage: tr("بجهّز التسجيل", "Preparing the recording") });
     try {
-      const b = await getFile(`lecture:${cur.id}`);
-      if (!b) throw new Error(tr("التسجيل غير محفوظ على هذا الجهاز", "Recording not stored on this device"));
-      const segs = await transcribeAll(b as File, docs.find((d) => d.id === cur.docId), lang, (d, t, stage) =>
-        setProg({ done: d, total: t, stage: stage === "preparing" ? tr("بجهّز التسجيل", "Preparing the recording") : tr("بيفرّغ كلام الدكتور", "Transcribing") }),
-      );
-      if (!segs.length) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
-      onSave(segs);
+      const segs = await runJob({
+        title: tr("تفريغ ", "Transcribing ") + cur.title,
+        to: "/lecture",
+        run: async (progress) => {
+          const b = await getFile(`lecture:${cur.id}`);
+          if (!b) throw new Error(tr("التسجيل غير محفوظ على هذا الجهاز", "Recording not stored on this device"));
+          const out = await transcribeAll(b as File, docs.find((d) => d.id === cur.docId), lang, (d, t, stage) => {
+            const line = stage === "preparing" ? tr("بجهّز التسجيل", "Preparing the recording") : tr("بيفرّغ كلام الدكتور", "Transcribing");
+            setProg({ done: d, total: t, stage: line });
+            progress(t ? `${d}/${t} — ${line}` : line);
+          });
+          if (!out.length) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
+          // onSave writes to storage, so the transcript lands even if he leaves the page.
+          onSave(out);
+          return out;
+        },
+      });
+      void segs;
     } catch (e) { setErr((e as Error).message); } finally { setWork(false); setProg(null); }
   };
   const all = tx?.map((s) => `[${s.time}] ${s.text}`).join("\n\n") ?? "";

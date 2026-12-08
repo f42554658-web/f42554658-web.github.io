@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { ClipboardList, Download, RotateCcw, Sparkles } from "lucide-react";
 import { Btn, DocPicker, ErrorNote, Md, PageTitle, SpeakButton } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { KEYS, logActivity, logWeakness, docContext, takeRouteDoc, uid, useDocs, useLocal, type Card } from "@/lib/store";
+import { KEYS, logActivity, logWeakness, docContext, readLocal, takeRouteDoc, uid, useDocs, useLocal, writeLocal, type Card } from "@/lib/store";
+import { runJob } from "@/lib/jobs";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 import { exportAnki, newCard, review } from "@/lib/srs";
 import { meta } from "@/lib/meta";
@@ -43,10 +44,21 @@ function Flashcards() {
     setBusy(true);
     setErr(null);
     try {
-      const r = await geminiJSON<{ cards: { front: string; back: string; page?: number }[] }>({
+      const fresh = await runJob({
+        title: tr("كروت من ", "Cards from ") + doc.title,
+        to: "/flashcards",
+        run: async (progress) => {
+          progress(tr("بيكتب الكروت", "writing the cards"));
+          const r = await geminiJSON<{ cards: { front: string; back: string; page?: number }[] }>({
         contents: `Create 15 exam-level flashcards from the material. Each card must test understanding, never a single word: about half ask why, how, or what happens if, or give a short case and ask for the reasoning; a quarter compare two look-alike concepts and ask for the difference; a quarter target the traps, exceptions and qualifiers students get wrong. The front is one clear question. The back starts with the direct answer and adds the reasoning in at most three lines. No yes/no cards, nothing answerable by guessing, no duplicates of: ${deck.map((c) => c.front).join(" | ").slice(0, 3000)}. Return JSON {"cards":[{"front":string,"back":string,"page":number}]} where page is the [Page N] source. ${langHint(lang)}\n\n${docContext(doc)}`,
+          });
+          const made = (r.cards ?? []).map((c) => newCard({ id: uid(), docId, front: c.front, back: c.back, page: c.page }));
+          // Saved by the job itself, so leaving the page mid-way cannot lose the cards.
+          writeLocal(KEYS.cards, [...readLocal<Card[]>(KEYS.cards, []), ...made]);
+          return made;
+        },
       });
-      setCards((p) => [...p, ...r.cards.map((c) => newCard({ id: uid(), docId, front: c.front, back: c.back, page: c.page }))]);
+      setCards(readLocal<Card[]>(KEYS.cards, []));
       setNow(Date.now());
     } catch (e) {
       setErr((e as Error).message);

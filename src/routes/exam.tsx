@@ -5,6 +5,7 @@ import { Btn, DocMultiPicker, ErrorNote, Md, MicButton, PageTitle, printHtml } f
 import { useI18n } from "@/lib/i18n";
 import { bankKey, docContext, KEYS, logActivity, logMistake, logWeakness, readLocal, takeRouteDoc, uid, useDocs, useLocal, writeLocal, type Doc, type QuizResult } from "@/lib/store";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
+import { runJob } from "@/lib/jobs";
 
 import { meta } from "@/lib/meta";
 import { BlueprintPicker, bpPrompt, BP_KEY, DEFAULT_BP, setJob, type Blueprint } from "@/lib/examstyle";
@@ -73,14 +74,18 @@ function Exam() {
   const examMins = pressure ? Math.max(5, Math.ceil((count * 45) / 60)) : mins;
 
   /** Ask Gemini for the questions the bank is still missing, and keep them. */
-  const genMissing = async (needObj: number, needEssay: number): Promise<Item[]> => {
+  const genMissing = async (needObj: number, needEssay: number): Promise<Item[]> =>
+    runJob({
+      title: sel.map((x) => x.title).join("، "),
+      to: "/exam",
+      run: async (progress) => {
     const out: Item[] = [];
     const perObj = Math.ceil(needObj / sel.length);
     const perEssay = Math.ceil(needEssay / sel.length);
     const style = bpPrompt(readLocal<Blueprint>(BP_KEY, DEFAULT_BP));
     for (let i = 0; i < sel.length; i++) {
       const d = sel[i] as Doc;
-      setBusy(`gen:${i + 1}/${sel.length}`); setJob({ title: d.title, prog: `${i + 1}/${sel.length}`, to: "/exam" });
+      setBusy(`gen:${i + 1}/${sel.length}`); progress(`${i + 1}/${sel.length} — ${d.title}`);
       const r = await geminiJSON<{ questions: Q[] }>({
         contents: `You are an expert exam writer. Read the material below line by line and write NEW exam questions: exactly ${perObj} objective questions (about 70% "mcq" with 4 plausible options and answer as a 0-based index, 30% "fill" whose question contains "____" and a short answer) and exactly ${perEssay} "essay" questions with a detailed grading rubric. Deep, exam-style, no trivia repeats. ${style} Each question needs "explanation" (for objective) and "page" taken from the [Page N] markers. Return JSON {"questions":[{"type","question","options","answer","explanation","rubric","page"}]}. ${langHint(lang)}\n\n${docContext(d, 140000)}`,
       });
@@ -89,9 +94,9 @@ function Exam() {
       out.push(...fresh.map((q) => ({ ...q, docId: d.id, docTitle: d.title }) as Item));
     }
     setBankVer((v) => v + 1);
-    setJob({ title: sel.map((x) => x.title).join("، "), prog: "", to: "/exam", done: true });
     return out;
-  };
+      },
+    });
 
   const start = async () => {
     if (!sel.length) return;
