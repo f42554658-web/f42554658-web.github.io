@@ -20,7 +20,7 @@ const b64 = (b: Blob) =>
   new Promise<string>((ok, bad) => {
     const r = new FileReader();
     r.onload = () => ok((r.result as string).split(",")[1]!);
-    r.onerror = () => bad(new Error("read failed"));
+    r.onerror = () => bad(new Error("audio-read-failed"));
     r.readAsDataURL(b);
   });
 

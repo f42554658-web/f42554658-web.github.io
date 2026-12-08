@@ -9,6 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import { logForPrompt, trimmed, turnsForPrompt, useAssistantThread, type Logged } from "@/lib/assistant-thread";
 import { clarifyQuestion, isQuestionAboutWork, resolvedLine, resolveMessage, type Resolution } from "@/lib/resolve";
 import { importYouTube, ytUrlIn } from "@/lib/youtube";
+import { humanFail } from "@/lib/fail";
 import { editPlan, type PlanDay } from "@/lib/plan-edit";
 
 /**
@@ -317,7 +318,7 @@ Otherwise return {"say":"one short honest line saying you cannot do that from he
         } else say(r.say || tr("مش قادر أعمل ده من هنا.", "I cannot do that from here."));
       }
     } catch (e) {
-      const message = (e as Error).message;
+      const message = humanFail((e as Error).message, lang);
       setErr(message);
       say(tr(`مش حصلت. ${message}`, `It did not work. ${message}`));
     } finally {

@@ -10,6 +10,7 @@ import { fileToJpegDataUrl, pdfPageImages } from "@/lib/images";
 import { ocrImages, type OcrImage } from "@/lib/ocr";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 import { importYouTube } from "@/lib/youtube";
+import { humanFail } from "@/lib/fail";
 import { downloadDriveFile, driveReady, driveToken, listDriveFolder, listDriveFolders, pickDriveFiles, pickDriveFolder, preloadDrive, type PickedDriveFile } from "@/lib/drive";
 import { meta } from "@/lib/meta";
 
@@ -365,7 +366,7 @@ function Library() {
       setYt("");
       explain(d.id);
     } catch (e) {
-      setErr((e as Error).message);
+      setErr(humanFail((e as Error).message, lang));
     } finally {
       setBusy(null);
     }

@@ -26,7 +26,7 @@ export async function importYouTube(url: string, lang: string, onProgress?: (lin
       },
     ],
   });
-  if (!r.transcript?.length) throw new Error("The video returned no transcript — it may be private or have no speech.");
+  if (!r.transcript?.length) throw new Error("yt-no-transcript");
   return {
     id: uid(),
     title: r.title || "YouTube",

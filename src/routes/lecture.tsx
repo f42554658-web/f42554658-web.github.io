@@ -10,6 +10,7 @@ import { newCard } from "@/lib/srs";
 import { meta } from "@/lib/meta";
 import { buildReport, transcribeAll } from "@/lib/lecture";
 import { getFile, putFile, delFile } from "@/lib/filestore";
+import { humanFail } from "@/lib/fail";
 
 export const Route = createFileRoute("/lecture")({
   head: () => meta("المحاضرة الذكية — Studley AI", "ارفع تسجيل المحاضرة مع السلايدات واعرف ركّز الدكتور على إيه، عدّى إيه، وقال ملاحظات فين."),
@@ -65,7 +66,7 @@ function Lecture() {
           setProg({ done: 0, total: 1, stage: tr("بيقرا المحاضرة ويحدد المهم", "Reading the lecture for what matters") });
           progress(tr("بيقرا المحاضرة ويحدد المهم", "Reading the lecture for what matters"));
           const report = await buildReport(transcript, doc ? docContext(doc, 300000) : "", lang);
-          if (!report.summary) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
+          if (!report.summary) throw new Error(tr("التفريغ طلع، بس التحليل مرجعش ملخص. جرّب «حلّل المحاضرة» تاني.", "The transcript came through, but the analysis returned no summary. Try Analyse lecture again."));
           const made: Saved = { id: uid(), title: file.name.replace(/[-_ ]\(?1\)?(?=\.[^.]+$)/, ""), docId, createdAt: Date.now(), report, transcript };
           // Saved inside the job: the lecture is kept even if he moves to another page while it runs.
           writeLocal(LECT_KEY, [made, ...readLocal<Saved[]>(LECT_KEY, [])].slice(0, 30));
@@ -77,7 +78,7 @@ function Lecture() {
       setCur(s);
       logActivity("msgs");
       setMsg("");
-    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); setProg(null); }
+    } catch (e) { setErr(humanFail((e as Error).message, lang)); } finally { setBusy(false); setProg(null); }
   };
 
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -243,7 +244,7 @@ function Transcript({ cur, busy, jump, now, onSave }: { cur: Saved; busy: boolea
         },
       });
       void segs;
-    } catch (e) { setErr((e as Error).message); } finally { setWork(false); setProg(null); }
+    } catch (e) { setErr(humanFail((e as Error).message, lang)); } finally { setWork(false); setProg(null); }
   };
   const all = tx?.map((s) => `[${s.time}] ${s.text}`).join("\n\n") ?? "";
   const download = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([all], { type: "text/plain" })); a.download = `${cur.title}-transcript.txt`; a.click(); };
