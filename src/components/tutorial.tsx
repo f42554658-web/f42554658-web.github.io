@@ -50,7 +50,7 @@ const STEPS: Step[] = [
     title: "مفتاح Gemini أول خطوة",
     body: "١) افتح aistudio.google.com  ٢) سجّل دخول بحساب جوجل  ٣) اضغط Create API key  ٤) انسخ المفتاح  ٥) الصقه في الخانة دي واضغط «تحقق واحفظ». المفتاح مجاني وبيفضل على جهازك.",
     route: "/",
-    target: '[data-tour="key"]',
+    target: '[data-tour="key"] input',
   },
   {
     icon: BookOpen,
