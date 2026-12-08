@@ -9,6 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import { logForPrompt, trimmed, turnsForPrompt, useAssistantThread, type Logged } from "@/lib/assistant-thread";
 import { clarifyQuestion, isQuestionAboutWork, resolvedLine, resolveMessage, type Resolution } from "@/lib/resolve";
 import { importYouTube, ytUrlIn } from "@/lib/youtube";
+import { editPlan, type PlanDay } from "@/lib/plan-edit";
 
 /**
  * The in-app assistant: one button on every page, sees the app's own state, and does the work
@@ -29,6 +30,9 @@ const detect = (q: string): Intent => {
   if (/لخص|ملخص|تلخيص|summary/.test(t)) return "summary";
   if (/فرّغ|فرغ|تفريغ|محاضرة|تسجيل|transcri|lecture/.test(t)) return "lecture";
   if (/خطة|خطه|جدول|plan/.test(t)) return "plan";
+  // "شيل يوم الجمعة" / "أجّل يومين" are plan changes even without the word خطة.
+  if (/أجّل|اجل|أخّر|أخر|قدّم يوم|زوّد يوم|shift/.test(t)) return "plan";
+  if (/شيل|امسح|احذف|الغى|ألغى/.test(t) && /السبت|الأحد|الاحد|الاتنين|الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة/.test(t)) return "plan";
   if (/افتح|روح|وديني|open|go to/.test(t)) return "open";
   return "none";
 };
@@ -267,7 +271,20 @@ Rules: docId must be one of the ids above or the string "all". Resolve reference
           nav({ to: "/library" });
         }
       }
-      else if (intent === "plan") say(tr("تعديل الخطة من هنا لسه مش موصول. افتح صفحة الخطة وأنا بوصله في المرحلة الجاية.", "Changing the plan from here is not wired yet. Open the plan page; I will connect it next."));
+      else if (intent === "plan") {
+        const current = readLocal<PlanDay[]>(KEYS.plan, []);
+        const edit = editPlan(current, q);
+        if (!current.length) {
+          say(tr("لسه مفيش خطة محفوظة. افتح صفحة الخطة واعملها مرة واحدة، وبعدها أقدر أعدّلها من هنا: «أجّل يوم»، «شيل يوم الجمعة»، «خلّي المذاكرة ساعة».", "There is no saved plan yet. Build one once on the plan page, then I can change it from here: \"push it a day\", \"drop Friday\", \"one hour a day\"."));
+        } else if (!edit) {
+          say(tr("مش فاهم التعديل ده. جرّب: «أجّل الخطة يوم»، «شيل يوم الجمعة»، «خلّي المذاكرة ساعة».", "I did not catch that change. Try: \"push the plan a day\", \"drop Friday\", \"one hour a day\"."));
+        } else {
+          writeLocal(KEYS.plan, edit.plan);
+          logAction({ intent: "plan", docTitle: tr("خطة المذاكرة", "Study plan"), ok: true, count: edit.plan.filter((d) => d.tasks.length).length });
+          say(tr(`${edit.note}. عدّلت الخطة وفتحتهالك.`, `${edit.note}. I changed the plan and opened it.`));
+          nav({ to: "/plan" });
+        }
+      }
       else {
         // Questions about itself, pure navigation, or nothing it can do: it answers from its own record.
         const r = await geminiJSON<{ say: string; page?: string }>({
