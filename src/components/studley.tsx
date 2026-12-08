@@ -104,7 +104,6 @@ export function Shell({ children }: { children: ReactNode }) {
           </nav>
           <div className="ms-auto flex min-w-0 flex-nowrap items-center gap-2">
             <JobPill />
-            <RestoreBar />
             <Link to="/" className="rounded-lg p-2 text-muted-foreground hover:bg-muted" title={t("goSetup")}>
               <KeyRound className="h-4 w-4" />
             </Link>
@@ -125,6 +124,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <FocusBar />
+      <RestoreBar />
 
       <main className="mx-auto w-full max-w-6xl overflow-x-hidden px-4 pb-28 pt-6 sm:px-6 md:max-w-3xl lg:max-w-6xl lg:px-8 lg:pb-10">
         {ready && !key && !onHome ? (
