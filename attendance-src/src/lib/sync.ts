@@ -261,6 +261,11 @@ async function pushPortal(
     // A tombstone that was accepted is finished. Keeping it meant every cycle
     // re-sent every delete this device ever made, which kept the cloud row
     // changing, which fed the sync loop once a second for ever.
+    // Retire the queue entries for everything the cloud just accepted, even if a
+    // write during the push re-queued the same record: it is saved either way,
+    // and a queue that never empties is worse than one extra push later.
+    const pushed = new Set(rows.filter((r) => !r.deleted).map((r) => `${r.store}|${r.record_id}`));
+    if (pushed.size) writeOutbox(portal, readOutbox(portal).filter((e) => !pushed.has(`${e.store}|${e.id}`)));
     const sent = new Set(rows.filter((r) => r.deleted).map((r) => `${r.store}|${r.record_id}`));
     const keep = [...tombMap.values()].filter((t) => !sent.has(`${t.store}|${t.id}`));
     localStorage.setItem(TOMB_KEY(portal), JSON.stringify(keep));
