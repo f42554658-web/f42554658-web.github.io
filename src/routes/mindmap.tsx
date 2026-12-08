@@ -23,12 +23,17 @@ import { ASK_KEY, AUTO_EXPLAIN_KEY, docContext, takeRouteDoc, useDocs, useLocal,
 import { geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
 import {
+  addChild,
   collectPaths,
+  flatNodes,
   layout,
+  moveNode,
   outline,
+  removeAt,
   saneNode,
   saneOutline,
   treeFromOutline,
+  updateAt,
   type Laid,
   type MapNode,
 } from "@/lib/mindmap";
@@ -59,7 +64,10 @@ function MindMap() {
   const [err, setErr] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [openSet, setOpenSet] = useState<Record<string, boolean>>({});
-  const [pick, setPick] = useState<Laid | null>(null);
+  const [pickPath, setPickPath] = useState<string | null>(null);
+  const [nameDraft, setNameDraft] = useState("");
+  const [childDraft, setChildDraft] = useState("");
+  const [moveTo, setMoveTo] = useState("");
   const [q, setQ] = useState("");
   const innerRef = useRef<HTMLDivElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -122,7 +130,7 @@ function MindMap() {
     apply();
   };
 
-  useEffect(() => { setPick(null); setOpenSet({}); }, [docId]);
+  useEffect(() => { setPickPath(null); setOpenSet({}); }, [docId]);
   useEffect(() => { apply(); }, [map, openSet]);
   // A map opens fitted. Folding a branch keeps the view where it is — the map must not jump
   // under his thumb — so the fit runs once per file, not on every layout change.
@@ -208,6 +216,19 @@ ${docContext(doc, 220000)}`,
   };
 
   const branches = laid?.nodes.filter((n) => n.depth === 1) ?? [];
+  const pick = laid?.nodes.find((n) => n.path === pickPath) ?? null;
+  const setPick = (n: Laid | null) => {
+    setPickPath(n ? n.path : null);
+    setNameDraft(n ? n.n.title : "");
+    setChildDraft("");
+    setMoveTo("");
+  };
+  /** Every edit returns a new tree and is written to this file's own record. */
+  const editMap = (fn: (tree: MapNode) => MapNode) => {
+    if (!map || !docId) return;
+    const next = fn(map);
+    setMaps((p) => ({ ...p, [docId]: next }));
+  };
   // The map is pinned to the frame's own top-left corner: an auto offset in an RTL page starts
   // from the right edge, which pushed the whole map outside the frame on a phone.
 
@@ -420,6 +441,49 @@ ${docContext(doc, 220000)}`,
                   {pick.n.children.map((c, i) => <li key={i} dir="auto">• {c.title}</li>)}
                 </ul>
               ) : null}
+              <div className="mt-4 space-y-2 rounded-2xl border border-border p-3">
+                <div className="flex gap-2">
+                  <input
+                    value={nameDraft}
+                    onChange={(e) => setNameDraft(e.target.value)}
+                    className="min-w-0 flex-1 rounded-xl border border-input bg-card px-3 py-2 text-sm"
+                    placeholder={tr("اسم الفرع", "Branch name")}
+                    dir="auto"
+                  />
+                  <Btn variant="outline" disabled={!nameDraft.trim() || nameDraft.trim() === pick.n.title} onClick={() => editMap((t) => updateAt(t, pick.path, (n) => ({ ...n, title: nameDraft.trim() })))}>{tr("حفظ", "Save")}</Btn>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    value={childDraft}
+                    onChange={(e) => setChildDraft(e.target.value)}
+                    className="min-w-0 flex-1 rounded-xl border border-input bg-card px-3 py-2 text-sm"
+                    placeholder={tr("فرع جديد تحت ده", "New branch under this")}
+                    dir="auto"
+                  />
+                  <Btn
+                    variant="outline"
+                    disabled={!childDraft.trim()}
+                    onClick={() => {
+                      const title = childDraft.trim();
+                      editMap((t) => addChild(t, pick.path, { title, kind: "concept" }));
+                      setChildDraft("");
+                      setOpenSet((o) => ({ ...o, [pick.path]: true }));
+                    }}
+                  >{tr("أضف", "Add")}</Btn>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-input bg-card px-2 py-2 text-sm">
+                    <option value="">{tr("انقل الفرع تحت…", "Move this branch under…")}</option>
+                    {map
+                      ? flatNodes(map)
+                          .filter((n) => n.path !== pick.path && !n.path.startsWith(`${pick.path}.`))
+                          .map((n) => <option key={n.path} value={n.path}>{`${"— ".repeat(n.depth)}${n.title}`}</option>)
+                      : null}
+                  </select>
+                  <Btn variant="outline" disabled={!moveTo} onClick={() => { editMap((t) => moveNode(t, pick.path, moveTo)); setPick(null); }}>{tr("انقل", "Move")}</Btn>
+                  <Btn variant="outline" disabled={pick.path === "0"} onClick={() => { editMap((t) => removeAt(t, pick.path)); setPick(null); }}>{tr("امسح", "Delete")}</Btn>
+                </div>
+              </div>
               <Btn className="mt-4 w-full" onClick={() => askTutor(pick)}><GraduationCap className="h-4 w-4" /> {tr("اسأل المدرس عن هذا المفهوم", "Ask the tutor about this")}</Btn>
             </div>
           ) : (
