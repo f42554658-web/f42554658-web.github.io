@@ -865,6 +865,11 @@ export function Md({ text }: { text: string }) {
       out.push(<div key={i} className="h-1" />);
       continue;
     }
+    // A rule the model writes between sections: draw a divider, never the raw dashes.
+    if (/^([-*_])\1{2,}$/.test(l)) {
+      out.push(<hr key={i} className="my-3 border-0 border-t border-border" />);
+      continue;
+    }
     // Markdown table → real styled <table> (comparison tables etc.).
     if (l.startsWith("|")) {
       let j = i;
