@@ -8,6 +8,26 @@ const ANON = (import.meta.env["VITE_SUPABASE_ANON_KEY"] as string | undefined) ?
 export const pushConfigured = Boolean(BASE && ANON);
 
 const DEVICE_KEY = "studley.device";
+const SECRET_KEY = "studley.deviceSecret";
+
+/** This device's own random secret. The sender only acts on rows carrying it. */
+function deviceSecret(): string {
+  let secret = "";
+  try {
+    secret = localStorage.getItem(SECRET_KEY) ?? "";
+  } catch {
+    /* private mode */
+  }
+  if (!secret) {
+    secret = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+    try {
+      localStorage.setItem(SECRET_KEY, secret);
+    } catch {
+      /* ignore */
+    }
+  }
+  return secret;
+}
 
 function deviceId(): string {
   let id = "";
@@ -84,7 +104,7 @@ export async function enableReminders(): Promise<string> {
     method: "POST",
     headers: headers({ Prefer: "resolution=merge-duplicates,return=minimal" }),
     body: JSON.stringify([
-      { device_id: deviceId(), endpoint: json.endpoint, p256dh: json.keys?.p256dh, auth: json.keys?.auth, tz: tz(), ua: navigator.userAgent.slice(0, 200), on: true },
+      { device_id: deviceId(), secret: deviceSecret(), endpoint: json.endpoint, p256dh: json.keys?.p256dh, auth: json.keys?.auth, tz: tz(), ua: navigator.userAgent.slice(0, 200), on: true },
     ]),
   });
   return r.ok ? "on" : `save-${r.status}`;
@@ -108,6 +128,8 @@ export async function syncReminders(plan: { date: string; tasks: Task[] }[]): Pr
   if (!pushConfigured) return;
   if (!(await remindersOn())) return;
   const id = deviceId();
+  const secret = deviceSecret();
+  const batch = crypto.randomUUID();
   const rows: Record<string, unknown>[] = [];
   for (const d of plan) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) continue;
@@ -116,6 +138,8 @@ export async function syncReminders(plan: { date: string; tasks: Task[] }[]): Pr
       const [h, m] = String(t.start).split(":").map(Number);
       rows.push({
         device_id: id,
+        secret,
+        batch,
         day: d.date,
         at: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`,
         text: t.text.slice(0, 300),
@@ -124,11 +148,8 @@ export async function syncReminders(plan: { date: string; tasks: Task[] }[]): Pr
       });
     }
   }
-  // Replace the device's unsent reminders with the current plan, so an edit never leaves a stale push.
-  await fetch(`${BASE}/rest/v1/push_reminders?device_id=eq.${encodeURIComponent(id)}&sent=eq.false`, {
-    method: "DELETE",
-    headers: headers({ Prefer: "return=minimal" }),
-  }).catch(() => undefined);
+  // A new batch replaces the old one: the sender only reads the newest, so an edit
+  // never leaves a stale push behind. The app cannot delete rows, by design.
   if (!rows.length) return;
   await fetch(`${BASE}/rest/v1/push_reminders`, {
     method: "POST",
