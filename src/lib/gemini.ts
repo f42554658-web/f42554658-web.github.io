@@ -141,6 +141,8 @@ export async function geminiStream(
     const dec = new TextDecoder();
     let buf = "", full = "";
     for (;;) {
+      // Some responses keep delivering after an abort; check it ourselves every chunk.
+      if (opts.signal?.aborted) break;
       let done = false;
       let value: Uint8Array | undefined;
       try {
