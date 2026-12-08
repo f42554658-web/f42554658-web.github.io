@@ -55,6 +55,12 @@ drop policy if exists push_rem_insert on public.push_reminders;
 create policy push_rem_insert on public.push_reminders for insert to anon with check (true);
 -- No select, update or delete for the app: the sender owns those.
 
+-- The app writes with the publishable key, as the anon role. Tables made by hand in
+-- SQL have no grants, so without these the phone's save fails silently.
+grant insert, update on public.push_subscriptions to anon, authenticated;
+grant insert on public.push_reminders to anon, authenticated;
+grant usage, select on sequence public.push_reminders_id_seq to anon, authenticated;
+
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 select cron.unschedule('studley-reminders') where exists (select 1 from cron.job where jobname = 'studley-reminders');

@@ -317,7 +317,8 @@ ${docContext(doc, 220000)}`,
       d.title = doc?.title ?? "mind map";
       const style = d.createElement("style");
       style.textContent =
-        "@page{size:A4 landscape;margin:6mm}html,body{margin:0;padding:0;height:100%;background:#fff}" +
+        // The sheet turns the way the map is shaped, so the picture fills the page.
+        `@page{size:A4 ${laid.width >= laid.height ? "landscape" : "portrait"};margin:6mm}html,body{margin:0;padding:0;height:100%;background:#fff}` +
         "body{display:flex;align-items:center;justify-content:center;overflow:hidden}" +
         "img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
         "@media print{html,body{height:100%;overflow:hidden}img{page-break-inside:avoid;break-inside:avoid}}";
