@@ -603,10 +603,10 @@ ${docContext(doc, 220000)}`,
                       ) : null}
                       <div
                         className="absolute flex items-center gap-1.5 rounded-full shadow-sm"
-                        style={{ left: g.headerX, top: g.headerY, width: g.headerW, height: g.w < 220 ? 42 : POSTER.headerH, backgroundColor: bg, color: "#ffffff" }}
+                        style={{ left: g.headerX, top: g.headerY, width: g.headerW, height: g.w < 220 ? 50 : POSTER.headerH, backgroundColor: bg, color: "#ffffff" }}
                       >
-                        <button onClick={() => setPick(g.path)} className={`min-w-0 flex-1 text-start font-extrabold ${g.w < 220 ? "px-2 text-[12px] leading-[15px]" : "px-3 text-[14.5px] leading-[18px]"}`} dir="auto">
-                          <span className="line-clamp-2 break-words">{g.title}</span>
+                        <button onClick={() => setPick(g.path)} className={`min-w-0 flex-1 text-start font-extrabold ${g.w < 220 ? "px-1.5 text-[11.5px] leading-[15px]" : "px-3 text-[14.5px] leading-[18px]"}`} dir="auto">
+                          <span className="line-clamp-3 break-words">{g.title}</span>
                         </button>
                         {g.childCount ? (
                           <button

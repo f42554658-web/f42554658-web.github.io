@@ -454,7 +454,7 @@ export function layoutPoster(root: MapNode, openSet: Record<string, boolean>, op
       const entries = entriesFor(b, path, open, colW);
       const inner = entries.reduce((s2, e) => s2 + e.h, 0) + Math.max(0, entries.length - 1) * 5;
       const cardH = entries.length ? inner + 20 : 0;
-      const headerHn = 42;
+      const headerHn = 50;
       const y = cursors[side];
       const x = side === "r" ? W - pad - colW : pad;
       groups.push({
@@ -483,7 +483,7 @@ export function layoutPoster(root: MapNode, openSet: Record<string, boolean>, op
       x1: rootX + rootWn / 2 + (g.side === "r" ? rootWn / 2 - 18 : -(rootWn / 2 - 18)),
       y1: pad + rootHn - 26,
       x2: g.side === "r" ? g.headerX : g.headerX + g.headerW,
-      y2: g.headerY + 21,
+      y2: g.headerY + 25,
       hue: g.hue,
     }));
     return {
