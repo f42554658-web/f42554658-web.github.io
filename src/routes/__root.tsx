@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { I18nProvider } from "../lib/i18n";
 import { Shell } from "../components/studley";
+import { Assistant } from "../components/assistant";
 import { registerOffline } from "../lib/sw-register";
 
 function NotFoundComponent() {
@@ -134,6 +135,7 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <I18nProvider>
         <Shell>
+          <Assistant />
           <Outlet />
         </Shell>
       </I18nProvider>
