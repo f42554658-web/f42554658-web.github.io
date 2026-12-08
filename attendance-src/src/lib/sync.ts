@@ -405,10 +405,13 @@ async function tick() {
   watchdog.catch(() => { /* the race below reports it */ });
   try {
     await Promise.race([pushPortal(active), watchdog]);
-    await Promise.race([pullPortals([active]), watchdog]);
+    const applied = await Promise.race([pullPortals([active]), watchdog]);
     lastPushAt = Date.now();
     setState("online");
-    window.dispatchEvent(new Event("sync-applied"));
+    // Only tell the app something arrived when something actually did. Firing
+    // this on every empty pull made listeners write rows, which woke the sync
+    // again, which pulled again: a loop with nothing to sync.
+    if (applied) window.dispatchEvent(new Event("sync-applied"));
   } catch (e: any) {
     console.warn("[sync] tick error", e);
     setState("error", e?.message ?? String(e));
@@ -508,15 +511,16 @@ export async function syncAllNow(): Promise<void> {
   setState("syncing");
   try {
     const master = getMasterPassword();
+    let applied = 0;
     for (const p of STAGE_PORTALS) {
       const pw = master || getPortalPassword(p);
       if (!pw) continue;
       const client = master ? masterDb() : portalDbWith(p, () => getPortalPassword(p));
       await pushPortal(p, client, () => pw);
-      await pullPortals([p], client);
+      applied += await pullPortals([p], client);
     }
     setState("online");
-    window.dispatchEvent(new Event("sync-applied"));
+    if (applied) window.dispatchEvent(new Event("sync-applied"));
   } catch (e: any) {
     setState("error", e?.message ?? String(e));
     throw e;
