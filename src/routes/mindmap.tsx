@@ -29,6 +29,7 @@ import { geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
 import {
   addChild,
+  hueFor,
   collectPaths,
   flatNodes,
   layoutPoster,
@@ -89,6 +90,10 @@ function MindMap() {
   // The last few trees, so a mis-tap on a phone cannot cost him a branch.
   const [undoMap, setUndoMap] = useLocal<Record<string, MapNode[]>>("studley.mindmap.undo", {});
   const [q, setQ] = useState("");
+  // Review: the map quizzes him — a branch name first, its rows only when he asks for them.
+  const [review, setReview] = useState(false);
+  const [revAt, setRevAt] = useState(0);
+  const [revShown, setRevShown] = useState(false);
   // A phone gets the stacked poster: the whole map fits the screen width, detail comes from zoom.
   const [narrow, setNarrow] = useState(false);
   const innerRef = useRef<HTMLDivElement | null>(null);
@@ -255,6 +260,45 @@ ${docContext(doc, 220000)}`,
     nav({ to: "/tutor" });
   };
 
+  const reviewItems = useMemo(() => {
+    if (!map) return [] as { path: string; title: string; hue: number; rows: { title: string; note?: string; items: string[] }[] }[];
+    return (map.children ?? []).map((b, i) => ({
+      path: `0.${i}`,
+      title: b.title,
+      hue: hueFor(i),
+      rows: (b.children ?? []).map((c) => ({ title: c.title, ...(c.note ? { note: c.note } : {}), items: c.items ?? [] })),
+    }));
+  }, [map]);
+
+  /** The map as it looks, on an A4 sheet — the poster, not a text outline. */
+  const exportPdf = async () => {
+    const el = innerRef.current;
+    if (!el || !map) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const { toPng } = await import("html-to-image");
+      const url = await toPng(el, { pixelRatio: 2, backgroundColor: "#ffffff" });
+      const w = window.open("", "_blank");
+      if (!w) throw new Error(tr("المتصفح منع نافذة الطباعة. اسمح بالنوافذ المنبثقة وجرّب تاني.", "The browser blocked the print window. Allow pop-ups and try again."));
+      const d = w.document;
+      d.title = doc?.title ?? "mind map";
+      const style = d.createElement("style");
+      style.textContent = "@page{size:A4 landscape;margin:8mm}html,body{margin:0;height:100%}body{display:flex;align-items:center;justify-content:center}img{max-width:100%;max-height:100%}";
+      d.head.appendChild(style);
+      const img = d.createElement("img");
+      img.src = url;
+      d.body.appendChild(img);
+      d.close();
+      w.focus();
+      setTimeout(() => w.print(), 500);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const groups = laid?.groups ?? [];
   const pick = map && pickPath ? nodeAt(map, pickPath) : null;
   const focusPath = docId ? focusMap[docId] ?? null : null;
@@ -381,8 +425,11 @@ ${docContext(doc, 220000)}`,
           <Btn variant="outline" onClick={() => setAll(true)}>{tr("افرد الكل", "Expand all")}</Btn>
           <Btn variant="outline" onClick={() => setAll(false)}>{tr("اطوِ الكل", "Collapse all")}</Btn>
           <Btn variant="outline" onClick={undo} disabled={!(undoMap[docId] ?? []).length}><Undo2 className="h-4 w-4" /> {tr("تراجع", "Undo")}</Btn>
+          <Btn variant={review ? "primary" : "outline"} onClick={() => { setReview((v) => !v); setRevAt(0); setRevShown(false); }}>
+            <GraduationCap className="h-4 w-4" /> {review ? tr("رجوع للخريطة", "Back to map") : tr("مراجعة", "Review")}
+          </Btn>
           <Btn variant="outline" onClick={exportPng} disabled={busy}><Download className="h-4 w-4" /> {tr("حفظ صورة PNG", "Save PNG")}</Btn>
-          <Btn variant="outline" onClick={() => printHtml(doc?.title ?? "Mind map", outline(map), lang === "ar" ? "rtl" : "ltr")}><Printer className="h-4 w-4" /> {tr("اطبع / PDF", "Print / PDF")}</Btn>
+          <Btn variant="outline" onClick={exportPdf} disabled={busy}><Printer className="h-4 w-4" /> {tr("حفظ PDF", "Save PDF")}</Btn>
           <div className="flex items-center gap-2 rounded-xl border border-input bg-card px-3 py-1.5">
             <Search className="h-4 w-4 text-muted-foreground" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("ابحث في المفاهيم…", "Search concepts…")} className="w-36 bg-transparent text-sm outline-none" />
@@ -489,7 +536,59 @@ ${docContext(doc, 220000)}`,
             zoomAt(zoomRef.current - e.deltaY * 0.002, e.clientX - box.left, e.clientY - box.top);
           }}
         >
-          {map && laid && focusNode ? (
+          {map && review ? (
+            <div className="flex h-full min-h-0 flex-col p-4">
+              {reviewItems.length ? (
+                <>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span>{tr("فرع", "Branch")} {Math.min(revAt + 1, reviewItems.length)}/{reviewItems.length}</span>
+                    <span>{tr("افتكر اللي تحت الفرع، وبعدين اعرضه.", "Recall what sits under the branch, then reveal it.")}</span>
+                  </div>
+                  {(() => {
+                    const it = reviewItems[revAt % reviewItems.length]!;
+                    return (
+                      <div className="min-h-0 flex-1 overflow-y-auto">
+                        <div className="mb-3 rounded-2xl px-4 py-3 text-center text-lg font-extrabold text-white" style={{ backgroundColor: `hsl(${it.hue} 68% 48%)` }} dir="auto">
+                          {it.title}
+                        </div>
+                        {revShown ? (
+                          <div className="rounded-2xl p-3" style={{ backgroundColor: `hsl(${it.hue} 78% 96.5%)`, border: `2px solid hsl(${it.hue} 55% 84%)` }}>
+                            {it.rows.length ? it.rows.map((r, i) => (
+                              <div key={i} className="mb-1.5 rounded-[14px] px-2.5 py-1.5" style={{ backgroundColor: `hsl(${it.hue} 64% 90%)`, color: `hsl(${it.hue} 48% 20%)` }}>
+                                <div className="flex items-start gap-2">
+                                  <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full" style={{ backgroundColor: `hsl(${it.hue} 62% 45%)` }}>
+                                    <Check className="h-3.5 w-3.5 text-white" strokeWidth={3.5} />
+                                  </span>
+                                  <span className="min-w-0 flex-1 text-[13.5px] font-bold leading-[19px]" dir="auto">{r.title}</span>
+                                </div>
+                                {r.items.length ? (
+                                  <ul className="mt-1 list-disc space-y-0.5 ps-8 text-[12.5px]" dir="auto">
+                                    {r.items.map((x, j) => <li key={j}>{x}</li>)}
+                                  </ul>
+                                ) : null}
+                                {r.note ? <div className="mt-1 ps-8 text-[12px] opacity-80" dir="auto">{r.note}</div> : null}
+                              </div>
+                            )) : <p className="text-sm text-muted-foreground">{tr("الفرع ده مفيهوش بنود.", "This branch has no items.")}</p>}
+                          </div>
+                        ) : (
+                          <button onClick={() => setRevShown(true)} className="grid w-full place-items-center rounded-2xl border-2 border-dashed border-border py-10 text-sm font-bold text-muted-foreground">
+                            {tr("اعرض اللي تحته", "Reveal what is under it")}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Btn onClick={() => { setRevAt((x) => x + 1); setRevShown(false); }}>{tr("الفرع اللي بعده", "Next branch")}</Btn>
+                    <Btn variant="outline" onClick={() => { setRevAt(0); setRevShown(false); }}>{tr("من الأول", "Start over")}</Btn>
+                    <Btn variant="outline" onClick={() => { setReview(false); setRevShown(false); }}>{tr("رجوع للخريطة", "Back to map")}</Btn>
+                  </div>
+                </>
+              ) : (
+                <p className="grid h-full place-items-center text-sm text-muted-foreground">{tr("الخريطة مفيهاش فروع للمراجعة.", "The map has no branches to review.")}</p>
+              )}
+            </div>
+          ) : map && laid && focusNode ? (
             <div className="flex h-full min-h-0 flex-col">
               <div className="flex flex-wrap items-center gap-1 border-b border-border px-2 py-2 text-xs">
                 <button onClick={() => setFocusPath(null)} className="rounded-full border border-border px-2 py-0.5 font-semibold">{tr("الخريطة", "Map")}</button>
