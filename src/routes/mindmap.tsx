@@ -98,6 +98,8 @@ function MindMap() {
   // map instead of getting a squeezed version of it: `small` only changes how the view opens.
   const [small, setSmall] = useState(false);
   const innerRef = useRef<HTMLDivElement | null>(null);
+  // The map itself, without the pan and zoom wrapper: what an export must capture.
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const justOpened = useRef<string>("");
@@ -263,13 +265,14 @@ ${docContext(doc, 220000)}`,
   };
 
   const exportPng = async () => {
-    const el = innerRef.current;
-    if (!el || !map) return;
+    // The whole map, never the part of it that happens to be on screen.
+    const el = contentRef.current;
+    if (!el || !map || !laid) return;
     setBusy(true);
     setErr(null);
     try {
       const { toPng } = await import("html-to-image");
-      const url = await toPng(el, { pixelRatio: 2, backgroundColor: "#ffffff" });
+      const url = await toPng(el, { pixelRatio: 2, backgroundColor: "#ffffff", width: laid.width, height: laid.height, style: { transform: "none", transformOrigin: "top left" } });
       const a = document.createElement("a");
       a.href = url;
       a.download = `${doc?.title ?? "mindmap"}.png`;
@@ -299,26 +302,35 @@ ${docContext(doc, 220000)}`,
 
   /** The map as it looks, on an A4 sheet — the poster, not a text outline. */
   const exportPdf = async () => {
-    const el = innerRef.current;
-    if (!el || !map) return;
+    // One A4 sheet, landscape, holding the whole map scaled to fit: never the
+    // panned viewport, and never a crop at the edges.
+    const el = contentRef.current;
+    if (!el || !map || !laid) return;
     setBusy(true);
     setErr(null);
     try {
       const { toPng } = await import("html-to-image");
-      const url = await toPng(el, { pixelRatio: 2, backgroundColor: "#ffffff" });
+      const url = await toPng(el, { pixelRatio: 2, backgroundColor: "#ffffff", width: laid.width, height: laid.height, style: { transform: "none", transformOrigin: "top left" } });
       const w = window.open("", "_blank");
       if (!w) throw new Error(tr("المتصفح منع نافذة الطباعة. اسمح بالنوافذ المنبثقة وجرّب تاني.", "The browser blocked the print window. Allow pop-ups and try again."));
       const d = w.document;
       d.title = doc?.title ?? "mind map";
       const style = d.createElement("style");
-      style.textContent = "@page{size:A4 landscape;margin:8mm}html,body{margin:0;height:100%}body{display:flex;align-items:center;justify-content:center}img{max-width:100%;max-height:100%}";
+      style.textContent =
+        "@page{size:A4 landscape;margin:6mm}html,body{margin:0;padding:0;height:100%;background:#fff}" +
+        "body{display:flex;align-items:center;justify-content:center;overflow:hidden}" +
+        "img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
+        "@media print{html,body{height:100%;overflow:hidden}img{page-break-inside:avoid;break-inside:avoid}}";
       d.head.appendChild(style);
       const img = d.createElement("img");
       img.src = url;
       d.body.appendChild(img);
       d.close();
       w.focus();
-      setTimeout(() => w.print(), 500);
+      // Print only once the picture is decoded, or the sheet comes out blank.
+      const go = () => setTimeout(() => w.print(), 200);
+      if (img.complete) go();
+      else img.onload = go;
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -680,7 +692,7 @@ ${docContext(doc, 220000)}`,
               className="absolute will-change-transform"
               style={{ left: 0, top: 0, transform: `translate3d(${panRef.current.x}px, ${panRef.current.y}px, 0) scale(${zoom})`, transformOrigin: "top left", fontFamily: "var(--font-poster)" }}
             >
-              <div className="relative" style={{ width: laid.width, height: laid.height }} dir={dir}>
+              <div ref={contentRef} className="relative" style={{ width: laid.width, height: laid.height }} dir={dir}>
                 <svg className="absolute inset-0" width={laid.width} height={laid.height} aria-hidden>
                   {laid.links.map((l, i) => {
                     const mx = (l.x1 + l.x2) / 2;
