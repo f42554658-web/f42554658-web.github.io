@@ -207,7 +207,9 @@ function Traps() {
       const r = await geminiJSON<{ questions: { question: string; options: string[]; answer: number; trap: string; explanation: string; page?: number }[] }>({
         contents: `You are a cunning exam setter. From the document, find the spots where students typically fall into traps: tricky qualifiers (always, never, except, only, mostly, not), look-alike terms, swapped causes/effects, near-miss numbers, and common misconceptions. Write 10 deliberately tricky multiple-choice questions (4 options, answer = 0-based index) with a very attractive distractor. For each give "trap" (one sentence: what the trap is and why examiners use it), "explanation", and "page" (from [Page N]). Return JSON {"questions":[...]}. ${langHint(lang)}\n\n${docContext(doc, 200000)}`,
       });
-      setQs((r.questions ?? []).map((q) => ({ ...q, type: "mcq" as const, id: uid(), docId: doc.id, docTitle: doc.title, streak: 0, misses: 0, date: 0 })));
+      const made = (Array.isArray(r.questions) ? r.questions : []).filter((q) => q && String(q.question ?? "").trim() && Array.isArray(q.options) && q.options.length >= 2);
+      if (!made.length) throw new Error(tr("الموديل مرجّعش فخاخ من الملف ده. جرّب تاني.", "The model returned no traps for this file. Try again."));
+      setQs(made.map((q) => ({ ...q, type: "mcq" as const, id: uid(), docId: doc.id, docTitle: doc.title, streak: 0, misses: 0, date: 0 })));
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   return (
@@ -242,6 +244,7 @@ function Oral() {
       const r = await geminiJSON<{ question: string; page?: number }>({
         contents: `You are a professor running an oral exam. Ask ONE short, clear spoken-style question that requires explanation (not yes/no), from the document. Avoid these already asked: ${asked.join(" | ") || "none"}. Return JSON {"question":string,"page":number}. ${langHint(lang)}\n\n${docContext(doc, 200000)}`,
       });
+      if (!r || !String(r.question ?? "").trim()) throw new Error(tr("الموديل مرجّعش سؤال. جرّب تاني.", "The model returned no question. Try again."));
       setQ(r); setAsked((p) => [...p, r.question]);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
@@ -252,9 +255,10 @@ function Oral() {
       const r = await geminiJSON<{ score: number; feedback: string }>({
         contents: `You are an oral examiner. The student answered out loud (speech-to-text, ignore transcription noise). Grade 0-10 for accuracy, completeness and clarity. Feedback in markdown: what was right, what was missing, how a top student would answer briefly. Return JSON {"score":number,"feedback":string}. ${langHint(lang)}\n\nQUESTION: ${q.question}\nANSWER: ${a}\n\nDOCUMENT:\n${docContext(doc, 150000)}`,
       });
+      if (!r || !Number.isFinite(Number(r.score))) throw new Error(tr("التصحيح مرجعش درجة. جرّب تصحح تاني.", "The grading came back without a score. Try again."));
       setFb(r);
       logActivity("answered");
-      if (r.score >= 6) logActivity("correct");
+      if (Number(r.score) >= 6) logActivity("correct");
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   return (
