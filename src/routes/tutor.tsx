@@ -247,6 +247,9 @@ function Tutor() {
   const stateRef = useRef<"off" | "listening" | "thinking" | "preparing" | "speaking">("off");
   const spokenRef = useRef("");
   const recRef = useRef<any>(null);
+  const heardRef = useRef("");
+  const silenceRef = useRef<number | null>(null);
+  const [heard, setHeard] = useState("");
   const sendRef = useRef(send);
   sendRef.current = send;
   useEffect(() => { voiceRef.current = voice; }, [voice]);
@@ -260,7 +263,35 @@ function Tutor() {
   const stopListen = () => {
     const rec = recRef.current;
     recRef.current = null;
+    clearSilence();
     try { rec?.abort?.(); } catch { try { rec?.stop?.(); } catch { /* ignore */ } }
+  };
+
+  const clearSilence = () => {
+    if (silenceRef.current) {
+      window.clearTimeout(silenceRef.current);
+      silenceRef.current = null;
+    }
+  };
+
+  /** Sends the whole sentence he just said, not the first word of it. */
+  const submitHeard = () => {
+    clearSilence();
+    const text = heardRef.current.trim();
+    heardRef.current = "";
+    setHeard("");
+    stopListen();
+    if (!text) return;
+    setVoiceState("thinking");
+    void sendRef.current(text);
+  };
+  const submitHeardRef = useRef(submitHeard);
+  submitHeardRef.current = submitHeard;
+
+  /** Two seconds without a new word means he finished talking. */
+  const armSilence = () => {
+    clearSilence();
+    silenceRef.current = window.setTimeout(() => submitHeardRef.current(), 2000);
   };
 
   const stopBarge = () => {
@@ -310,20 +341,40 @@ function Tutor() {
       setVoiceState("off");
       return;
     }
+    heardRef.current = "";
+    setHeard("");
     const rec = new SR();
     recRef.current = rec;
     rec.lang = lang === "ar" ? "ar-EG" : "en-US";
-    rec.interimResults = false;
-    rec.continuous = false;
+    rec.interimResults = true;
+    rec.continuous = true;
     rec.onresult = (e: any) => {
-      const text = Array.from(e.results as ArrayLike<any>).map((r: any) => r[0]?.transcript ?? "").join(" ").trim();
-      recRef.current = null;
-      if (!text) return;
-      setVoiceState("thinking");
-      void sendRef.current(text);
+      let text = "";
+      for (let i = 0; i < e.results.length; i++) text += `${e.results[i]?.[0]?.transcript ?? ""} `;
+      heardRef.current = text.trim();
+      setHeard(heardRef.current);
+      armSilence();
     };
-    rec.onerror = () => { recRef.current = null; if (voiceRef.current) setVoiceState("listening"); };
-    rec.onend = () => { recRef.current = null; };
+    rec.onerror = (e: any) => {
+      recRef.current = null;
+      if (e?.error === "not-allowed" || e?.error === "service-not-allowed") {
+        setErr(tr("الميكروفون مرفوض. اسمح للموقع بالميك من إعدادات المتصفح.", "Microphone access was refused. Allow the microphone for this site in the browser settings."));
+        setVoice(false);
+        voiceRef.current = false;
+        setVoiceState("off");
+        return;
+      }
+      if (voiceRef.current) setVoiceState("listening");
+    };
+    rec.onend = () => {
+      recRef.current = null;
+      // Android closes the recognizer on silence: reopen it while we are still waiting for him.
+      if (voiceRef.current && !speakingRef.current && !busyRef.current) {
+        window.setTimeout(() => {
+          if (voiceRef.current && !recRef.current && !speakingRef.current && !busyRef.current) startListenRef.current();
+        }, 250);
+      }
+    };
     try {
       rec.start();
       setVoiceState("listening");
@@ -649,6 +700,12 @@ function Tutor() {
           </Btn>
           {voice ? (
             <>
+              {voiceState === "listening" && heard ? (
+                <>
+                  <span className="min-w-0 max-w-full truncate rounded-full bg-muted px-2 py-1 text-xs">{tr("سمعت:", "Heard:")} {heard}</span>
+                  <button type="button" onClick={() => submitHeard()} className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{tr("ابعت", "Send")}</button>
+                </>
+              ) : null}
               <span className="text-xs text-muted-foreground">
                 {voiceState === "listening"
                   ? tr("بيسمعك… اتكلم عادي", "Listening… just talk")

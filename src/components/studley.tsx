@@ -475,7 +475,9 @@ export function Lightbox({ src, onClose }: { src: string; onClose: () => void })
 export function MicButton({ onText, disabled }: { onText: (t: string) => void; disabled?: boolean }) {
   const { tr, lang } = useI18n();
   const [on, setOn] = useState(false);
+  const onRef = useRef(false);
   const recRef = useRef<any>(null);
+  useEffect(() => { onRef.current = on; }, [on]);
   useEffect(() => {
     return () => {
       try { recRef.current?.stop(); } catch { /* ignore */ }
@@ -489,23 +491,37 @@ export function MicButton({ onText, disabled }: { onText: (t: string) => void; d
       return;
     }
     if (on) {
+      onRef.current = false;
       try { recRef.current?.stop(); } catch { /* ignore */ }
       setOn(false);
       return;
     }
-    const rec = new SR();
-    recRef.current = rec;
-    rec.lang = lang === "ar" ? "ar-EG" : "en-US";
-    rec.interimResults = true;
-    rec.continuous = false;
-    rec.onresult = (e: any) => {
-      let s = "";
-      for (let i = 0; i < e.results.length; i++) s += e.results[i][0].transcript;
-      onText(s);
+    const start = () => {
+      const rec = new SR();
+      recRef.current = rec;
+      rec.lang = lang === "ar" ? "ar-EG" : "en-US";
+      rec.interimResults = true;
+      rec.continuous = true;
+      rec.onresult = (e: any) => {
+        let all = "";
+        for (let i = 0; i < e.results.length; i++) all += `${e.results[i]?.[0]?.transcript ?? ""} `;
+        onText(all.trim());
+      };
+      rec.onend = () => {
+        recRef.current = null;
+        // The phone closes the recognizer on silence; reopen it while he still has the mic on.
+        if (onRef.current) window.setTimeout(() => { if (onRef.current) start(); }, 250);
+      };
+      rec.onerror = (e: any) => {
+        recRef.current = null;
+        if (e?.error === "not-allowed" || e?.error === "service-not-allowed") {
+          onRef.current = false;
+          setOn(false);
+        }
+      };
+      rec.start();
     };
-    rec.onend = () => setOn(false);
-    rec.onerror = () => setOn(false);
-    rec.start();
+    start();
     setOn(true);
   };
   return (
