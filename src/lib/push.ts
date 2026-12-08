@@ -100,14 +100,17 @@ export async function enableReminders(): Promise<string> {
   const reg = await navigator.serviceWorker.ready;
   const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) }));
   const json = sub.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
-  const r = await fetch(`${BASE}/rest/v1/push_subscriptions?on_conflict=device_id`, {
+  // Plain insert, never an upsert: an upsert makes PostgREST ask for SELECT on the
+  // table, and this table must never be readable by the app. A repeat tap answers
+  // 409, which simply means this device is already registered.
+  const r = await fetch(`${BASE}/rest/v1/push_subscriptions`, {
     method: "POST",
-    headers: headers({ Prefer: "resolution=merge-duplicates,return=minimal" }),
+    headers: headers({ Prefer: "return=minimal" }),
     body: JSON.stringify([
       { device_id: deviceId(), secret: deviceSecret(), endpoint: json.endpoint, p256dh: json.keys?.p256dh, auth: json.keys?.auth, tz: tz(), ua: navigator.userAgent.slice(0, 200), enabled: true },
     ]),
   });
-  if (r.ok) return "on";
+  if (r.ok || r.status === 409) return "on";
   // Say exactly what the server said, so a failure is readable on the phone.
   const why = await r.text().catch(() => "");
   return `save-${r.status}${why ? `: ${why.slice(0, 120)}` : ""}`;
