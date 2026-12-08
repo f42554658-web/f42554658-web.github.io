@@ -128,7 +128,7 @@ ${(r.notComing ?? []).map((x) => `- ${x.point}${pg(x.page)}${x.time ? ` ⏱️ $
       <PageTitle title={t("lecture")} sub={tr("ارفع تسجيل المحاضرة واختار السلايدات — هنطلعلك اللي الدكتور ركّز عليه.", "Upload a lecture recording and its slides.")} />
       <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
         <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border p-6 hover:bg-muted">
-          <FileAudio className="h-5 w-5" /> {file ? file.name : tr("ارفع التسجيل (MP3 / M4A / WAV / AAC — حتى 20MB)", "Upload recording (up to 20MB)")}
+          <FileAudio className="h-5 w-5" /> {file ? file.name : tr("ارفع التسجيل (MP3 / M4A / WAV / AAC — ساعتين وأكتر)", "Upload recording (MP3 / M4A / WAV / AAC — a full two-hour lecture)")}
           <input type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </label>
         <p className="text-sm text-muted-foreground">{tr("ملف المادة المقابل (اختياري لكن مهم للربط بأرقام الصفحات):", "Matching material (recommended):")}</p>
