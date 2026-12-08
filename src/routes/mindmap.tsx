@@ -702,12 +702,19 @@ ${docContext(doc, 220000)}`,
                       ) : null}
                       <div
                         className="absolute flex items-center gap-1.5 rounded-full shadow-sm"
-                        style={{ left: g.headerX, top: g.headerY, width: g.headerW, height: g.w < 220 ? 50 : POSTER.headerH, backgroundColor: bg, color: "#ffffff" }}
+                        style={{ left: g.headerX, top: g.headerY, width: g.headerW, height: g.w < 220 ? 54 : POSTER.headerH, backgroundColor: bg, color: "#ffffff" }}
                       >
-                        <button onClick={() => setPick(g.path)} className={`min-w-0 flex-1 text-start font-extrabold ${g.w < 220 ? "px-2 pe-0 text-[11.5px] leading-[15px]" : "px-3 text-[14.5px] leading-[18px]"}`} dir="auto">
+                        <button
+                          onClick={() => {
+                            if (narrow) { setFocusPath(g.path); setPick(g.path); }
+                            else setPick(g.path);
+                          }}
+                          className={`min-w-0 flex-1 text-start font-extrabold ${g.w < 220 ? "px-2 pe-0 text-[13px] leading-[16px]" : "px-3 text-[14.5px] leading-[18px]"}`}
+                          dir="auto"
+                        >
                           <span className="line-clamp-3 break-words">{g.title}</span>
                         </button>
-                        {g.childCount ? (
+                        {g.childCount && !narrow ? (
                           <button
                             onClick={() => toggleOpen(g.path, g.open)}
                             className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/25"
@@ -715,6 +722,11 @@ ${docContext(doc, 220000)}`,
                           >
                             <ChevronDown className={`h-3.5 w-3.5 transition ${g.open ? "" : rtl ? "rotate-90" : "-rotate-90"}`} />
                           </button>
+                        ) : null}
+                        {narrow ? (
+                          <span className="me-1 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-white/25">
+                            <ChevronDown className={`h-3.5 w-3.5 ${rtl ? "rotate-90" : "-rotate-90"}`} />
+                          </span>
                         ) : null}
                         {/* On a phone the name gets the whole label: the icon steps aside so nothing is cut. */}
                         {g.w < 220 ? null : (

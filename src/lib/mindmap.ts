@@ -407,8 +407,13 @@ const linesOf = (s: string, per: number, max = 10) => Math.min(max, Math.max(1, 
 export function layoutPoster(root: MapNode, openSet: Record<string, boolean>, opts: { rtl?: boolean; narrow?: boolean } = {}): PosterLayout {
   const rtl = opts.rtl ?? true;
   const narrow = opts.narrow ?? false;
-  const { rootW, rootH, cardW, headerH, colGap, gapY, pad } = POSTER;
+  const { headerH, pad } = POSTER;
   const kids = root.children ?? [];
+  // A phone carries the branch names on the circle and nothing else: tapping one opens its card
+  // on its own, which is the only way nine branches stay readable on a small screen.
+  const cardWn = narrow ? 158 : 300;
+  const rootW = narrow ? 196 : POSTER.rootW;
+  const rootH = narrow ? Math.round((rootW * 208) / 268) : POSTER.rootH;
 
   /** Everything a branch holds, as rows and bullet lines, with the height each one needs. */
   const entriesFor = (b: MapNode, path: string, open: boolean, w: number): PEntry[] => {
@@ -435,128 +440,111 @@ export function layoutPoster(root: MapNode, openSet: Record<string, boolean>, op
     return entries;
   };
 
-  const headerWidth = (title: string) => clamp(150, cardW, 58 + title.length * 8.6 + 34);
-
-  // A phone: the cloud at the top and the branches in two columns beside it, one column to the
-  // right and one to the left, so the map reads as branches around a centre rather than a list.
-  if (narrow) {
-    const W = pad * 2 + cardW;
-    const gapX = 12;
-    const colW = Math.floor((W - pad * 2 - gapX) / 2);
-    const rootWn = Math.min(rootW, W - pad * 2 - 40);
-    const rootHn = Math.round(rootHnOf(rootWn));
-    const groups: PGroup[] = [];
-    const cursors = { l: pad + rootHn + 26, r: pad + rootHn + 26 };
-    kids.forEach((b, i) => {
-      const path = `0.${i}`;
-      const open = openSet[path] ?? true;
-      const side: "l" | "r" = (i % 2 === 0) === rtl ? "r" : "l";
-      const entries = entriesFor(b, path, open, colW);
-      const inner = entries.reduce((s2, e) => s2 + e.h, 0) + Math.max(0, entries.length - 1) * 5;
-      const cardH = entries.length ? inner + 20 : 0;
-      const headerHn = 50;
-      const y = cursors[side];
-      const x = side === "r" ? W - pad - colW : pad;
-      groups.push({
+  // Branches are spread around the full circle: one per sector, each with its label and its card
+  // in its own sector, so a branch can sit above, below or diagonally, not only left and right.
+  const hdrH = narrow ? 54 : headerH;
+  type Draft = { group: PGroup; a: number; h: number; sx: number; sy: number };
+  const drafts: Draft[] = kids.map((b, i) => {
+    const path = `0.${i}`;
+    const open = openSet[path] ?? true;
+    const entries = narrow ? [] : entriesFor(b, path, open, cardWn);
+    const inner = entries.reduce((s2, e) => s2 + e.h, 0) + Math.max(0, entries.length - 1) * (narrow ? 5 : 6);
+    const cardH = entries.length ? inner + (narrow ? 20 : 28) : 0;
+    const h = hdrH + (cardH ? 6 + cardH : 0);
+    const n = Math.max(1, kids.length);
+    const dir = rtl ? -1 : 1;
+    const a = -Math.PI / 2 + (dir * i * 2 * Math.PI) / n;
+    return {
+      a,
+      h,
+      sx: 1,
+      sy: 1,
+      group: {
         path,
         title: b.title,
         hue: hueAt(i),
-        side,
+        side: Math.cos(a) >= 0 ? "r" : "l",
         kind: b.kind ?? "heading",
-        x,
-        w: colW,
-        cardY: y + headerHn + (cardH ? 4 : 0),
+        x: 0,
+        w: cardWn,
+        cardY: 0,
         cardH,
-        headerX: x,
-        headerY: y,
-        headerW: colW,
+        headerX: 0,
+        headerY: 0,
+        headerW: cardWn,
         open,
         childCount: b.children?.length ?? 0,
         ...(b.page ? { page: b.page } : {}),
         entries,
-        spine: groups.filter((g2) => g2.side === side).length,
-      });
-      cursors[side] += headerHn + (cardH ? 4 + cardH : 0) + 22;
-    });
-    const rootX = pad + (W - pad * 2 - rootWn) / 2;
-    const links = groups.map((g) => ({
-      x1: rootX + rootWn / 2 + (g.side === "r" ? rootWn / 2 - 18 : -(rootWn / 2 - 18)),
-      y1: pad + rootHn - 26,
-      x2: g.side === "r" ? g.headerX : g.headerX + g.headerW,
-      y2: g.headerY + 25,
-      hue: g.hue,
-    }));
-    return {
-      root: { x: rootX, y: pad, w: rootWn, h: rootHn },
-      groups,
-      links,
-      width: W,
-      height: Math.round(Math.max(cursors.l, cursors.r, pad * 2 + rootHn) + 4),
+      },
     };
-  }
-
-  const cols: { l: PGroup[]; r: PGroup[] } = { l: [], r: [] };
-  const heights = { l: 0, r: 0 };
-
-  kids.forEach((b, i) => {
-    const path = `0.${i}`;
-    const hue = hueAt(i);
-    // Fill the shorter side: the branches spread around the cloud instead of piling on one side.
-    const side: "l" | "r" = i === 0 ? (rtl ? "r" : "l") : heights.r <= heights.l ? "r" : "l";
-    const open = openSet[path] ?? true;
-    const entries = entriesFor(b, path, open, cardW);
-    const inner = entries.reduce((s, e) => s + e.h, 0) + Math.max(0, entries.length - 1) * 6;
-    const cardH = entries.length ? inner + 28 : 0;
-    const headerW = headerWidth(b.title);
-    const y = heights[side];
-    cols[side].push({
-      path,
-      title: b.title,
-      hue,
-      side,
-      kind: b.kind ?? "heading",
-      x: 0,
-      w: cardW,
-      cardY: y + headerH + (cardH ? 6 : 0),
-      cardH,
-      headerX: 0,
-      headerY: y,
-      headerW,
-      open,
-      childCount: b.children?.length ?? 0,
-      ...(b.page ? { page: b.page } : {}),
-      entries,
-    });
-    heights[side] += headerH + (cardH ? 6 + cardH : 0) + gapY;
   });
 
-  const leftW = cols.l.length ? cardW : 0;
-  const rightW = cols.r.length ? cardW : 0;
-  const rootX = pad + (leftW ? leftW + colGap : 0);
-  const maxColH = Math.max(heights.l - gapY, heights.r - gapY, 0);
-  const rootY = pad + Math.max(0, (maxColH - rootH) / 2);
-  const width = pad * 2 + leftW + (leftW ? colGap : 0) + rootW + (rightW ? colGap : 0) + rightW;
-  const height = pad * 2 + Math.max(maxColH, rootH);
-
-  const groups = [...cols.r, ...cols.l];
-  const yShift = { l: pad + Math.max(0, (maxColH - (heights.l - gapY)) / 2), r: pad + Math.max(0, (maxColH - (heights.r - gapY)) / 2) };
-  const links: PosterLayout["links"] = [];
-  for (const g of groups) {
-    const shift = yShift[g.side];
-    g.headerY += shift;
-    g.cardY += shift;
-    g.x = g.side === "r" ? rootX + rootW + colGap : pad;
-    // The label hugs the outer edge of its card, so the branch reaches it before the text does.
-    g.headerX = g.side === "r" ? g.x + cardW - g.headerW : g.x;
-    const y2 = g.headerY + headerH / 2;
-    const sameSide = groups.filter((o) => o.side === g.side);
-    const idx = sameSide.indexOf(g);
-    const spread = sameSide.length > 1 ? (idx - (sameSide.length - 1) / 2) * Math.min(30, (rootH - 90) / Math.max(1, sameSide.length - 1)) : 0;
-    const y1 = rootY + rootH / 2 + spread;
-    const x1 = g.side === "r" ? rootX + rootW - 34 : rootX + 34;
-    const x2 = g.side === "r" ? g.headerX + g.headerW : g.headerX;
-    links.push({ x1, y1, x2, y2, hue: g.hue });
+  // One ring around the cloud, or two when a phone has to hold many branches: the ring radius is
+  // set from the perimeter each sector needs, so no two branches can land on top of each other.
+  const diag = Math.hypot(cardWn, Math.max(60, hdrH + Math.max(0, ...drafts.map((d) => d.group.cardH))));
+  const ringOf: number[] = drafts.map(() => 0);
+  if (narrow && drafts.length > 6) {
+    const inner = 4;
+    drafts.forEach((_, i) => { ringOf[i] = i < inner ? 0 : 1; });
   }
+  const perRing = [0, 1].map((r) => drafts.filter((_, i) => ringOf[i] === r));
+  const radiusOf = (k: number, base: number) => Math.max(base, (k * (diag + 18)) / (2 * Math.PI));
+  const R1 = radiusOf(perRing[0]!.length || 1, rootW / 2 + cardWn / 2 + (narrow ? 16 : 56));
+  const R2 = R1 + Math.max(70, hdrH + Math.max(0, ...drafts.map((d) => d.group.cardH)) + 26);
+  const angleOf = (i: number, k: number, offset: number) => -Math.PI / 2 + (rtl ? -1 : 1) * ((i + offset) * 2 * Math.PI) / Math.max(1, k);
 
-  return { root: { x: rootX, y: rootY, w: rootW, h: rootH }, groups, links, width: Math.round(width), height: Math.round(height) };
+  let cursor = [0, 0];
+  drafts.forEach((d, i) => {
+    const ring = ringOf[i]!;
+    const k = perRing[ring]!.length;
+    const idx = cursor[ring]!++;
+    d.a = angleOf(idx, k, ring === 1 ? 0.5 : 0);
+    const R = ring === 0 ? R1 : R2;
+    d.group.x = Math.cos(d.a) * R - cardWn / 2;
+    d.group.headerX = d.group.x;
+    const top = Math.sin(d.a) * R - d.h / 2;
+    // The label faces the centre: above the card when the branch sits below the cloud, below it
+    // when the branch sits above, so no connector has to cross its own card.
+    if (Math.sin(d.a) < -0.15) {
+      d.group.headerY = top + d.h - hdrH;
+      d.group.cardY = top;
+    } else {
+      d.group.headerY = top;
+      d.group.cardY = top + hdrH + (d.group.cardH ? 6 : 0);
+    }
+  });
+
+  const groups = drafts.map((d) => d.group);
+  const minX = Math.min(0, ...groups.map((g) => g.x));
+  const minY = Math.min(0, ...groups.map((g) => g.cardY), ...groups.map((g) => g.headerY));
+  const maxX = Math.max(rootW, ...groups.map((g) => g.x + g.w));
+  const maxY = Math.max(rootH, ...groups.map((g) => g.cardY + g.cardH), ...groups.map((g) => g.headerY + hdrH));
+  const shiftX = pad - minX;
+  const shiftY = pad - minY;
+  for (const g of groups) {
+    g.x += shiftX;
+    g.headerX += shiftX;
+    g.cardY += shiftY;
+    g.headerY += shiftY;
+  }
+  const rootX = shiftX - rootW / 2;
+  const rootY = shiftY - rootH / 2;
+  const width = Math.round(maxX - minX + pad * 2);
+  const height = Math.round(maxY - minY + pad * 2);
+
+  const cx = rootX + rootW / 2;
+  const cy = rootY + rootH / 2;
+  const links = groups.map((g) => {
+    const px = g.headerX + g.headerW / 2;
+    const py = g.headerY + hdrH / 2;
+    const a = Math.atan2(py - cy, px - cx);
+    // Leave the cloud at the edge of its own bubble, on the line to the label.
+    const kx = rootW / 2 / Math.max(0.35, Math.abs(Math.cos(a)));
+    const ky = rootH / 2 / Math.max(0.35, Math.abs(Math.sin(a)));
+    const k = Math.min(kx, ky) * 0.92;
+    return { x1: cx + Math.cos(a) * k, y1: cy + Math.sin(a) * k, x2: px, y2: py, hue: g.hue };
+  });
+
+  return { root: { x: rootX, y: rootY, w: rootW, h: rootH }, groups, links, width, height };
 }
