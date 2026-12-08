@@ -140,7 +140,7 @@ function MindMap() {
   /** Zoom around a point of the viewport, so a pinch and a double tap grow where his fingers are. */
   const zoomAt = (next: number, cx: number, cy: number) => {
     const z0 = zoomRef.current;
-    const z = clamp(next, 0.3, 2.5);
+    const z = clamp(next, 0.3, 4);
     if (z === z0) return;
     const p = panRef.current;
     panRef.current = { x: cx - (cx - p.x) * (z / z0), y: cy - (cy - p.y) * (z / z0) };
@@ -157,7 +157,7 @@ function MindMap() {
     const h = box.clientHeight - 32;
     // A small screen keeps the cards at full size and pans: shrinking the whole poster to fit
     // the width is what made it unreadable. It opens on the cloud, at the top of the map.
-    const z = small ? 1 : clamp(Math.min(w / Math.max(laid.width, 1), h / Math.max(laid.height, 1)), 0.3, 1.2);
+    const z = small ? 0.7 : clamp(Math.min(w / Math.max(laid.width, 1), h / Math.max(laid.height, 1)), 0.3, 1.2);
     zoomRef.current = z;
     setZoom(z);
     const overX = box.clientWidth - laid.width * z;
@@ -514,7 +514,7 @@ ${docContext(doc, 220000)}`,
               const [a, b] = two;
               const dist = Math.hypot(a!.x - b!.x, a!.y - b!.y) || 1;
               const ratio = dist / pinch.current.dist;
-              const z = clamp(pinch.current.zoom * ratio, 0.3, 2.5);
+              const z = clamp(pinch.current.zoom * ratio, 0.3, 4);
               const box = boxRef.current!.getBoundingClientRect();
               const cx = (a!.x + b!.x) / 2 - box.left;
               const cy = (a!.y + b!.y) / 2 - box.top;
