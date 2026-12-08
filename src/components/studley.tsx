@@ -490,6 +490,12 @@ export function ErrorNote({ error }: { error: string | null }) {
   return <div className="my-3 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</div>;
 }
 
+/** Something worked but not completely — quieter than an error, and never silent. */
+export function WarnNote({ warn }: { warn: string | null }) {
+  if (!warn) return null;
+  return <div className="my-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">{warn}</div>;
+}
+
 /** Live seconds counter with the current stage, shown while heavy work runs. */
 export function LiveTimer({ active, stage }: { active: boolean; stage?: string | undefined }) {
   const [sec, setSec] = useState(0);

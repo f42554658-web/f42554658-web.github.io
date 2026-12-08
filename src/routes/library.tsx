@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, FileText, Folder, FolderDown, FolderPlus, GraduationCap, HardDriveDownload, Image as ImageIcon, Presentation, Printer, ScrollText, Sparkles, Trash2, Upload, X, Youtube } from "lucide-react";
-import { Btn, ErrorNote, LiveTimer, Md, PageTitle, ReadingSize, SpeakButton, printHtml, useSubjects } from "@/components/studley";
+import { Btn, ErrorNote, LiveTimer, Md, PageTitle, ReadingSize, SpeakButton, WarnNote, printHtml, useSubjects } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { AUTO_EXPLAIN_KEY, docContext, uid, useDocs, writeLocal, type Doc } from "@/lib/store";
 import { extractPdfPages } from "@/lib/pdf";
@@ -25,6 +25,8 @@ function Library() {
   const [busy, setBusy] = useState<string | null>(null);
   const [prog, setProg] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  /** Saved, but not completely: the text is there, the original file is not. */
+  const [warn, setWarn] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [subjects, setSubjects] = useSubjects();
   const [newSub, setNewSub] = useState("");
@@ -93,13 +95,32 @@ function Library() {
     return { id: uid(), title: name, type: isPpt ? "pptx" : "pdf", pages, createdAt: Date.now() };
   };
 
+  /**
+   * Keeps the original file next to the doc. If the device refuses it, say so:
+   * the text still works, but the visual view and the images will not.
+   */
+  const keepOriginal = async (id: string, blob: Blob) => {
+    try {
+      const m = await import("@/lib/filestore");
+      await m.putFile(id, blob);
+    } catch {
+      setWarn(
+        tr(
+          "اتحفظ النص، لكن نسخة الملف الأصلي مش اتخزنت على الجهاز (المساحة غالباً مليانة). هتقدر تذاكر من النص، لكن العرض المرئي والصور مش هيشتغلوا على الملف ده.",
+          "The text was saved, but the original file could not be stored on this device (storage is probably full). You can still study from the text, but the visual view and the images will not work for this file.",
+        ),
+      );
+    }
+  };
+
   const addPdf = async (f: File): Promise<string | null> => {
     setBusy("pdf");
     setErr(null);
+    setWarn(null);
     try {
       const d = await buildDoc(f);
       setDocs((p) => [d, ...p]);
-      import("@/lib/filestore").then((m) => m.putFile(d.id, f)).catch(() => {});
+      await keepOriginal(d.id, f);
       return d.id;
     } catch (e) {
       setErr((e as Error).message);
@@ -112,6 +133,7 @@ function Library() {
   const addImages = async (files: File[]): Promise<string | null> => {
     setBusy("pdf");
     setErr(null);
+    setWarn(null);
     try {
       const imgs: OcrImage[] = [];
       for (let i = 0; i < files.length; i++) {
@@ -130,7 +152,7 @@ function Library() {
       };
       setDocs((p) => [d, ...p]);
       // Keep the prepared slide pictures for the visual tutor / spotter album.
-      import("@/lib/filestore").then((m) => m.putFile(d.id, new Blob([JSON.stringify(imgs)], { type: "application/json" }))).catch(() => {});
+      await keepOriginal(d.id, new Blob([JSON.stringify(imgs)], { type: "application/json" }));
       return d.id;
     } catch (e) {
       setErr((e as Error).message);
@@ -205,7 +227,7 @@ function Library() {
         seenIds.add(f.id);
         seenNames.add(nameKey);
         setDocs((p) => [{ ...d, subject, driveId: f.id }, ...p]);
-        import("@/lib/filestore").then((m) => m.putFile(d.id, file)).catch(() => {});
+        await keepOriginal(d.id, file);
         ok++;
       } catch (e) {
         failed++;
@@ -498,6 +520,7 @@ function Library() {
         </div>
       ) : null}
       <ErrorNote error={err} />
+      <WarnNote warn={warn} />
       {note ? (
         <div className="mt-3 flex items-center gap-2 rounded-2xl border border-border bg-accent p-3 text-sm text-accent-foreground">
           <CheckCircle2 className="h-4 w-4 shrink-0" /> {note}
