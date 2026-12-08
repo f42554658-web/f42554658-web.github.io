@@ -651,7 +651,7 @@ function Tutor() {
             <span className="text-xs text-muted-foreground">{tr("تسأل بصوتك وتسمع الرد، من غير ما تلمس الشاشة.", "Ask with your voice and hear the answer without touching the screen.")}</span>
           )}
         </div>
-        <div className="flex min-w-0 items-end gap-2">
+        <div className="flex min-w-0 flex-wrap items-end gap-2">
         <input ref={imageInput} type="file" accept="image/*" multiple className="sr-only" onChange={(event) => void addImages(event.currentTarget.files)} />
         <textarea
           ref={taRef}
@@ -666,7 +666,7 @@ function Tutor() {
             }
           }}
           placeholder={tr("اكتب سؤالك…", "Type your question…")}
-          className="min-w-0 flex-1 resize-none rounded-2xl border border-input bg-card px-4 py-3"
+          className="min-w-0 flex-1 basis-full resize-none rounded-2xl border border-input bg-card px-4 py-3 sm:basis-0"
         />
         <Btn variant="outline" onClick={() => imageInput.current?.click()} disabled={imageBusy || images.length >= 4} className="h-auto shrink-0 px-3" title={tr("إرفاق صورة", "Attach image")}><ImagePlus className="h-5 w-5" /></Btn>
         <Btn variant="outline" onClick={() => (live ? stopLive() : void startLive())} disabled={imageBusy} className={`h-auto shrink-0 px-3 ${live ? "border-destructive text-destructive" : ""}`} title={live ? tr("إيقاف مشاركة الشاشة", "Stop sharing your screen") : tr("شارك شاشتك لايف", "Share your screen live")}><ScreenShare className="h-5 w-5" /></Btn>
