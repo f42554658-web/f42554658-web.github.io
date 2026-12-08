@@ -97,6 +97,9 @@ function MindMap() {
   // The map always draws the desktop composition, on every device. A small screen pans the
   // map instead of getting a squeezed version of it: `small` only changes how the view opens.
   const [small, setSmall] = useState(false);
+  // The frame's real size. The fit waits for it: measuring a box that has not been laid out
+  // yet is what left the map at 100% and cut off on the right of the frame.
+  const [boxSize, setBoxSize] = useState({ w: 0, h: 0 });
   const innerRef = useRef<HTMLDivElement | null>(null);
   // The map itself, without the pan and zoom wrapper: what an export must capture.
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -174,9 +177,13 @@ function MindMap() {
     const el = boxRef.current;
     if (!el || typeof ResizeObserver === "undefined") {
       setSmall(typeof window !== "undefined" && window.innerWidth < 768);
+      setBoxSize({ w: el?.clientWidth ?? window.innerWidth, h: el?.clientHeight ?? window.innerHeight });
       return;
     }
-    const measure = () => setSmall(el.clientWidth < 620);
+    const measure = () => {
+      setSmall(el.clientWidth < 620);
+      setBoxSize({ w: el.clientWidth, h: el.clientHeight });
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -209,13 +216,13 @@ function MindMap() {
   // under his thumb — so the fit runs once per file, not on every layout change.
   const fittedFor = useRef<string>("");
   useEffect(() => {
-    if (!laid || !docId) return;
-    const key = `${docId}:desktop`;
+    if (!laid || !docId || boxSize.w === 0 || boxSize.h === 0) return;
+    const key = `${docId}:${small ? "small" : "wide"}`;
     if (fittedFor.current === key) return;
     fittedFor.current = key;
-    const id = requestAnimationFrame(() => fit());
-    return () => cancelAnimationFrame(id);
-  }, [laid, docId]);
+    fit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [laid, docId, boxSize.w, boxSize.h, small]);
 
   const gen = async () => {
     if (!doc) return;
