@@ -1,0 +1,161 @@
+import { geminiJSON } from "@/lib/gemini";
+import type { Doc } from "@/lib/store";
+import { fmtTime, secOf, type Seg } from "@/lib/dedupe";
+
+export { cleanSegments, fmtTime, secOf, type Seg } from "@/lib/dedupe";
+
+export type Chunk = { blob: Blob; start: number; index: number; total: number };
+
+/**
+ * Six minutes per request. Long enough for the model to keep the thread of the lecture,
+ * short enough that it never loses its place and starts repeating what it already wrote.
+ */
+const CHUNK_SEC = 360;
+/** Two seconds of overlap so a word cut at the boundary is heard whole in one of the two chunks. */
+const OVERLAP_SEC = 2;
+const RATE = 16000;
+
+const b64 = (b: Blob) =>
+  new Promise<string>((ok, bad) => {
+    const r = new FileReader();
+    r.onload = () => ok((r.result as string).split(",")[1]!);
+    r.onerror = () => bad(new Error("read failed"));
+    r.readAsDataURL(b);
+  });
+
+/** Decode the recording once, then cut it into overlapping mono 16 kHz MP3 chunks the model can finish in one go. */
+export async function chunkAudio(file: File, onProgress?: (done: number, total: number) => void): Promise<{ chunks: Chunk[]; duration: number }> {
+  const ctx = new AudioContext();
+  const buf = await ctx.decodeAudioData(await file.arrayBuffer());
+  void ctx.close();
+  const { Mp3Encoder } = await import("@breezystack/lamejs");
+  const total = Math.max(1, Math.ceil(buf.duration / CHUNK_SEC));
+  const chunks: Chunk[] = [];
+  for (let i = 0; i < total; i += 1) {
+    const start = i * CHUNK_SEC;
+    const end = Math.min(buf.duration, start + CHUNK_SEC + (i < total - 1 ? OVERLAP_SEC : 0));
+    const len = Math.max(1, Math.round((end - start) * RATE));
+    const off = new OfflineAudioContext(1, len, RATE);
+    const src = off.createBufferSource();
+    src.buffer = buf;
+    src.connect(off.destination);
+    src.start(0, start, end - start);
+    const pcm = (await off.startRendering()).getChannelData(0);
+    const enc = new Mp3Encoder(1, RATE, 32);
+    const block = 1152 * 20;
+    const out: BlobPart[] = [];
+    const i16 = new Int16Array(block);
+    for (let k = 0; k < pcm.length; k += block) {
+      const n = Math.min(block, pcm.length - k);
+      for (let j = 0; j < n; j += 1) {
+        const s = Math.max(-1, Math.min(1, pcm[k + j]!));
+        i16[j] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      }
+      const mp3 = enc.encodeBuffer(i16.subarray(0, n));
+      if (mp3.length) out.push(new Uint8Array(mp3));
+    }
+    const tail = enc.flush();
+    if (tail.length) out.push(new Uint8Array(tail));
+    chunks.push({ blob: new Blob(out, { type: "audio/mpeg" }), start, index: i, total });
+    onProgress?.(i + 1, total);
+  }
+  return { chunks, duration: buf.duration };
+}
+
+/** Transcribe one chunk. Times come back counted from the start of the chunk. */
+export async function transcribeChunk(chunk: Chunk, opts: { glossary?: string; lang: string }): Promise<Seg[]> {
+  const data = await b64(chunk.blob);
+  const r = await geminiJSON<{ segments: Seg[] }>({
+    contents: [
+      {
+        role: "user",
+        parts: [
+          { inline_data: { mime_type: "audio/mpeg", data } },
+          {
+            text: `Transcribe this audio VERBATIM: every word the speaker says, in the language he speaks (Egyptian Arabic, with English medical terms as spoken).
+RULES
+- Go through the clip once, in order, from its first second to its last. Every stretch of audio is written exactly once.
+- Never write a sentence, paragraph or idea twice. If you notice you already wrote something, do not write it again.
+- No summarising, no skipping ahead, no filling gaps with what you expect him to say.
+- Write medical terms, drug names and English terms in their standard spelling.${opts.glossary ? ` If a word sounds like one of these terms from the course material, write it exactly like this: ${opts.glossary}.` : ""}
+- Split into paragraphs of roughly 30-60 seconds.
+- Times are mm:ss counted from the start of THIS clip (0:00 = the first second of the clip).
+Return JSON {"segments":[{"time":"mm:ss","text":"..."}]} and nothing else.`,
+          },
+        ],
+      },
+    ],
+  });
+  return (r.segments ?? []).filter((s) => s && typeof s.text === "string" && s.text.trim().length > 0);
+}
+
+/** Terms the material itself spells, so mis-heard medical words and drug names land on the right spelling. */
+export function glossaryFrom(doc: Doc | undefined): string {
+  if (!doc) return "";
+  const stop = new Set([
+    "the", "and", "for", "with", "from", "that", "this", "are", "was", "were", "have", "has", "not", "but", "you", "your",
+    "can", "will", "may", "its", "his", "her", "they", "them", "then", "than", "into", "when", "which", "what", "how", "also",
+    "page", "figure", "table", "chapter", "lecture", "slide", "slides", "https", "www", "com", "org", "edu", "pdf",
+  ]);
+  const count = new Map<string, number>();
+  for (const page of doc.pages) {
+    for (const m of page.matchAll(/\b[A-Za-z][A-Za-z-]{3,}\b/g)) {
+      const w = m[0];
+      if (stop.has(w.toLowerCase())) continue;
+      count.set(w, (count.get(w) ?? 0) + 1);
+    }
+  }
+  return [...count.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 120)
+    .map(([w]) => w)
+    .join(", ");
+}
+
+export type Point = { point: string; time?: string; page?: number; why?: string; quote?: string };
+export type LectureReport = {
+  summary: string;
+  emphasis: Point[];
+  examComing: Point[];
+  notComing: Point[];
+  focus: { topic: string; page?: number; time?: string; why: string }[];
+  skipped: { topic: string; page?: number }[];
+  notes: { note: string; page?: number; time?: string }[];
+  clues: { clue: string; time?: string; page?: number }[];
+  timeline: { time: string; page?: number; topic: string }[];
+};
+
+const langHintText = (lang: string) =>
+  lang === "ar"
+    ? "اكتب كل النصوص بالعربي المصري زي ما الدكتور قالها، والمصطلحات الإنجليزية تسيبها إنجليزي."
+    : "Write in the language the lecturer spoke, keeping English terms in English.";
+
+/** Second pass, on text only: what he stressed, what he said is coming in the exam, and what is not. */
+export async function buildReport(transcript: Seg[], material: string, lang: string): Promise<LectureReport> {
+  const text = transcript.map((s) => `[${s.time}] ${s.text}`).join("\n");
+  return geminiJSON<LectureReport>({
+    contents: `Below is the verbatim transcript of a university lecture, with [mm:ss] timestamps${material ? ", then the course material with [Page N] markers" : ""}.
+
+Read the whole transcript, then return JSON:
+{"summary":"3-5 lines on what the lecture covered",
+ "emphasis":[{"point":"what the doctor stressed or warned about","time":"mm:ss","page":0,"why":"repeated / spent long on it / raised his voice / said 'important'"}],
+ "examComing":[{"point":"what he said is coming in the exam","time":"mm:ss","page":0,"quote":"his own words"}],
+ "notComing":[{"point":"what he said is not coming, or is read-only","time":"mm:ss","page":0,"quote":"his own words"}],
+ "focus":[{"topic":"","page":0,"time":"mm:ss","why":"repeated / long explanation / emphasised"}],
+ "skipped":[{"topic":"","page":0}],
+ "notes":[{"note":"explanation, example or formula he said that is not in the material","page":0,"time":"mm:ss"}],
+ "clues":[{"clue":"explicit or implicit exam hint, quoted","time":"mm:ss","page":0}],
+ "timeline":[{"time":"mm:ss","page":0,"topic":""}]}
+
+RULES
+- Everything comes from what was SAID in the transcript. Never add your own knowledge, never invent a hint, never present the material as if he said it.
+- examComing and notComing are only for what he actually said about the exam. If he said nothing about the exam, return empty arrays rather than guessing.
+- Quote his words (in the language he spoke) in "quote".
+- Page numbers only from the material; leave page out when the material does not cover it.
+- Times must be timestamps that exist in the transcript.
+${langHintText(lang)}
+
+TRANSCRIPT:
+${text}${material ? `\n\nMATERIAL:\n${material}` : ""}`,
+  });
+}

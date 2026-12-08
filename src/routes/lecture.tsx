@@ -3,12 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { FileAudio, Pause, Play, RotateCcw, RotateCw, Layers, PenLine, Printer, Trash2 } from "lucide-react";
 import { Btn, DocPicker, ErrorNote, LiveTimer, PageTitle, printHtml } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { docContext, KEYS, logActivity, readLocal, uid, useDocs, writeLocal, type Card } from "@/lib/store";
+import { docContext, KEYS, logActivity, readLocal, uid, useDocs, writeLocal, type Card, type Doc } from "@/lib/store";
 import { geminiJSON, langHint } from "@/lib/gemini";
 import { setJob } from "@/lib/examstyle";
 import { newCard } from "@/lib/srs";
 import { meta } from "@/lib/meta";
-import { compressAudio, SAFE_BYTES } from "@/lib/audio-compress";
+import { buildReport, chunkAudio, cleanSegments, fmtTime, glossaryFrom, secOf, transcribeChunk, type Chunk, type Seg } from "@/lib/lecture";
 import { getFile, putFile, delFile } from "@/lib/filestore";
 
 export const Route = createFileRoute("/lecture")({
@@ -16,8 +16,13 @@ export const Route = createFileRoute("/lecture")({
   component: Lecture,
 });
 
+type Point = { point: string; time?: string; page?: number; why?: string; quote?: string };
 type Report = {
   summary: string;
+  /** What he stressed or warned about, what he said is coming in the exam, and what he said is not. */
+  emphasis?: Point[];
+  examComing?: Point[];
+  notComing?: Point[];
   focus: { topic: string; page?: number; time?: string; why: string }[];
   skipped: { topic: string; page?: number }[];
   notes: { note: string; page?: number; time?: string }[];
@@ -29,7 +34,20 @@ const LECT_KEY = "studley.lectures";
 const MAX = 300 * 1024 * 1024;
 const toSec = (t?: string) => { if (!t) return NaN; const p = t.split(":").map(Number); return p.reduce((a, b) => a * 60 + b, 0); };
 
-const toB64 = (f: File) => new Promise<string>((ok, bad) => { const r = new FileReader(); r.onerror = () => bad(new Error("read failed")); r.onload = () => ok((r.result as string).split(",")[1]!); r.readAsDataURL(f); });
+/**
+ * Transcribe the recording chunk by chunk, then stitch it back into one timeline.
+ * Each chunk is a few minutes, so the model finishes every stretch of audio once, in order.
+ */
+async function transcribeAll(chunks: Chunk[], doc: Doc | undefined, lang: string, onPart: (i: number, total: number) => void): Promise<Seg[]> {
+  const glossary = glossaryFrom(doc);
+  const segs: Seg[] = [];
+  for (const c of chunks) {
+    onPart(c.index + 1, c.total);
+    const part = await transcribeChunk(c, { glossary, lang });
+    for (const s of part) segs.push({ time: fmtTime(c.start + (Number.isNaN(secOf(s.time)) ? 0 : secOf(s.time))), text: s.text });
+  }
+  return cleanSegments(segs);
+}
 
 function Lecture() {
   const { lang, tr, t } = useI18n();
@@ -49,25 +67,19 @@ function Lecture() {
     setBusy(true); setErr(null); setMsg("");
     setJob({ title: tr("تحليل المحاضرة", "Lecture"), prog: "…", to: "/lecture" });
     try {
-      let audio: File = file;
-      if (file.size > SAFE_BYTES) {
-        setMsg(tr("جارٍ ضغط التسجيل على جهازك…", "Compressing recording locally…"));
-        audio = await compressAudio(file, (p) => setMsg(tr(`جارٍ ضغط التسجيل على جهازك… ${Math.round(p * 100)}%`, `Compressing… ${Math.round(p * 100)}%`)));
-        setMsg(tr(`اتضغط من ${(file.size / 1048576).toFixed(1)}MB إلى ${(audio.size / 1048576).toFixed(1)}MB — جارٍ التحليل…`, `Compressed to ${(audio.size / 1048576).toFixed(1)}MB — analysing…`));
-        if (audio.size > SAFE_BYTES * 1.4) throw new Error(tr("التسجيل طويل جداً حتى بعد الضغط — قسّمه لجزئين.", "Still too long after compression — split it."));
-      }
-      const data = await toB64(audio);
-      const report = await geminiJSON<Report>({
-        contents: [{ role: "user", parts: [
-          { inline_data: { mime_type: audio.type || "audio/mpeg", data } },
-          { text: `This is a recorded university lecture${doc ? " and below is the matching course material with [Page N] markers (slides = pages)" : ""}. FIRST listen: if the audio has no clear intelligible human speech (silence, noise, music, unintelligible), return exactly {"no_speech":true} and nothing else. Everything (summary, focus, notes, clues, timeline) must come ONLY from what is actually SAID in the audio — never summarise the slides/material on their own; use the material only to map page numbers. Cross-reference what the lecturer SAID with the material. Return JSON {"summary":"3-5 lines","focus":[{"topic","page","time":"mm:ss","why":"repeated / long explanation / emphasised tone"}],"skipped":[{"topic","page"}] (slides passed quickly or said 'read only'/'not included'),"notes":[{"note":"explanation/example/formula the lecturer said that is NOT in the material","page","time"}],"clues":[{"clue":"explicit or implicit exam hint, quote it","time","page"}],"timeline":[{"time","page","topic"}]}. Use page numbers only from the material. ${langHint(lang)}${doc ? `\n\n${docContext(doc, 300000)}` : ""}` },
-        ] }],
-      });
-      if ((report as unknown as { no_speech?: boolean }).no_speech || !report.summary) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
-      const s: Saved = { id: uid(), title: file.name.replace(/[-_ ]\(?1\)?(?=\.[^.]+$)/, ""), docId, createdAt: Date.now(), report };
+      setMsg(tr("بجهّز التسجيل…", "Preparing the recording…"));
+      const { chunks } = await chunkAudio(file, (d, t) => setMsg(tr(`بجهّز التسجيل… ${d}/${t}`, `Preparing the recording… ${d}/${t}`)));
+      const transcript = await transcribeAll(chunks, doc, lang, (i, t) =>
+        setMsg(tr(`بيفرّغ الجزء ${i} من ${t}…`, `Transcribing part ${i} of ${t}…`)),
+      );
+      if (!transcript.length) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
+      setMsg(tr("بيقرا المحاضرة ويحدد المهم…", "Reading the lecture for what matters…"));
+      const report = await buildReport(transcript, doc ? docContext(doc, 300000) : "", lang);
+      if (!report.summary) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
+      const s: Saved = { id: uid(), title: file.name.replace(/[-_ ]\(?1\)?(?=\.[^.]+$)/, ""), docId, createdAt: Date.now(), report, transcript };
       const all = [s, ...readLocal<Saved[]>(LECT_KEY, [])].slice(0, 30);
       writeLocal(LECT_KEY, all); setSaved(all); setCur(s); logActivity("msgs");
-      await putFile(`lecture:${s.id}`, audio).catch(() => {}); setMsg("");
+      await putFile(`lecture:${s.id}`, file).catch(() => {}); setMsg("");
       setJob({ title: tr("المحاضرة جاهزة", "Lecture ready"), prog: "", to: "/lecture", done: true });
     } catch (e) { setErr((e as Error).message); setJob({ title: tr("فشل تحليل المحاضرة", "Lecture failed"), prog: "", to: "/lecture", error: (e as Error).message }); } finally { setBusy(false); }
   };
@@ -93,7 +105,16 @@ function Lecture() {
   const tm = (x?: string) => (x ? <button onClick={() => jump(x)} disabled={!src} className="ms-1 rounded-md bg-secondary px-1.5 font-mono text-xs text-primary hover:bg-primary hover:text-primary-foreground disabled:opacity-60">▶ {x}</button> : null);
   const activeIdx = cur ? cur.report.timeline.reduce((a, x, i) => (toSec(x.time) <= now ? i : a), -1) : -1;
 
-  const toMd = (r: Report) => `## ${tr("الملخص", "Summary")}\n${r.summary}\n\n## 🎯 ${tr("نقاط التركيز", "High focus")}\n| ${tr("الموضوع", "Topic")} | ${tr("الصفحة", "Page")} | ${tr("التوقيت", "Time")} | ${tr("السبب", "Why")} |\n|---|---|---|---|\n${r.focus.map((x) => `| ${x.topic} | ${x.page ?? ""} | ${x.time ?? ""} | ${x.why} |`).join("\n")}\n\n## ⏭️ ${tr("ما تم تجاوزه", "Skipped")}\n${r.skipped.map((x) => `- ${x.topic}${pg(x.page)}`).join("\n")}\n\n## 💡 ${tr("ملاحظات الدكتور خارج السلايدات", "Lecturer extra notes")}\n| ${tr("الملاحظة", "Note")} | ${tr("الصفحة", "Page")} | ${tr("التوقيت", "Time")} |\n|---|---|---|\n${r.notes.map((x) => `| ${x.note} | ${x.page ?? ""} | ${x.time ?? ""} |`).join("\n")}\n\n## ⚠️ ${tr("تلميحات الامتحان", "Exam clues")}\n${r.clues.map((x) => `- ${x.clue}${pg(x.page)}${x.time ? ` ⏱️ ${x.time}` : ""}`).join("\n")}\n\n## ⏱️ ${tr("الخط الزمني", "Timeline")}\n| ${tr("التوقيت", "Time")} | ${tr("الصفحة", "Page")} | ${tr("الموضوع", "Topic")} |\n|---|---|---|\n${r.timeline.map((x) => `| ${x.time} | ${x.page ?? ""} | ${x.topic} |`).join("\n")}`;
+  const toMd = (r: Report) => `## ${tr("الملخص", "Summary")}\n${r.summary}\n\n## 🎯 ${tr("نقاط التركيز", "High focus")}\n| ${tr("الموضوع", "Topic")} | ${tr("الصفحة", "Page")} | ${tr("التوقيت", "Time")} | ${tr("السبب", "Why")} |\n|---|---|---|---|\n${r.focus.map((x) => `| ${x.topic} | ${x.page ?? ""} | ${x.time ?? ""} | ${x.why} |`).join("\n")}\n\n## 🎯 ${tr("اللي ركّز عليه ونبّه عليه", "Stressed and warned about")}
+${(r.emphasis ?? []).map((x) => `- ${x.point}${pg(x.page)}${x.time ? ` ⏱️ ${x.time}` : ""}${x.why ? ` — ${x.why}` : ""}`).join("\n")}
+
+## 📌 ${tr("قال إنه جاي في الامتحان", "Said it is coming in the exam")}
+${(r.examComing ?? []).map((x) => `- ${x.point}${pg(x.page)}${x.time ? ` ⏱️ ${x.time}` : ""}${x.quote ? ` — «${x.quote}»` : ""}`).join("\n")}
+
+## 🚫 ${tr("قال إنه مش جاي", "Said it is not coming")}
+${(r.notComing ?? []).map((x) => `- ${x.point}${pg(x.page)}${x.time ? ` ⏱️ ${x.time}` : ""}${x.quote ? ` — «${x.quote}»` : ""}`).join("\n")}
+
+## ⏭️ ${tr("ما تم تجاوزه", "Skipped")}\n${r.skipped.map((x) => `- ${x.topic}${pg(x.page)}`).join("\n")}\n\n## 💡 ${tr("ملاحظات الدكتور خارج السلايدات", "Lecturer extra notes")}\n| ${tr("الملاحظة", "Note")} | ${tr("الصفحة", "Page")} | ${tr("التوقيت", "Time")} |\n|---|---|---|\n${r.notes.map((x) => `| ${x.note} | ${x.page ?? ""} | ${x.time ?? ""} |`).join("\n")}\n\n## ⚠️ ${tr("تلميحات الامتحان", "Exam clues")}\n${r.clues.map((x) => `- ${x.clue}${pg(x.page)}${x.time ? ` ⏱️ ${x.time}` : ""}`).join("\n")}\n\n## ⏱️ ${tr("الخط الزمني", "Timeline")}\n| ${tr("التوقيت", "Time")} | ${tr("الصفحة", "Page")} | ${tr("الموضوع", "Topic")} |\n|---|---|---|\n${r.timeline.map((x) => `| ${x.time} | ${x.page ?? ""} | ${x.topic} |`).join("\n")}`;
 
   const toCards = () => {
     if (!cur) return;
@@ -165,6 +186,21 @@ function Lecture() {
             </div>
           )}
           <Section title={tr("الملخص", "Summary")}><p>{r.summary}</p></Section>
+          {(r.emphasis?.length ?? 0) > 0 && (
+            <Section title={`🎯 ${tr("اللي ركّز عليه ونبّه عليه", "Stressed and warned about")}`}>
+              {r.emphasis!.map((x, i) => <li key={i}><b>{x.point}</b>{pg(x.page)}{tm(x.time)}{x.why ? <span className="text-muted-foreground"> — {x.why}</span> : null}</li>)}
+            </Section>
+          )}
+          {(r.examComing?.length ?? 0) > 0 && (
+            <Section title={`📌 ${tr("قال إنه جاي في الامتحان", "Said it is coming in the exam")}`}>
+              {r.examComing!.map((x, i) => <li key={i}><b>{x.point}</b>{pg(x.page)}{tm(x.time)}{x.quote ? <span className="text-muted-foreground"> — «{x.quote}»</span> : null}</li>)}
+            </Section>
+          )}
+          {(r.notComing?.length ?? 0) > 0 && (
+            <Section title={`🚫 ${tr("قال إنه مش جاي", "Said it is not coming")}`}>
+              {r.notComing!.map((x, i) => <li key={i}><b>{x.point}</b>{pg(x.page)}{tm(x.time)}{x.quote ? <span className="text-muted-foreground"> — «{x.quote}»</span> : null}</li>)}
+            </Section>
+          )}
           <Section title={`🎯 ${tr("ركّز عليها الدكتور", "High focus")}`}>{r.focus.map((x, i) => <li key={i}><b>{x.topic}</b>{pg(x.page)}{tm(x.time)} — <span className="text-muted-foreground">{x.why}</span></li>)}</Section>
           <Section title={`⏭️ ${tr("عدّاها / قراءة فقط", "Skipped")}`}>{r.skipped.map((x, i) => <li key={i}>{x.topic}{pg(x.page)}</li>)}</Section>
           <Section title={`💡 ${tr("ملاحظات قالها ومش في السلايدات", "Extra notes")}`}>{r.notes.map((x, i) => <li key={i}>{x.note}{pg(x.page)}{tm(x.time)}</li>)}</Section>
@@ -177,25 +213,23 @@ function Lecture() {
 }
 
 function Transcript({ cur, busy, jump, now, onSave }: { cur: Saved; busy: boolean; jump: (t?: string) => void; now: number; onSave: (t: { time: string; text: string }[]) => void }) {
-  const { tr } = useI18n();
+  const { tr, lang } = useI18n();
   const [work, setWork] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const tx = cur.transcript;
+  const [docs] = useDocs();
+  const [prog, setProg] = useState("");
   const run = async () => {
-    setWork(true); setErr(null);
+    setWork(true); setErr(null); setProg("");
     try {
       const b = await getFile(`lecture:${cur.id}`);
       if (!b) throw new Error(tr("التسجيل غير محفوظ على هذا الجهاز", "Recording not stored on this device"));
-      const data = await toB64(b as File);
-      const r = await geminiJSON<{ segments: { time: string; text: string }[] }>({
-        contents: [{ role: "user", parts: [
-          { inline_data: { mime_type: b.type || "audio/mpeg", data } },
-          { text: `Transcribe this lecture VERBATIM, every word the speaker says, in the original spoken language (Egyptian Arabic / English terms as spoken). Split into paragraphs of ~30-60 seconds, each starting with its timestamp mm:ss. Return JSON {"segments":[{"time":"mm:ss","text":"..."}]}.` },
-        ] }],
-      });
-      onSave(r.segments ?? []);
-    } catch (e) { setErr((e as Error).message); } finally { setWork(false); }
+      const { chunks } = await chunkAudio(b as File, (d, t) => setProg(`${d}/${t}`));
+      const segs = await transcribeAll(chunks, docs.find((d) => d.id === cur.docId), lang, (i, t) => setProg(`${i}/${t}`));
+      if (!segs.length) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
+      onSave(segs);
+    } catch (e) { setErr((e as Error).message); } finally { setWork(false); setProg(""); }
   };
   const all = tx?.map((s) => `[${s.time}] ${s.text}`).join("\n\n") ?? "";
   const download = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([all], { type: "text/plain" })); a.download = `${cur.title}-transcript.txt`; a.click(); };
@@ -205,7 +239,7 @@ function Transcript({ cur, busy, jump, now, onSave }: { cur: Saved; busy: boolea
     <div className="rounded-2xl border border-border bg-card p-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h3 className="font-bold">🎙️ {tr("التفريغ الحرفي الكامل", "Full transcript")}</h3>
-        <Btn variant="outline" onClick={run} disabled={work || busy}>{work ? <LiveTimer active stage={tr("بيفرّغ كلام الدكتور…", "Transcribing…")} /> : tx ? tr("إعادة التفريغ", "Re-transcribe") : tr("فرّغ المحاضرة كلمة بكلمة", "Transcribe verbatim")}</Btn>
+        <Btn variant="outline" onClick={run} disabled={work || busy}>{work ? <LiveTimer active stage={`${tr("بيفرّغ كلام الدكتور…", "Transcribing…")} ${prog}`} /> : tx ? tr("إعادة التفريغ", "Re-transcribe") : tr("فرّغ المحاضرة كلمة بكلمة", "Transcribe verbatim")}</Btn>
         {tx && <><Btn variant="ghost" onClick={() => void navigator.clipboard.writeText(all)}>{tr("نسخ", "Copy")}</Btn><Btn variant="ghost" onClick={download}>{tr("تحميل .txt", "Download .txt")}</Btn></>}
       </div>
       <ErrorNote error={err} />
