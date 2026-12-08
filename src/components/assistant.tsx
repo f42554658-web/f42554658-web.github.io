@@ -280,7 +280,7 @@ Otherwise return {"say":"one short honest line saying you cannot do that from he
       </button>
 
       {open ? (
-        <div className="fixed inset-x-3 bottom-36 z-40 max-h-[70vh] overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+        <div className="fixed inset-x-3 bottom-32 z-40 max-h-[68vh] overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
           <div className="flex items-center gap-2 border-b border-border px-3 py-2">
             <Sparkles className="h-4 w-4 text-primary" />
             <span className="text-sm font-bold">{tr("مساعد ستادي", "Studley assistant")}</span>
@@ -292,7 +292,7 @@ Otherwise return {"say":"one short honest line saying you cannot do that from he
               {tr("محادثة جديدة", "New chat")}
             </button>
           </div>
-          <div className="max-h-[42vh] space-y-2 overflow-y-auto px-3 py-2 text-sm">
+          <div className="max-h-[40vh] space-y-2 overflow-y-auto overflow-x-hidden px-3 py-2 text-sm">
             {!thread.turns.length ? (
               <p className="text-muted-foreground">
                 {tr("قولي عايز إيه: «اعملي امتحان من محاضرة ٣»، «اعملي فلاش كاردز»، «لخص الملف ده».", 'Say what you want: "make an exam from lecture 3", "make flashcards", "summarise this file".')}
@@ -300,15 +300,15 @@ Otherwise return {"say":"one short honest line saying you cannot do that from he
             ) : null}
             {thread.turns.map((t, i) => (
               <div key={i} className={t.role === "user" ? "text-end" : ""}>
-                <div className={`inline-block max-w-[92%] whitespace-pre-wrap rounded-xl px-3 py-2 ${t.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted"}`}>{t.text}</div>
+                <div className={`inline-block max-w-[92%] whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-start rounded-xl px-3 py-2 ${t.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted"}`}>{t.text}</div>
               </div>
             ))}
             {status ? <p className="text-xs text-primary">{status}</p> : null}
           </div>
           {recentLog.length ? (
-            <div className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">
+            <div className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground break-words">
               {recentLog.map((l, i) => (
-                <span key={i} className="me-2">
+                <span key={i} className="me-2 inline-block max-w-full">
                   {l.ok ? "✅" : "⚠️"} {l.intent} — {l.docTitle}
                   {l.count ? ` (${l.count})` : ""}
                 </span>
