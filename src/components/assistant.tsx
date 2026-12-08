@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Sparkles, X, Send } from "lucide-react";
 import { docContext, KEYS, readLocal, uid, useDocs, writeLocal, type Card, type Doc } from "@/lib/store";
 import { geminiJSON, langHint } from "@/lib/gemini";
+import { runJob } from "@/lib/jobs";
 import { newCard } from "@/lib/srs";
 import { useI18n } from "@/lib/i18n";
 
@@ -74,9 +75,17 @@ RULES: choose a docId that exists in the files list; if he named a subject or fi
 
       if (action.type === "cards") {
         if (!pick) throw new Error(tr("مفيش ملفات في المكتبة لسه.", "There are no files in the library yet."));
-        setStatus(tr(`بجهّز كروت من «${pick.title}»…`, `Building cards from "${pick.title}"…`));
-        const r = await geminiJSON<{ cards: { front: string; back: string; page?: number }[] }>({
-          contents: `Write ${Math.min(20, Math.max(5, action.count ?? 10))} exam-focused flashcards from this material, one idea each, short question on the front, exact answer on the back, page from the [Page N] markers. Return JSON {"cards":[{"front","back","page"}]}. ${langHint(lang)}\n\n${docContext(pick, 120000)}`,
+        // Runs in the job runner, so leaving the page does not stop it; the pill shows it everywhere.
+        const r = await runJob({
+          title: tr("كروت من ", "Cards from ") + pick.title,
+          to: "/flashcards",
+          run: async (progress) => {
+            progress(tr("بجهّز الكروت…", "Building cards…"));
+            setStatus(tr(`بجهّز كروت من «${pick.title}»…`, `Building cards from "${pick.title}"…`));
+            return geminiJSON<{ cards: { front: string; back: string; page?: number }[] }>({
+              contents: `Write ${Math.min(20, Math.max(5, action.count ?? 10))} exam-focused flashcards from this material, one idea each, short question on the front, exact answer on the back, page from the [Page N] markers. Return JSON {"cards":[{"front","back","page"}]}. ${langHint(lang)}\n\n${docContext(pick, 120000)}`,
+            });
+          },
         });
         const fresh = (r.cards ?? []).filter((c) => c && c.front && c.back);
         if (!fresh.length) throw new Error(tr("مقدرتش أطلع كروت من الملف ده.", "Could not build cards from that file."));
@@ -86,9 +95,16 @@ RULES: choose a docId that exists in the files list; if he named a subject or fi
         nav({ to: "/flashcards" });
       } else if (action.type === "summary") {
         if (!pick) throw new Error(tr("مفيش ملفات في المكتبة لسه.", "There are no files in the library yet."));
-        setStatus(tr(`بيكتب ملخص «${pick.title}»…`, `Summarising "${pick.title}"…`));
-        const r = await geminiJSON<{ summary: string }>({
-          contents: `Summarise this material for exam revision in 5-8 lines, with page numbers where it matters. Return JSON {"summary":"..."}. ${langHint(lang)}\n\n${docContext(pick, 140000)}`,
+        const r = await runJob({
+          title: tr("ملخص ", "Summary of ") + pick.title,
+          to: "/tutor",
+          run: async (progress) => {
+            progress(tr("بيكتب الملخص…", "Writing the summary…"));
+            setStatus(tr(`بيكتب ملخص «${pick.title}»…`, `Summarising "${pick.title}"…`));
+            return geminiJSON<{ summary: string }>({
+              contents: `Summarise this material for exam revision in 5-8 lines, with page numbers where it matters. Return JSON {"summary":"..."}. ${langHint(lang)}\n\n${docContext(pick, 140000)}`,
+            });
+          },
         });
         if (!r.summary) throw new Error(tr("مقدرتش ألخص الملف ده.", "Could not summarise that file."));
         const all = readLocal<Doc[]>(KEYS.docs, []);
