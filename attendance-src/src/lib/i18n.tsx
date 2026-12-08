@@ -202,6 +202,10 @@ const dict = {
   sync_online: { ar: "متصل — تمت المزامنة", en: "Online — synced" },
   sync_syncing: { ar: "جاري المزامنة…", en: "Syncing…" },
   sync_offline: { ar: "بدون اتصال — يعمل محلياً", en: "Offline — local only" },
+  sync_synced_at: { ar: "تمت المزامنة", en: "Synced" },
+  sync_never: { ar: "لم تتم المزامنة بعد", en: "Not synced yet" },
+  sync_error: { ar: "تعذرت المزامنة", en: "Sync failed" },
+  sync_retry: { ar: "اضغط لإعادة المحاولة", en: "tap to retry" },
 };
 
 type Key = keyof typeof dict;

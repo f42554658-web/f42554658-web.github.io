@@ -224,6 +224,7 @@ async function pushPortal(
     rows.push({ portal_id: portal, store: t.store, record_id: t.id, payload: {}, updated_at: t.at, deleted: true });
   }
   if (rows.length) {
+    lastPushAt = Date.now();
     const { error } = await client.from("portal_data").upsert(rows, { onConflict: "portal_id,store,record_id" });
     if (error) throw new Error(error.message);
   }
@@ -254,6 +255,16 @@ async function pullPortals(portals: PortalId[], client: DataClient = portalDb())
       .limit(1000);
     if (error) throw new Error(error.message);
     if (!data || !data.length) continue;
+    // One index read for the whole page instead of one per scan row.
+    const scansBySession = new Map<string, any[]>();
+    if (data.some((r: any) => r.store === "scans" && !r.deleted)) {
+      for (const sc of (await db.getAll("scans")) as any[]) {
+        if (!sc?.sessionId) continue;
+        const list = scansBySession.get(sc.sessionId) ?? [];
+        list.push(sc);
+        scansBySession.set(sc.sessionId, list);
+      }
+    }
     for (const row of data) {
       const store = row.store as StoreName;
       try {
@@ -275,7 +286,7 @@ async function pullPortals(portals: PortalId[], client: DataClient = portalDb())
             const sessionId = payload.sessionId;
             const studentId = payload.studentId;
             if (sessionId && studentId) {
-              const same = ((await db.getAllFromIndex("scans", "by-session", sessionId)) as any[])
+              const same = (scansBySession.get(sessionId) ?? [])
                 .filter((s) => s.studentId === studentId && s.id !== row.record_id);
               if (same.length) {
                 const other = same[0];
@@ -311,11 +322,16 @@ async function pullPortals(portals: PortalId[], client: DataClient = portalDb())
               row.payload = { ...p2, endedAt: Math.min(Number(p2.endedAt ?? closedAt), closedAt) };
             }
           }
-          // Skip if local is newer (last-writer-wins by client updated_at)
+          // Skip if local is newer (last-writer-wins by client updated_at), and
+          // skip rows this device already holds at the same version: re-writing
+          // them on every pull was most of a seven-second cycle.
           const local: any = await db.get(store as any, row.record_id);
           const localUpd = Number(local?.updatedAt ?? 0);
           if (localUpd > Number(row.updated_at)) continue;
-          await db.put(store as any, { ...(row.payload as any), portalId: portal });
+          const p3: any = row.payload ?? {};
+          const closeFix = store === "sessions" && Number(p3.endedAt ?? 0) !== Number(local?.endedAt ?? 0);
+          if (local && localUpd === Number(row.updated_at) && !closeFix) { total++; continue; }
+          await db.put(store as any, { ...p3, portalId: portal });
         }
         total++;
       } catch (e) {
@@ -329,6 +345,10 @@ async function pullPortals(portals: PortalId[], client: DataClient = portalDb())
 
 let ticking = false;
 let dirtyDuringTick = false;
+// When this device pushes, the realtime channel echoes its own writes back.
+// Ignoring events right after a push stops the app from syncing in a loop
+// with itself, which is what kept the indicator amber.
+let lastPushAt = 0;
 async function tick() {
   const active = getActivePortal();
   if (!active) return;
@@ -344,6 +364,7 @@ async function tick() {
   try {
     await Promise.race([pushPortal(active), watchdog]);
     await Promise.race([pullPortals([active]), watchdog]);
+    lastPushAt = Date.now();
     setState("online");
     window.dispatchEvent(new Event("sync-applied"));
   } catch (e: any) {
@@ -357,6 +378,7 @@ async function tick() {
 
 
 let timer: number | null = null;
+let realtimeDebounce: number | null = null;
 let realtimeChannel: ReturnType<typeof supabase.channel> | null = null;
 
 function setupRealtime(portal: PortalId) {
@@ -366,7 +388,11 @@ function setupRealtime(portal: PortalId) {
       .channel(`portal-${portal}`)
       .on("postgres_changes",
         { event: "*", schema: "public", table: "portal_data", filter: `portal_id=eq.${portal}` },
-        () => { void tick(); })
+        () => {
+          if (Date.now() - lastPushAt < 3000) return; // our own write echoing back
+          if (realtimeDebounce != null) window.clearTimeout(realtimeDebounce);
+          realtimeDebounce = window.setTimeout(() => { realtimeDebounce = null; void tick(); }, 900);
+        })
       .on("postgres_changes",
         { event: "*", schema: "public", table: "portal_passwords" },
         () => { void preloadPortalPasswordsFromCloud(); })

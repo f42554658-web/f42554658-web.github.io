@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { subscribeSync, syncAllNow, type SyncStatus } from "@/lib/sync";
+import { subscribeSync, syncNow, type SyncStatus } from "@/lib/sync";
 
-/** Sync state. Never a bare dot: when sync is not green it says why in one
- *  plain line and the whole chip retries on a tap. */
+/** Sync state. The chip shows the time of the last successful sync so a
+ *  working app never looks stuck; the dot pulses only while a cycle is
+ *  actually in flight. When something fails it says why in one plain line,
+ *  and the whole chip retries on a tap. */
 export function SyncIndicator() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [online, setOnline] = useState(true);
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [busy, setBusy] = useState(false);
@@ -27,34 +29,47 @@ export function SyncIndicator() {
   }, []);
 
   const state = !online ? "offline" : status?.state ?? "online";
+  const syncing = state === "syncing";
   const color =
     state === "offline" || state === "error" ? "bg-red-500" :
-    state === "syncing" ? "bg-amber-500 animate-pulse" :
+    syncing ? "bg-amber-500 animate-pulse" :
     "bg-green-500";
+
+  const time = status?.lastSyncAt
+    ? new Date(status.lastSyncAt).toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-GB", {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : null;
+
   const label =
     state === "offline" ? t("sync_offline") :
-    state === "error" ? (status?.lastError || "خطأ مزامنة") :
-    state === "syncing" ? t("sync_syncing") :
-    t("sync_online");
+    state === "error" ? (status?.lastError || t("sync_error")) :
+    time ? `${t("sync_synced_at")} ${time}` :
+    syncing ? t("sync_syncing") :
+    t("sync_never");
 
   const retry = async () => {
     if (busy) return;
     setBusy(true);
-    try { await syncAllNow(); } catch { /* the state reports the failure */ }
+    try { await syncNow(); } catch { /* the state reports the failure */ }
     setBusy(false);
   };
+
+  const hint = state === "online" || syncing ? label : `${label} — ${t("sync_retry")}`;
 
   return (
     <button
       type="button"
       onClick={retry}
-      title={state === "online" ? label : `${label} — اضغط لإعادة المحاولة`}
-      aria-label={state === "online" ? label : `${label} — اضغط لإعادة المحاولة`}
+      title={hint}
+      aria-label={hint}
       className="inline-flex max-w-[46vw] items-center gap-1.5 rounded-full border border-border bg-card/80 px-2 py-1 text-[10px] font-medium text-muted-foreground backdrop-blur-sm active:scale-95"
     >
       <span className={`live-status-dot h-2 w-2 shrink-0 rounded-full ${color}`} />
       <span className="truncate">{label}</span>
-      {state !== "online" && <RefreshCw className={`h-3 w-3 shrink-0 ${busy ? "animate-spin" : ""}`} />}
+      {(syncing || busy) && <RefreshCw className="h-3 w-3 shrink-0 animate-spin" />}
+      {state !== "online" && !syncing && <RefreshCw className="h-3 w-3 shrink-0" />}
     </button>
   );
 }
