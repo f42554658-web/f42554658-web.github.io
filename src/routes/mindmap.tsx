@@ -303,33 +303,42 @@ ${docContext(doc, 220000)}`,
 
   /** The rows of one branch card, laid out at the heights the layout reserved for them. */
   const cardRows = (g: PGroup) => {
-    let y = 14;
+    const cw = g.w;
+    const compact = cw < 220;
+    let y = compact ? 10 : 14;
     return g.entries.map((e, i) => {
       const top = y;
-      y += e.h + 6;
+      y += e.h + (compact ? 5 : 6);
       if (e.type === "row") {
         const on = hit(e.title);
         return (
           <button
             key={`${g.path}-${i}`}
             onClick={() => setPick(e.path)}
-            className={`absolute flex items-start gap-2 rounded-[16px] px-2.5 py-1.5 text-start ${pickPath === e.path ? "ring-2 ring-offset-1 ring-[var(--ring)]" : ""} ${on ? "outline-2 outline-offset-1 outline-[var(--accent-strong)]" : ""}`}
-            style={{ left: 12, width: POSTER.cardW - 24, top, minHeight: e.h, backgroundColor: `hsl(${g.hue} 64% 90%)`, color: `hsl(${g.hue} 48% 20%)` }}
+            className={`absolute flex items-start gap-1.5 overflow-hidden rounded-[14px] px-2 py-1 text-start ${pickPath === e.path ? "ring-2 ring-offset-1 ring-[var(--ring)]" : ""} ${on ? "outline-2 outline-offset-1 outline-[var(--accent-strong)]" : ""}`}
+            style={{ left: compact ? 8 : 12, width: cw - (compact ? 16 : 24), top, minHeight: e.h, backgroundColor: `hsl(${g.hue} 64% 90%)`, color: `hsl(${g.hue} 48% 20%)` }}
           >
-            <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full" style={{ backgroundColor: `hsl(${g.hue} 62% 45%)` }}>
-              <Check className="h-3.5 w-3.5 text-white" strokeWidth={3.5} />
+            <span className={`mt-0.5 grid shrink-0 place-items-center rounded-full ${compact ? "h-4 w-4" : "h-5 w-5"}`} style={{ backgroundColor: `hsl(${g.hue} 62% 45%)` }}>
+              <Check className={compact ? "h-3 w-3 text-white" : "h-3.5 w-3.5 text-white"} strokeWidth={3.5} />
             </span>
-            <span className="min-w-0 flex-1 overflow-hidden text-[14px] font-bold leading-[20px]" dir="auto">
+            <span
+              className={`min-w-0 flex-1 overflow-hidden font-bold ${compact ? "text-[11.5px] leading-[16px]" : "text-[14px] leading-[20px]"}`}
+              dir="auto"
+            >
               {e.title}
-              {e.page ? <span className="ms-1 text-[11px] font-semibold opacity-60" dir="ltr">· p.{e.page}</span> : null}
+              {e.page ? <span className={`ms-1 font-semibold opacity-60 ${compact ? "text-[9px]" : "text-[11px]"}`} dir="ltr">· p.{e.page}</span> : null}
             </span>
           </button>
         );
       }
       if (e.type === "item") {
         return (
-          <div key={`${g.path}-${i}`} className="absolute flex items-start gap-2 overflow-hidden px-2 text-[13px] leading-[18px]" style={{ left: 14, width: POSTER.cardW - 28, top, color: `hsl(${g.hue} 38% 26%)` }}>
-            <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: `hsl(${g.hue} 55% 52%)` }} />
+          <div
+            key={`${g.path}-${i}`}
+            className={`absolute flex items-start gap-1.5 overflow-hidden px-1.5 ${compact ? "text-[11px] leading-[15px]" : "text-[13px] leading-[18px]"}`}
+            style={{ left: compact ? 8 : 14, width: cw - (compact ? 16 : 28), top, color: `hsl(${g.hue} 38% 26%)` }}
+          >
+            <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: `hsl(${g.hue} 55% 52%)` }} />
             <span className="min-w-0 flex-1 font-semibold" dir="auto">{e.text}</span>
           </div>
         );
@@ -338,8 +347,8 @@ ${docContext(doc, 220000)}`,
         <button
           key={`${g.path}-${i}`}
           onClick={() => setPick(e.path)}
-          className="absolute flex items-start gap-2 overflow-hidden px-2 text-start text-[13px] font-semibold leading-[18px]"
-          style={{ left: 26, width: POSTER.cardW - 40, top, color: `hsl(${g.hue} 40% 30%)` }}
+          className={`absolute flex items-start gap-1.5 overflow-hidden px-1.5 text-start font-semibold ${compact ? "text-[11px] leading-[15px]" : "text-[13px] leading-[18px]"}`}
+          style={{ left: compact ? 14 : 26, width: cw - (compact ? 22 : 40), top, color: `hsl(${g.hue} 40% 30%)` }}
         >
           <span className="mt-[5px] shrink-0 opacity-70">•</span>
           <span className="min-w-0 flex-1" dir="auto">{e.title}</span>
@@ -587,16 +596,16 @@ ${docContext(doc, 220000)}`,
                       {g.open && g.cardH ? (
                         <div
                           className="absolute rounded-[26px]"
-                          style={{ left: g.x, top: g.cardY, width: POSTER.cardW, height: g.cardH, backgroundColor: `hsl(${g.hue} 78% 96.5%)`, border: `2px solid hsl(${g.hue} 55% 84%)` }}
+                          style={{ left: g.x, top: g.cardY, width: g.w, height: g.cardH, backgroundColor: `hsl(${g.hue} 78% 96.5%)`, border: `2px solid hsl(${g.hue} 55% 84%)` }}
                         >
                           {cardRows(g)}
                         </div>
                       ) : null}
                       <div
                         className="absolute flex items-center gap-1.5 rounded-full shadow-sm"
-                        style={{ left: g.headerX, top: g.headerY, width: g.headerW, height: POSTER.headerH, backgroundColor: bg, color: "#ffffff" }}
+                        style={{ left: g.headerX, top: g.headerY, width: g.headerW, height: g.w < 220 ? 42 : POSTER.headerH, backgroundColor: bg, color: "#ffffff" }}
                       >
-                        <button onClick={() => setPick(g.path)} className="min-w-0 flex-1 px-3 text-start text-[14.5px] font-extrabold leading-[18px]" dir="auto">
+                        <button onClick={() => setPick(g.path)} className={`min-w-0 flex-1 text-start font-extrabold ${g.w < 220 ? "px-2 text-[12px] leading-[15px]" : "px-3 text-[14.5px] leading-[18px]"}`} dir="auto">
                           <span className="line-clamp-2 break-words">{g.title}</span>
                         </button>
                         {g.childCount ? (
@@ -605,11 +614,11 @@ ${docContext(doc, 220000)}`,
                             className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/25"
                             aria-label={g.open ? tr("اطوِ الفرع", "Fold branch") : tr("افرد الفرع", "Unfold branch")}
                           >
-                            <ChevronDown className={`h-4 w-4 transition ${g.open ? "" : rtl ? "rotate-90" : "-rotate-90"}`} />
+                            <ChevronDown className={`h-3.5 w-3.5 transition ${g.open ? "" : rtl ? "rotate-90" : "-rotate-90"}`} />
                           </button>
                         ) : null}
-                        <span className="me-1 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white" style={{ color: bg }}>
-                          <Icon className="h-[18px] w-[18px]" strokeWidth={2.4} />
+                        <span className={`me-1 grid shrink-0 place-items-center rounded-full bg-white ${g.w < 220 ? "h-6 w-6" : "h-8 w-8"}`} style={{ color: bg }}>
+                          <Icon className={g.w < 220 ? "h-3.5 w-3.5" : "h-[18px] w-[18px]"} strokeWidth={2.4} />
                         </span>
                       </div>
                     </div>

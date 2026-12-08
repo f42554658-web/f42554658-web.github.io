@@ -373,6 +373,8 @@ export type PGroup = {
   open: boolean;
   childCount: number;
   page?: number;
+  /** Width of this branch's card: narrower when two columns share a phone screen. */
+  w: number;
   entries: PEntry[];
   /** On a phone, which branch of its side this is, so its connector leaves the spine at its own point. */
   spine?: number;
@@ -390,6 +392,9 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 export const hueFor = (i: number) => hueAt(i);
 
+/** The cloud keeps its shape: its height follows the width it is drawn at. */
+const rootHnOf = (w: number) => Math.round((w * 208) / 268);
+
 const ROW_CHARS = Math.max(14, Math.floor((POSTER.cardW - 56) / 7.6));
 const ITEM_CHARS = Math.max(16, Math.floor((POSTER.cardW - 72) / 7.2));
 const linesOf = (s: string, per: number, max = 10) => Math.min(max, Math.max(1, Math.ceil(s.length / per)));
@@ -406,20 +411,25 @@ export function layoutPoster(root: MapNode, openSet: Record<string, boolean>, op
   const kids = root.children ?? [];
 
   /** Everything a branch holds, as rows and bullet lines, with the height each one needs. */
-  const entriesFor = (b: MapNode, path: string, open: boolean): PEntry[] => {
+  const entriesFor = (b: MapNode, path: string, open: boolean, w: number): PEntry[] => {
     const entries: PEntry[] = [];
     if (!open) return entries;
+    const compact = w < 220;
+    const rowChars = Math.max(8, Math.floor((w - (compact ? 34 : 56)) / (compact ? 6.2 : 7.6)));
+    const itemChars = Math.max(10, Math.floor((w - (compact ? 40 : 72)) / (compact ? 5.9 : 7.2)));
+    const rowLine = compact ? 16 : 20;
+    const itemLine = compact ? 15 : 18;
     for (const [j, c] of (b.children ?? []).entries()) {
       const cp = `${path}.${j}`;
-      const lines = linesOf(c.title, ROW_CHARS, 6);
-      entries.push({ type: "row", path: cp, title: c.title, kind: c.kind ?? "concept", ...(c.page ? { page: c.page } : {}), h: lines * 20 + 16, lines });
+      const lines = linesOf(c.title, rowChars, 8);
+      entries.push({ type: "row", path: cp, title: c.title, kind: c.kind ?? "concept", ...(c.page ? { page: c.page } : {}), h: lines * rowLine + (compact ? 12 : 16), lines });
       for (const it of c.items ?? []) {
-        const l = linesOf(it, ITEM_CHARS, 12);
-        entries.push({ type: "item", text: it, h: l * 18 + 6 });
+        const l = linesOf(it, itemChars, 14);
+        entries.push({ type: "item", text: it, h: l * itemLine + 6 });
       }
       for (const [k, g] of (c.children ?? []).entries()) {
-        const l = linesOf(g.title, ITEM_CHARS, 12);
-        entries.push({ type: "sub", path: `${cp}.${k}`, title: g.title, h: l * 18 + 6 });
+        const l = linesOf(g.title, itemChars, 14);
+        entries.push({ type: "sub", path: `${cp}.${k}`, title: g.title, h: l * itemLine + 6 });
       }
     }
     return entries;
@@ -427,56 +437,61 @@ export function layoutPoster(root: MapNode, openSet: Record<string, boolean>, op
 
   const headerWidth = (title: string) => clamp(150, cardW, 58 + title.length * 8.6 + 34);
 
-  // A phone: the cloud at the top, and the branches hanging off a spine that runs down from it,
-  // one to the right and the next to the left, so the map reads as branches around a centre.
+  // A phone: the cloud at the top and the branches in two columns beside it, one column to the
+  // right and one to the left, so the map reads as branches around a centre rather than a list.
   if (narrow) {
+    const W = pad * 2 + cardW;
+    const gapX = 12;
+    const colW = Math.floor((W - pad * 2 - gapX) / 2);
+    const rootWn = Math.min(rootW, W - pad * 2 - 40);
+    const rootHn = Math.round(rootHnOf(rootWn));
     const groups: PGroup[] = [];
-    let y = pad + rootH + 30;
-    let rightCount = 0;
-    let leftCount = 0;
+    const cursors = { l: pad + rootHn + 26, r: pad + rootHn + 26 };
     kids.forEach((b, i) => {
       const path = `0.${i}`;
       const open = openSet[path] ?? true;
-      const entries = entriesFor(b, path, open);
-      const inner = entries.reduce((s2, e) => s2 + e.h, 0) + Math.max(0, entries.length - 1) * 6;
-      const cardH = entries.length ? inner + 28 : 0;
       const side: "l" | "r" = (i % 2 === 0) === rtl ? "r" : "l";
-      const headerW = Math.min(cardW - 56, headerWidth(b.title));
-      const sideIdx = side === "r" ? rightCount++ : leftCount++;
+      const entries = entriesFor(b, path, open, colW);
+      const inner = entries.reduce((s2, e) => s2 + e.h, 0) + Math.max(0, entries.length - 1) * 5;
+      const cardH = entries.length ? inner + 20 : 0;
+      const headerHn = 42;
+      const y = cursors[side];
+      const x = side === "r" ? W - pad - colW : pad;
       groups.push({
         path,
         title: b.title,
         hue: hueAt(i),
         side,
         kind: b.kind ?? "heading",
-        x: pad,
-        cardY: y + headerH + (cardH ? 6 : 0),
+        x,
+        w: colW,
+        cardY: y + headerHn + (cardH ? 4 : 0),
         cardH,
-        headerX: side === "r" ? pad + cardW - headerW : pad,
+        headerX: x,
         headerY: y,
-        headerW,
+        headerW: colW,
         open,
         childCount: b.children?.length ?? 0,
         ...(b.page ? { page: b.page } : {}),
         entries,
-        spine: sideIdx,
+        spine: groups.filter((g2) => g2.side === side).length,
       });
-      y += headerH + (cardH ? 6 + cardH : 0) + gapY;
+      cursors[side] += headerHn + (cardH ? 4 + cardH : 0) + 22;
     });
-    const rootX = pad + (cardW - rootW) / 2;
+    const rootX = pad + (W - pad * 2 - rootWn) / 2;
     const links = groups.map((g) => ({
-      x1: rootX + rootW / 2 + (g.side === "r" ? 8 + (g.spine ?? 0) * 7 : -8 - (g.spine ?? 0) * 7),
-      y1: pad + rootH - 18,
+      x1: rootX + rootWn / 2 + (g.side === "r" ? rootWn / 2 - 18 : -(rootWn / 2 - 18)),
+      y1: pad + rootHn - 26,
       x2: g.side === "r" ? g.headerX : g.headerX + g.headerW,
-      y2: g.headerY + headerH / 2,
+      y2: g.headerY + 21,
       hue: g.hue,
     }));
     return {
-      root: { x: rootX, y: pad, w: rootW, h: rootH },
+      root: { x: rootX, y: pad, w: rootWn, h: rootHn },
       groups,
       links,
-      width: Math.round(pad * 2 + cardW),
-      height: Math.round(Math.max(y - gapY + pad, pad * 2 + rootH)),
+      width: W,
+      height: Math.round(Math.max(cursors.l, cursors.r, pad * 2 + rootHn) + 4),
     };
   }
 
@@ -489,7 +504,7 @@ export function layoutPoster(root: MapNode, openSet: Record<string, boolean>, op
     // Fill the shorter side: the branches spread around the cloud instead of piling on one side.
     const side: "l" | "r" = i === 0 ? (rtl ? "r" : "l") : heights.r <= heights.l ? "r" : "l";
     const open = openSet[path] ?? true;
-    const entries = entriesFor(b, path, open);
+    const entries = entriesFor(b, path, open, cardW);
     const inner = entries.reduce((s, e) => s + e.h, 0) + Math.max(0, entries.length - 1) * 6;
     const cardH = entries.length ? inner + 28 : 0;
     const headerW = headerWidth(b.title);
@@ -501,6 +516,7 @@ export function layoutPoster(root: MapNode, openSet: Record<string, boolean>, op
       side,
       kind: b.kind ?? "heading",
       x: 0,
+      w: cardW,
       cardY: y + headerH + (cardH ? 6 : 0),
       cardH,
       headerX: 0,
