@@ -72,9 +72,11 @@ function Home() {
             <p className="text-sm text-muted-foreground">{tr("مجاني ويستغرق دقيقة واحدة", "Free and takes a minute")}</p>
           </div>
         </div>
+        <div className="mb-4">
+          <PlanNudge ar={lang !== "en"} />
+        </div>
         {key ? (
           <div className="space-y-4">
-            <PlanNudge ar={lang !== "en"} />
             <div className="flex items-center gap-2 rounded-xl bg-secondary p-4 text-secondary-foreground">
               <Check className="h-5 w-5" /> {tr("المفتاح محفوظ:", "Key saved:")} <code dir="ltr">{key.slice(0, 6)}…{key.slice(-4)}</code>
             </div>
