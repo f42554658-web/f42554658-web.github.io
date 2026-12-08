@@ -60,7 +60,19 @@ function Exam() {
   const [report, setReport] = useState<string | null>(null);
   const [resume, setResume] = useState<SavedExam | null>(() => {
     const v = readLocal<SavedExam | null>(RUN_KEY, null);
-    return v && v.qs?.length && Date.now() - v.at < 12 * 3600_000 ? v : null;
+    // A saved exam written by an older build, or half-written, must never blank this page.
+    if (!v || !Array.isArray(v.qs)) return null;
+    const qs = v.qs.filter((q) => q && String((q as Item).question ?? "").trim());
+    const at = Number(v.at) || 0;
+    if (!qs.length || Date.now() - at > 12 * 3600_000) return null;
+    return {
+      ids: Array.isArray(v.ids) ? v.ids : [],
+      qs,
+      ans: v.ans && typeof v.ans === "object" ? v.ans : {},
+      marks: v.marks && typeof v.marks === "object" ? v.marks : {},
+      left: Number(v.left) > 0 ? Number(v.left) : 0,
+      at,
+    };
   });
   const [, setResults] = useLocal<QuizResult[]>(KEYS.quizResults, []);
   const savedRef = useRef(false);
