@@ -94,8 +94,9 @@ function MindMap() {
   const [review, setReview] = useState(false);
   const [revAt, setRevAt] = useState(0);
   const [revShown, setRevShown] = useState(false);
-  // A phone gets the stacked poster: the whole map fits the screen width, detail comes from zoom.
-  const [narrow, setNarrow] = useState(false);
+  // The map always draws the desktop composition, on every device. A small screen pans the
+  // map instead of getting a squeezed version of it: `small` only changes how the view opens.
+  const [small, setSmall] = useState(false);
   const innerRef = useRef<HTMLDivElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -134,7 +135,7 @@ function MindMap() {
 
   const map = docId ? saneNode(maps[docId]) : null;
   const doc = docs.find((d) => d.id === docId);
-  const laid = useMemo(() => (map ? layoutPoster(map, openSet, { rtl, narrow }) : null), [map, openSet, rtl, narrow]);
+  const laid = useMemo(() => (map ? layoutPoster(map, openSet, { rtl, narrow: false }) : null), [map, openSet, rtl]);
 
   /** Zoom around a point of the viewport, so a pinch and a double tap grow where his fingers are. */
   const zoomAt = (next: number, cx: number, cy: number) => {
@@ -154,27 +155,26 @@ function MindMap() {
     if (!box || !laid) return;
     const w = box.clientWidth - 32;
     const h = box.clientHeight - 32;
-    // A phone keeps the cards at full size and pans through the map: shrinking the whole
-    // poster to fit the screen is what made it unreadable.
-    const z = narrow ? 1 : clamp(Math.min(w / Math.max(laid.width, 1), h / Math.max(laid.height, 1)), 0.3, 1.2);
+    // A small screen keeps the cards at full size and pans: shrinking the whole poster to fit
+    // the width is what made it unreadable. It opens on the cloud, at the top of the map.
+    const z = small ? 1 : clamp(Math.min(w / Math.max(laid.width, 1), h / Math.max(laid.height, 1)), 0.3, 1.2);
     zoomRef.current = z;
     setZoom(z);
     const overX = box.clientWidth - laid.width * z;
-    panRef.current = {
-      x: narrow ? (overX > 0 ? overX / 2 : rtl ? overX : 0) : overX / 2,
-      y: narrow ? 0 : (box.clientHeight - laid.height * z) / 2,
-    };
+    panRef.current = small
+      ? { x: box.clientWidth / 2 - (laid.root.x + laid.root.w / 2), y: 12 }
+      : { x: overX / 2, y: (box.clientHeight - laid.height * z) / 2 };
     apply();
   };
 
-  // The frame decides the layout, not the window: the map column is narrower than the screen.
+  // How the view opens, not how the map is drawn: a narrow frame pans, a wide one fits.
   useEffect(() => {
     const el = boxRef.current;
     if (!el || typeof ResizeObserver === "undefined") {
-      setNarrow(typeof window !== "undefined" && window.innerWidth < 768);
+      setSmall(typeof window !== "undefined" && window.innerWidth < 768);
       return;
     }
-    const measure = () => setNarrow(el.clientWidth < 620);
+    const measure = () => setSmall(el.clientWidth < 620);
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -197,23 +197,23 @@ function MindMap() {
   };
   useEffect(() => {
     const path = justOpened.current;
-    if (!path || !narrow) return;
+    if (!path || !small) return;
     justOpened.current = "";
     const id = requestAnimationFrame(() => centerOn(path));
     return () => cancelAnimationFrame(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [laid, narrow]);
+  }, [laid, small]);
   // A map opens fitted. Folding a branch keeps the view where it is — the map must not jump
   // under his thumb — so the fit runs once per file, not on every layout change.
   const fittedFor = useRef<string>("");
   useEffect(() => {
     if (!laid || !docId) return;
-    const key = `${docId}:${narrow ? "narrow" : "wide"}`;
+    const key = `${docId}:desktop`;
     if (fittedFor.current === key) return;
     fittedFor.current = key;
     const id = requestAnimationFrame(() => fit());
     return () => cancelAnimationFrame(id);
-  }, [laid, docId, narrow]);
+  }, [laid, docId]);
 
   const gen = async () => {
     if (!doc) return;
@@ -736,21 +736,21 @@ ${docContext(doc, 220000)}`,
                       >
                         <button
                           onClick={() => {
-                            if (narrow) {
-                              // The branch opens where it stands: its items appear under its own
-                              // label, and the view moves onto it instead of leaving the map.
-                              setFocusPath(g.path);
-                              setPick(null);
+                            setFocusPath(g.path);
+                            setPick(g.path);
+                            // On a small screen the details panel sits below the map, so the branch
+                            // also opens on the map itself, under its own label.
+                            if (small) {
                               justOpened.current = g.open ? "" : g.path;
                               toggleOpen(g.path, g.open);
-                            } else setPick(g.path);
+                            }
                           }}
                           className={`min-w-0 flex-1 text-start font-extrabold ${g.w < 220 ? "px-2 pe-0 text-[13px] leading-[16px]" : "px-3 text-[14.5px] leading-[18px]"}`}
                           dir="auto"
                         >
                           <span className="line-clamp-3 break-words">{g.title}</span>
                         </button>
-                        {g.childCount && !narrow ? (
+                        {g.childCount ? (
                           <button
                             onClick={() => toggleOpen(g.path, g.open)}
                             className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/25"
@@ -758,11 +758,6 @@ ${docContext(doc, 220000)}`,
                           >
                             <ChevronDown className={`h-3.5 w-3.5 transition ${g.open ? "" : rtl ? "rotate-90" : "-rotate-90"}`} />
                           </button>
-                        ) : null}
-                        {narrow ? (
-                          <span className="me-1 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-white/25">
-                            <ChevronDown className={`h-3.5 w-3.5 ${rtl ? "rotate-90" : "-rotate-90"}`} />
-                          </span>
                         ) : null}
                         {/* On a phone the name gets the whole label: the icon steps aside so nothing is cut. */}
                         {g.w < 220 ? null : (
