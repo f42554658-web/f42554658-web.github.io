@@ -191,7 +191,14 @@ async function pullPortals(portals: PortalId[], client: DataClient = portalDb())
   const db = await getDB();
   let total = 0;
   for (const portal of portals) {
-    const cursor = localStorage.getItem(PULL_KEY(portal)) || "1970-01-01T00:00:00Z";
+    const stored = localStorage.getItem(PULL_KEY(portal)) || "1970-01-01T00:00:00Z";
+    // Rewind a few minutes: another device can write a row whose
+    // server_updated_at is earlier than one this device already pulled (two
+    // devices pushing at once, a slow commit), and a strict cursor would skip
+    // that row for good. Re-applying rows is idempotent.
+    const cursor = stored === "1970-01-01T00:00:00Z"
+      ? stored
+      : new Date(new Date(stored).getTime() - 5 * 60 * 1000).toISOString();
     const { data, error } = await client
       .from("portal_data")
       .select("*")
