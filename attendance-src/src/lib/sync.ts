@@ -166,7 +166,7 @@ export function enqueueTombstone(store: StoreName, id: string, portalId?: string
 async function pushPortal(
   portal: PortalId,
   client: DataClient = portalDb(),
-  password: () => string | null = currentPortalPassword,
+  password: () => string | null = () => currentPortalPassword() ?? getMasterPassword(),
 ): Promise<number> {
   const db = await getDB();
   // The database refuses every write that arrives without the portal password
