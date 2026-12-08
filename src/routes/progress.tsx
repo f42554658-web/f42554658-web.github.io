@@ -33,19 +33,21 @@ function Progress() {
   const [act] = useLocal<Record<string, DayActivity>>(ACTIVITY_KEY, {});
   const sum = (f: keyof DayActivity) => Object.values(act).reduce((s, d) => s + (d[f] ?? 0), 0);
   const studyMin = sum("min"), answered = sum("answered"), correct = sum("correct"), reviewed = sum("cards"), msgs = sum("msgs");
-  const streak = (() => { let n = 0; for (let i = 0; ; i++) { const k = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10); const d = act[k]; if (d && (d.min || d.answered || d.cards || d.msgs)) n++; else if (i > 0) break; if (i > 365) break; } return n; })();
+  // Local calendar day, not UTC: after midnight in Cairo the UTC key is still yesterday.
+  const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const streak = (() => { let n = 0; for (let i = 0; ; i++) { const k = ymd(new Date(Date.now() - i * 86400000)); const d = act[k]; if (d && (d.min || d.answered || d.cards || d.msgs)) n++; else if (i > 0) break; if (i > 365) break; } return n; })();
 
   const mastered = cards.filter((c) => (c.interval >= 6 || c.reps >= 2)).length;
   const due = cards.filter((c) => c.due <= Date.now()).length;
   const totalMin = Object.values(focus).reduce((s, m) => s + m, 0) + studyMin;
   const hours = Math.floor(totalMin / 60);
-  const avg = results.length ? Math.round((results.reduce((s, r) => s + r.right / r.total, 0) / results.length) * 100) : 0;
+  const avg = results.length ? Math.round((results.reduce((s, r) => s + r.right / Math.max(1, r.total), 0) / results.length) * 100) : 0;
 
   // last 7 days focus
   const days: { label: string; min: number }[] = [];
   for (let i = 6; i >= 0; i--) {
     const d = new Date(Date.now() - i * 86400000);
-    const key = d.toISOString().slice(0, 10);
+    const key = ymd(d);
     days.push({
       label: d.toLocaleDateString(lang === "ar" ? "ar-EG" : "en-US", { weekday: "short" }),
       min: (focus[key] ?? 0) + (act[key]?.min ?? 0),
@@ -221,7 +223,7 @@ function Progress() {
         {recent.length ? (
           <div className="divide-y divide-border">
             {recent.map((r) => {
-              const pct = Math.round((r.right / r.total) * 100);
+              const pct = Math.round((r.right / Math.max(1, r.total)) * 100);
               return (
                 <div key={r.id} className="flex flex-wrap items-center gap-3 py-3">
                   <div className="min-w-0 flex-1">
