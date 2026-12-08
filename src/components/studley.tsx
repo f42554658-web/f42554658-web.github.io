@@ -207,13 +207,13 @@ export function PageTitle({ title, sub, children }: { title: string; sub?: strin
   );
 }
 
-export function DocPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+export function DocPicker({ value, onChange, allowNone }: { value: string; onChange: (id: string) => void; allowNone?: boolean }) {
   const [docs] = useDocs();
-  const { t } = useI18n();
+  const { t, tr } = useI18n();
   useEffect(() => {
-    if (!value && docs[0]) onChange(docs[0].id);
-  }, [docs, value, onChange]);
-  if (!docs.length)
+    if (!allowNone && !value && docs[0]) onChange(docs[0].id);
+  }, [docs, value, onChange, allowNone]);
+  if (!docs.length && !allowNone)
     return (
       <div className="rounded-2xl border border-dashed border-border p-6 text-center text-muted-foreground">
         {t("noDocs")} <Link to="/library" className="font-semibold text-primary underline">{t("library")}</Link>
@@ -221,6 +221,7 @@ export function DocPicker({ value, onChange }: { value: string; onChange: (id: s
     );
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} className="w-full min-w-0 max-w-full truncate rounded-xl border border-input bg-card px-3 py-2.5 md:w-80">
+      {allowNone ? <option value="">{tr("بدون ملف — من التسجيل لوحده", "No file — from the recording alone")}</option> : null}
       {docs.map((d) => (
         <option key={d.id} value={d.id}>{d.title}</option>
       ))}

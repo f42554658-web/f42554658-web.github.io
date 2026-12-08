@@ -132,7 +132,8 @@ ${(r.notComing ?? []).map((x) => `- ${x.point}${pg(x.page)}${x.time ? ` ⏱️ $
           <input type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </label>
         <p className="text-sm text-muted-foreground">{tr("ملف المادة المقابل (اختياري لكن مهم للربط بأرقام الصفحات):", "Matching material (recommended):")}</p>
-        <DocPicker value={docId} onChange={setDocId} />
+        <DocPicker value={docId} onChange={setDocId} allowNone />
+        {!doc ? <p className="text-xs text-muted-foreground">{tr("بدون ملف: التفريغ والتحليل من التسجيل لوحده، ومن غير أرقام صفحات.", "No file: the transcript and the analysis come from the recording alone, with no slide pages.")}</p> : null}
         <Btn onClick={analyse} disabled={!file || busy}>{busy ? tr("جارٍ تحليل المحاضرة…", "Analysing…") : tr("حلّل المحاضرة", "Analyse lecture")}</Btn>
         {prog ? <Progress done={prog.done} total={prog.total} stage={prog.stage} /> : null}
         <ErrorNote error={err} />

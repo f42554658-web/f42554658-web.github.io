@@ -229,7 +229,7 @@ const langHintText = (lang: string) =>
 export async function buildReport(transcript: Seg[], material: string, lang: string): Promise<LectureReport> {
   const text = transcript.map((s) => `[${s.time}] ${s.text}`).join("\n");
   return geminiJSON<LectureReport>({
-    contents: `Below is the verbatim transcript of a university lecture, with [mm:ss] timestamps${material ? ", then the course material with [Page N] markers" : ""}.
+    contents: `Below is the verbatim transcript of a university lecture, with [mm:ss] timestamps${material ? ", then the course material with [Page N] markers" : ". No course material was provided for this lecture"}.
 
 Read the whole transcript, then return JSON:
 {"summary":"3-5 lines on what the lecture covered",
@@ -246,7 +246,7 @@ RULES
 - Everything comes from what was SAID in the transcript. Never add your own knowledge, never invent a hint, never present the material as if he said it.
 - examComing and notComing are only for what he actually said about the exam. If he said nothing about the exam, return empty arrays rather than guessing.
 - Quote his words (in the language he spoke) in "quote".
-- Page numbers only from the material; leave page out when the material does not cover it.
+- Page numbers only from the material; leave page out when the material does not cover it.${material ? "" : " There are no slides here at all: leave every page out, and end the summary with one line saying the analysis comes from the recording alone, with no slide pages."}
 - Times must be timestamps that exist in the transcript.
 ${langHintText(lang)}
 
