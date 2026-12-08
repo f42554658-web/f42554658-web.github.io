@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, FileText, Folder, FolderDown, FolderPlus, GraduationCap, HardDriveDownload, Image as ImageIcon, Presentation, Printer, ScrollText, Sparkles, Trash2, Upload, X, Youtube } from "lucide-react";
 import { Btn, ErrorNote, LiveTimer, Md, PageTitle, ReadingSize, SpeakButton, WarnNote, printHtml, useSubjects } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
@@ -63,6 +63,27 @@ function Library() {
   const setSubject = (id: string, s: string) =>
     setDocs((p) => p.map((x) => (x.id === id ? { ...x, subject: s || undefined } : x)));
   const shown = docs.filter((d) => filter === "*" || (d.subject ?? "") === filter);
+
+  /**
+   * Under each subject, sections and lectures sit apart so the two never read as one pile, and a
+   * file with no marker goes to its own small group instead of being forced into either.
+   */
+  const grouped = useMemo(() => {
+    const bySubject = new Map<string, Doc[]>();
+    for (const d of shown) {
+      const k = (d.subject ?? "").trim();
+      bySubject.set(k, [...(bySubject.get(k) ?? []), d]);
+    }
+    const kindOf = (d: Doc) => (d.section?.kind === "sec" ? "sec" : d.section?.kind === "lec" ? "lec" : "none");
+    return [...bySubject.entries()].map(([sub, list]) => {
+      const groups = [
+        { key: "sec", label: tr("سكشنات", "Sections"), items: list.filter((d) => kindOf(d) === "sec") },
+        { key: "lec", label: tr("محاضرات", "Lectures"), items: list.filter((d) => kindOf(d) === "lec") },
+        { key: "none", label: tr("غير محدد", "Not marked"), items: list.filter((d) => kindOf(d) === "none") },
+      ].filter((g) => g.items.length);
+      return { key: `${sub || "none"}`, sub, label: sub || tr("بدون مادة", "No subject"), groups };
+    });
+  }, [shown, tr]);
 
 
   /** Turns one file into a Doc: PDF/PPTX text, plain text, or AI reading for images. */
@@ -404,6 +425,47 @@ function Library() {
     }
   };
 
+  const rowOf = (d: Doc) => (
+          <div key={d.id} className="rounded-2xl border border-border bg-card">
+            <div className="flex flex-wrap items-center gap-3 p-4">
+              <button className="flex flex-1 items-center gap-3 text-start" onClick={() => setOpen(open === d.id ? null : d.id)}>
+                {d.type === "youtube" ? <Youtube className="h-5 w-5 text-destructive" /> : d.type === "pptx" ? <Presentation className="h-5 w-5 text-accent-foreground" /> : d.type === "images" ? <ImageIcon className="h-5 w-5 text-amber-500" /> : <FileText className="h-5 w-5 text-primary" />}
+                <div className="min-w-0">
+                  <div className="break-words font-semibold">{d.title}</div>
+                  <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                    <span>{d.pages.length} {d.type === "youtube" ? tr("مقطع", "sections") : d.type === "pptx" ? tr("شريحة · PPTX", "slides · PPTX") : d.type === "images" ? tr("صورة", "images") : tr("صفحة", "pages")}</span>
+                    {d.section ? <span className="rounded-full bg-secondary px-2 py-0.5 text-secondary-foreground">{d.section.label}</span> : null}
+                  </div>
+                </div>
+              </button>
+              <select value={d.subject ?? ""} onChange={(e) => setSubject(d.id, e.target.value)} className="rounded-xl border border-input bg-background px-2 py-2 text-sm">
+                <option value="">{tr("بدون مادة", "No subject")}</option>
+                {subjects.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+
+              <Btn variant="outline" onClick={() => explain(d.id)}><GraduationCap className="h-4 w-4" /> {tr("اشرح", "Explain")}</Btn>
+              <Btn variant="outline" disabled={!!busy} onClick={() => summarize(d)}><Sparkles className="h-4 w-4" /> {busy === d.id ? t("working") : tr("لخّص", "Summarize")}</Btn>
+              <Btn variant="outline" disabled={!!busy} onClick={() => cheat(d)}><ScrollText className="h-4 w-4" /> {busy === "cheat" + d.id ? t("working") : tr("ملخص ليلة الامتحان", "Cheat sheet")}</Btn>
+              <Btn variant="ghost" onClick={() => confirm(tr("حذف المستند؟", "Delete document?")) && setDocs((p) => p.filter((x) => x.id !== d.id))}><Trash2 className="h-4 w-4" /></Btn>
+            </div>
+            {open === d.id && d.summary ? (
+              <div className="border-t border-border p-4">
+                <div className="mb-3 flex flex-wrap gap-2">
+                  <SpeakButton text={d.summary} />
+                  <ReadingSize />
+                  <Btn variant="outline" onClick={() => printHtml(d.title, d.summary + (d.questions?.length ? "\n\n" + d.questions.map((q, i) => `${i + 1}. ${q}`).join("\n") : ""), lang === "ar" ? "rtl" : "ltr")}><Printer className="h-4 w-4" /> PDF</Btn>
+                </div>
+                <Md text={d.summary} />
+                {d.questions?.length ? (
+                  <ol className="mt-4 list-decimal space-y-1 ps-6" style={{ fontSize: "var(--reading-size, 1.05rem)" }}>{d.questions.map((q, i) => <li key={i}>{q}</li>)}</ol>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+  );
+
   return (
     <div>
       <PageTitle title={t("library")} sub={tr("كل المعالجة تتم داخل متصفحك.", "All processing happens in your browser.")} />
@@ -563,44 +625,21 @@ function Library() {
         </div>
       </div>
       <div className="mt-6 space-y-3">
-        {shown.map((d) => (
-          <div key={d.id} className="rounded-2xl border border-border bg-card">
-            <div className="flex flex-wrap items-center gap-3 p-4">
-              <button className="flex flex-1 items-center gap-3 text-start" onClick={() => setOpen(open === d.id ? null : d.id)}>
-                {d.type === "youtube" ? <Youtube className="h-5 w-5 text-destructive" /> : d.type === "pptx" ? <Presentation className="h-5 w-5 text-accent-foreground" /> : d.type === "images" ? <ImageIcon className="h-5 w-5 text-amber-500" /> : <FileText className="h-5 w-5 text-primary" />}
-                <div className="min-w-0">
-                  <div className="break-words font-semibold">{d.title}</div>
-                  <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                    <span>{d.pages.length} {d.type === "youtube" ? tr("مقطع", "sections") : d.type === "pptx" ? tr("شريحة · PPTX", "slides · PPTX") : d.type === "images" ? tr("صورة", "images") : tr("صفحة", "pages")}</span>
-                    {d.section ? <span className="rounded-full bg-secondary px-2 py-0.5 text-secondary-foreground">{d.section.label}</span> : null}
-                  </div>
-                </div>
-              </button>
-              <select value={d.subject ?? ""} onChange={(e) => setSubject(d.id, e.target.value)} className="rounded-xl border border-input bg-background px-2 py-2 text-sm">
-                <option value="">{tr("بدون مادة", "No subject")}</option>
-                {subjects.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-
-              <Btn variant="outline" onClick={() => explain(d.id)}><GraduationCap className="h-4 w-4" /> {tr("اشرح", "Explain")}</Btn>
-              <Btn variant="outline" disabled={!!busy} onClick={() => summarize(d)}><Sparkles className="h-4 w-4" /> {busy === d.id ? t("working") : tr("لخّص", "Summarize")}</Btn>
-              <Btn variant="outline" disabled={!!busy} onClick={() => cheat(d)}><ScrollText className="h-4 w-4" /> {busy === "cheat" + d.id ? t("working") : tr("ملخص ليلة الامتحان", "Cheat sheet")}</Btn>
-              <Btn variant="ghost" onClick={() => confirm(tr("حذف المستند؟", "Delete document?")) && setDocs((p) => p.filter((x) => x.id !== d.id))}><Trash2 className="h-4 w-4" /></Btn>
+        {grouped.map((sub) => (
+          <div key={sub.key} className="space-y-3">
+            <div className="flex items-center gap-2 px-1 pt-1">
+              <span className="font-display text-base font-bold">{sub.label}</span>
+              <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-secondary-foreground">{sub.groups.reduce((n, g) => n + g.items.length, 0)}</span>
             </div>
-            {open === d.id && d.summary ? (
-              <div className="border-t border-border p-4">
-                <div className="mb-3 flex flex-wrap gap-2">
-                  <SpeakButton text={d.summary} />
-                  <ReadingSize />
-                  <Btn variant="outline" onClick={() => printHtml(d.title, d.summary + (d.questions?.length ? "\n\n" + d.questions.map((q, i) => `${i + 1}. ${q}`).join("\n") : ""), lang === "ar" ? "rtl" : "ltr")}><Printer className="h-4 w-4" /> PDF</Btn>
+            {sub.groups.map((g) => (
+              <div key={g.key} className="space-y-2">
+                <div className="flex items-center gap-2 ps-2">
+                  <span className="text-xs font-semibold text-muted-foreground">{g.label}</span>
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{g.items.length}</span>
                 </div>
-                <Md text={d.summary} />
-                {d.questions?.length ? (
-                  <ol className="mt-4 list-decimal space-y-1 ps-6" style={{ fontSize: "var(--reading-size, 1.05rem)" }}>{d.questions.map((q, i) => <li key={i}>{q}</li>)}</ol>
-                ) : null}
+                {g.items.map((d) => rowOf(d))}
               </div>
-            ) : null}
+            ))}
           </div>
         ))}
       </div>

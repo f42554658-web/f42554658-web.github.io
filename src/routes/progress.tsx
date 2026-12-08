@@ -75,11 +75,12 @@ function Progress() {
 
   // Everything grouped by the subject the user files his documents under.
   const bySubject = (() => {
-    const map = new Map<string, { name: string; docs: number; pages: number; cards: number; mastered: number; quiz: number[]; miss: number; ready: number[] }>();
+    const map = new Map<string, { name: string; kind: "sec" | "lec" | "none"; docs: number; pages: number; cards: number; mastered: number; quiz: number[]; miss: number; ready: number[] }>();
     for (const r of readiness) {
       // A section is its own bucket: Sec 3 and Sec 4 of one subject must not average into each other.
       const name = [(r.d.subject ?? "").trim(), r.d.section?.label].filter(Boolean).join(" · ") || tr("بدون مادة", "No subject");
-      const row = map.get(name) ?? { name, docs: 0, pages: 0, cards: 0, mastered: 0, quiz: [], miss: 0, ready: [] };
+      const kind = r.d.section?.kind === "sec" ? "sec" : r.d.section?.kind === "lec" ? "lec" : "none";
+      const row = map.get(name) ?? { name, kind, docs: 0, pages: 0, cards: 0, mastered: 0, quiz: [], miss: 0, ready: [] };
       const dc = cards.filter((c) => c.docId === r.d.id);
       row.docs += 1;
       row.pages += r.d.pages.length;
@@ -97,7 +98,8 @@ function Progress() {
         quizPct: r.quiz.length ? Math.round((r.quiz.reduce((a, b) => a + b, 0) / r.quiz.length) * 100) : null,
         readyPct: r.ready.length ? Math.round(r.ready.reduce((a, b) => a + b, 0) / r.ready.length) : null,
       }))
-      .sort((a, b) => (b.readyPct ?? -1) - (a.readyPct ?? -1));
+      // Sections and lectures sit apart: a Sec 3 and a Sec 4 average must never be read as one number.
+      .sort((a, b) => (a.kind === b.kind ? (b.readyPct ?? -1) - (a.readyPct ?? -1) : a.kind === "sec" ? -1 : b.kind === "sec" ? 1 : a.kind === "lec" ? -1 : 1));
   })();
   const scored = bySubject.filter((r) => r.readyPct !== null);
   const weakest = scored.length ? scored[scored.length - 1] : undefined;
@@ -133,7 +135,12 @@ function Progress() {
                 return (
                   <div key={r.name} className="min-w-0 rounded-2xl border border-border p-4">
                     <div className="mb-1 flex items-center justify-between gap-2">
-                      <span className="min-w-0 truncate font-display text-base font-bold">{r.name}</span>
+                      <span className="min-w-0 truncate font-display text-base font-bold">
+                        {r.name}
+                        <span className={`ms-2 rounded-full px-2 py-0.5 text-[11px] font-normal ${r.kind === "sec" ? "bg-primary/10 text-primary" : r.kind === "lec" ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground"}`}>
+                          {r.kind === "sec" ? tr("سكشن", "section") : r.kind === "lec" ? tr("محاضرة", "lecture") : tr("غير محدد", "not marked")}
+                        </span>
+                      </span>
                       <span className="shrink-0 font-display text-2xl font-bold">{r.readyPct !== null ? `${r.readyPct}%` : r.cardPct !== null ? `${r.cardPct}%` : "—"}</span>
                     </div>
                     <div className="h-2.5 w-full max-w-full overflow-hidden rounded-full bg-muted"><div className={`h-full max-w-full rounded-full ${tone}`} style={{ width: `${pct}%` }} /></div>
