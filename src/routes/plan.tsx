@@ -51,8 +51,9 @@ function Plan() {
   const [sched, setSched] = useLocal<Schedule>("studley.schedule", { text: "" });
   const [results] = useLocal<QuizResult[]>(KEYS.quizResults, []);
   const [weak] = useLocal<Weakness[]>(WEAK_KEY, []);
-  const [exam, setExam] = useState("");
-  const [hours, setHours] = useState(2);
+  // Kept on the device: a reload used to empty the exam date while the plan itself survived.
+  const [exam, setExam] = useLocal<string>("studley.examDate", "");
+  const [hours, setHours] = useLocal<number>("studley.planHours", 2);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [read, setRead] = useLocal<Read | null>("studley.schedRead", null);
@@ -125,8 +126,21 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"start":"HH:MM","end":"HH:MM
         run: async (progress) => {
           progress(tr("بيوزّع الأيام", "spreading the days"));
           const r = await geminiJSON<{ days: Day[] }>({ contents: [{ role: "user", parts: [{ text: prompt }, ...imgPart()] }] });
-          const byDate = new Map((r.days ?? []).map((d) => [d.date, d]));
-          const days2 = dates.map((d) => ({ date: d, tasks: (byDate.get(d)?.tasks ?? []).map((x) => ({ ...x, text: x.start && !x.text.startsWith(x.start) ? `${x.start}–${x.end ?? ""} · ${x.text}` : x.text })) }));
+          const byDate = new Map((Array.isArray(r.days) ? r.days : []).map((d) => [d?.date, d]));
+          const days2 = dates.map((d) => ({
+            date: d,
+            tasks: (byDate.get(d)?.tasks ?? [])
+              .map((x) => {
+                const text = String(x?.text ?? "").trim();
+                const start = typeof x?.start === "string" ? x.start : "";
+                const end = typeof x?.end === "string" ? x.end : "";
+                const minutes = Number(x?.minutes);
+                return { ...x, text: start && !text.startsWith(start) ? `${start}–${end} · ${text}` : text, minutes: Number.isFinite(minutes) && minutes > 0 ? minutes : 25 };
+              })
+              .filter((x) => x.text),
+          }));
+          // An empty answer must never replace a plan that works.
+          if (!days2.some((d) => d.tasks.length)) throw new Error(tr("الخطة رجعت فاضية من الموديل، فمسحتهاش عشان محوّلش خطتك الشغالة لفراغ. جرّب تاني.", "The model returned an empty plan, so nothing was changed. Try again."));
           // Written by the job, so the plan is kept even if he leaves the page while it builds.
           writeLocal(KEYS.plan, days2);
           return days2;
