@@ -13,7 +13,17 @@ export function readLocal<T>(key: string, init: T): T {
 }
 
 export function writeLocal<T>(key: string, value: T) {
-  localStorage.setItem(key, JSON.stringify(value));
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {
+    // A phone that has filled its storage used to fail here with a bare exception.
+    const ar = typeof document !== "undefined" && document.documentElement.lang === "ar";
+    throw new Error(
+      ar
+        ? "مساحة المتصفح على الجهاز امتلأت، فمقدرتش أحفظ. امسح محاضرة قديمة أو ملف كبير من المكتبة وجرّب تاني."
+        : "The browser's storage on this device is full, so it could not save. Delete an old lecture or a big file from the library and try again.",
+    );
+  }
   window.dispatchEvent(new CustomEvent(EVT, { detail: key }));
 }
 
