@@ -2,7 +2,7 @@ import { KEYS, readLocal } from "./store";
 
 // Ordered fallback chain: if a model is unavailable (404 / not found) or
 // temporarily overloaded (503 / high demand), the next one is tried automatically.
-export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.0-flash", "gemini-2.5-flash"];
+export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 export const GEMINI_MODEL = GEMINI_MODELS[0];
 
 // Native speech models (Arabic-capable, device independent).
@@ -45,7 +45,7 @@ export function humanError(status: number, raw: string): Error {
   if (status === 429 || /RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(m))
     return say(`الحصة على المفتاح ده خلصت (429). استنى شوية أو استخدم مفتاح تاني. (${m})`, `The quota on this key is used up (429). Wait a while or use another key. (${m})`);
   if (status === 404)
-    return say(`موديل الذكاء الاصطناعي مش متاح للمفتاح ده (404). حدّث الصفحة، ولو فضلت المشكلة يبقى المفتاح محتاج تفعيل الدفع. (${m})`, `The AI model is not available to this key (404). Reload the page; if it stays, the key probably needs billing enabled. (${m})`);
+    return say(`الموديل ده مش متاح للمفتاح (404) — التطبيق بيجرّب الموديلات الجديدة اللي بعده. (${m})`, `This model is not available to the key (404) — the app moves on to the next current model. (${m})`);
   if (status === 0) return say(`مفيش اتصال بالإنترنت. (${m})`, `No internet connection. (${m})`);
   if (status === 400) return say(`جوجل رفضت الطلب (400): ${m}`, `Google rejected the request (400): ${m}`);
   return say(`فشل الطلب من جوجل (${status}): ${m}`, `The request to Google failed (${status}): ${m}`);
@@ -64,6 +64,9 @@ async function callModels<T>(
   pick: (data: any) => T | null,
 ): Promise<T> {
   let lastErr: Error | null = null;
+  // Google answers 404 for a retired model and for a model the key cannot use, so a single 404
+  // says nothing about the key. Keep every attempt, and report the one that actually explains it.
+  const tried: { model: string; status: number; msg: string }[] = [];
   // The remembered model only reorders the default chain; an explicit list (bulk transcription) is used as given.
   const order = models === GEMINI_MODELS && activeModel && models.includes(activeModel) ? [activeModel, ...models.filter((m) => m !== activeModel)] : models;
   for (const model of order) {
@@ -79,6 +82,7 @@ async function callModels<T>(
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const msg: string = data?.error?.message || `HTTP ${res.status}`;
+      tried.push({ model, status: res.status, msg });
       lastErr = humanError(res.status, msg);
       // Fall back when the model is unavailable or temporarily overloaded —
       // not for bad keys or other request errors.
@@ -93,13 +97,30 @@ async function callModels<T>(
     if (models === GEMINI_MODELS) rememberModel(model);
     return out;
   }
+  if (tried.length > 1) {
+    // Every model failed. The honest answer is which ones were tried and why the key was refused,
+    // not the last 404 (which is usually just a retired model name).
+    const informative = tried.find((t) => t.status !== 404) ?? tried[tried.length - 1]!;
+    const names = tried.map((t) => `${t.model} (${t.status})`).join(", ");
+    const ar = typeof document !== "undefined" && document.documentElement.lang === "ar";
+    throw new Error(
+      ar
+        ? `${humanError(informative.status, informative.msg).message}\n\nالموديلات اللي جرّبها التطبيق: ${names}`
+        : `${humanError(informative.status, informative.msg).message}\n\nModels tried: ${names}`,
+    );
+  }
   throw lastErr ?? new Error("No Gemini model available");
 }
 
 // Remember the last model that worked so later calls skip failing ones.
 const ACTIVE_KEY = "studley.activeModel";
 let activeModel: string | null = typeof localStorage !== "undefined" ? localStorage.getItem(ACTIVE_KEY) : null;
-if (activeModel && /gemini-1\.5/.test(activeModel)) { activeModel = "gemini-2.5-flash"; try { localStorage.setItem(ACTIVE_KEY, activeModel); } catch {} }
+// A model remembered by an older build may since have been retired: drop it and start from the
+// current chain rather than sending every request to a name Google now refuses.
+if (activeModel && !GEMINI_MODELS.includes(activeModel)) {
+  activeModel = null;
+  try { localStorage.removeItem(ACTIVE_KEY); } catch { /* private mode */ }
+}
 function rememberModel(m: string) {
   activeModel = m;
   try { localStorage.setItem(ACTIVE_KEY, m); } catch { /* ignore */ }
@@ -117,6 +138,9 @@ export async function geminiStream(
   if (opts.system) body["systemInstruction"] = { parts: [{ text: opts.system }] };
   const order = activeModel && GEMINI_MODELS.includes(activeModel) ? [activeModel, ...GEMINI_MODELS.filter((m) => m !== activeModel)] : GEMINI_MODELS;
   let lastErr: Error | null = null;
+  // Google answers 404 for a retired model and for a model the key cannot use, so a single 404
+  // says nothing about the key. Keep every attempt, and report the one that actually explains it.
+  const tried: { model: string; status: number; msg: string }[] = [];
   for (const model of order) {
     let res: Response;
     try {
@@ -171,6 +195,18 @@ export async function geminiStream(
     if (opts.signal?.aborted) return full;
     if (full) return full;
     lastErr = new Error("Empty response");
+  }
+  if (tried.length > 1) {
+    // Every model failed. The honest answer is which ones were tried and why the key was refused,
+    // not the last 404 (which is usually just a retired model name).
+    const informative = tried.find((t) => t.status !== 404) ?? tried[tried.length - 1]!;
+    const names = tried.map((t) => `${t.model} (${t.status})`).join(", ");
+    const ar = typeof document !== "undefined" && document.documentElement.lang === "ar";
+    throw new Error(
+      ar
+        ? `${humanError(informative.status, informative.msg).message}\n\nالموديلات اللي جرّبها التطبيق: ${names}`
+        : `${humanError(informative.status, informative.msg).message}\n\nModels tried: ${names}`,
+    );
   }
   throw lastErr ?? new Error("No Gemini model available");
 }

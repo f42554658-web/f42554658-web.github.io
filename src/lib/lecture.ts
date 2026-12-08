@@ -68,7 +68,7 @@ export async function encodeChunk(prep: Prepared, index: number): Promise<Blob> 
  * Cheaper, faster models for the bulk transcription. The final analysis pass keeps the default
  * (heavier) chain, because that is the one that has to understand the lecture.
  */
-const FAST_MODELS = ["gemini-3.5-flash-lite", "gemini-2.0-flash", "gemini-3.8-flash"];
+const FAST_MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.8-flash"];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const isThrottled = (msg: string) => /429|quota|rate.?limit|resource.?exhausted|too many requests/i.test(msg);
