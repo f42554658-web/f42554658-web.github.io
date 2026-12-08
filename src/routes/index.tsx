@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Check, ExternalLink, KeyRound, ShieldCheck, Trash2 } from "lucide-react";
 import { BackupCard, Btn, ErrorNote } from "@/components/studley";
+import { KeyVideo } from "@/components/key-video";
 import { PlanNudge } from "@/components/plan-nudge";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, useLocal } from "@/lib/store";
@@ -72,6 +73,7 @@ function Home() {
             <p className="text-sm text-muted-foreground">{tr("مجاني ويستغرق دقيقة واحدة", "Free and takes a minute")}</p>
           </div>
         </div>
+        <KeyVideo />
         <div className="mb-4">
           <PlanNudge ar={lang !== "en"} />
         </div>

@@ -20,12 +20,14 @@ import {
 import { readLocal, writeLocal } from "@/lib/store";
 import { enableReminders } from "@/lib/push";
 import { requestInstall } from "@/components/install";
+import { KeyVideo } from "@/components/key-video";
 
 // Shown once on the first open, then only when he asks for it again from the header.
 const KEY = "studley.tour.v2";
 const EVENT = "studley:tour";
 
 type Step = {
+  id?: string;
   icon: typeof Sparkles;
   title: string;
   body: string;
@@ -46,6 +48,7 @@ const STEPS: Step[] = [
     body: "هلفّ معاك على الموقع قسم قسم، وأوقف عند الحاجات اللي محتاجة منك خطوة. تقدر تخرج في أي وقت من «تخطي».",
   },
   {
+    id: "key",
     icon: KeyRound,
     title: "مفتاح Gemini أول خطوة",
     body: "١) افتح aistudio.google.com  ٢) سجّل دخول بحساب جوجل  ٣) اضغط Create API key  ٤) انسخ المفتاح  ٥) الصقه في الخانة دي واضغط «تحقق واحفظ». المفتاح مجاني وبيفضل على جهازك.",
@@ -351,6 +354,7 @@ export function Tutorial() {
           </span>
           <h2 className="font-display text-base font-bold">{step.title}</h2>
         </div>
+        {step.id === "key" ? <KeyVideo cap="min(32vh, 280px)" /> : null}
         <p className="mt-2 text-sm leading-7 text-muted-foreground">{step.body}</p>
         {note ? <p className="mt-1 text-xs font-semibold text-primary">{note}</p> : null}
 
