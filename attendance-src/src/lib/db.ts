@@ -394,6 +394,21 @@ export async function deleteSession(id: string) {
 export async function listSessions(): Promise<Session[]> {
   const db = await getDB();
   const all = await db.getAll("sessions");
+  // A close recorded on another device is authoritative even if this device
+  // still holds the session row open.
+  try {
+    const portal = getActivePortal();
+    const map: Record<string, number> = portal
+      ? JSON.parse(localStorage.getItem(`session_closes_${portal}`) || "{}")
+      : {};
+    if (Object.keys(map).length) {
+      return all.map((s) => {
+        const at = Number(map[s.id] ?? 0);
+        if (!at) return s;
+        return { ...s, endedAt: s.endedAt ? Math.min(Number(s.endedAt), at) : at };
+      });
+    }
+  } catch { /* ignore */ }
   return scopeFilter(all).sort((a, b) => b.startedAt - a.startedAt);
 }
 export async function getSession(id: string) {

@@ -46,6 +46,28 @@ interface Tombstone { store: StoreName; id: string; at: number; portalId: string
 // The old push used a timestamp cursor, so a device whose clock ran behind
 // could never push what it wrote. Now every local write marks its record
 // pending, and the mark is cleared only after the cloud accepted it.
+// A session close is its own immutable record. It lives in its own row so that
+// a device still holding the session open can never erase it by pushing.
+const CLOSES_KEY = (p: string) => `session_closes_${p}`;
+export const SESSION_CLOSES_STORE = "sessionCloses";
+
+function readCloses(portal: string): Record<string, number> {
+  try { return JSON.parse(localStorage.getItem(CLOSES_KEY(portal)) || "{}") as Record<string, number>; } catch { return {}; }
+}
+
+export function sessionCloseMap(portal?: string | null): Record<string, number> {
+  const p = portal ?? getActivePortal();
+  return p ? readCloses(p) : {};
+}
+
+export function recordSessionClose(portal: string, sessionId: string, endedAt: number) {
+  if (!portal || !sessionId || !endedAt) return;
+  const map = readCloses(portal);
+  const prev = Number(map[sessionId] ?? 0);
+  map[sessionId] = prev ? Math.min(prev, endedAt) : endedAt;
+  localStorage.setItem(CLOSES_KEY(portal), JSON.stringify(map));
+}
+
 const OUTBOX_KEY = (p: string) => `sync_outbox_v2_${p}`;
 const OUTBOX_READY = "sync_outbox_v2_ready";
 
@@ -152,6 +174,24 @@ async function pushPortal(
     }
     done.push(entry);
   }
+  // The close record is written once and never overwritten by an open session.
+  const closes = readCloses(portal);
+  for (const r of rows.slice()) {
+    if (r.store !== "sessions") continue;
+    const sid = r.record_id;
+    const closedAt = Number(r.payload?.endedAt ?? 0) || Number(closes[sid] ?? 0);
+    if (!closedAt) continue;
+    recordSessionClose(portal, sid, closedAt);
+    r.payload.endedAt = r.payload.endedAt ?? closedAt;
+    rows.push({
+      portal_id: portal,
+      store: SESSION_CLOSES_STORE,
+      record_id: sid,
+      payload: { id: sid, endedAt: closedAt, portalId: portal, updatedAt: closedAt },
+      updated_at: closedAt,
+      deleted: false,
+    });
+  }
   // A session closed elsewhere must not be reopened by this device's stale copy.
   const openSessions = rows.filter((r) => r.store === "sessions" && !r.payload?.endedAt);
   if (openSessions.length) {
@@ -211,6 +251,13 @@ async function pullPortals(portals: PortalId[], client: DataClient = portalDb())
     for (const row of data) {
       const store = row.store as StoreName;
       try {
+        if (store === SESSION_CLOSES_STORE) {
+          if (!row.deleted) {
+            const at = Number((row.payload as any)?.endedAt ?? 0);
+            if (at) recordSessionClose(portal, row.record_id, at);
+          }
+          continue;
+        }
         if (row.deleted) {
           await db.delete(store as any, row.record_id);
         } else {
@@ -247,6 +294,14 @@ async function pullPortals(portals: PortalId[], client: DataClient = portalDb())
               markDirty("sessions", row.record_id, portal);
               applyingRemote = prev;
               continue;
+            }
+          }
+          // A recorded close outranks any open copy of the session.
+          if (store === "sessions") {
+            const closedAt = Number(readCloses(portal)[row.record_id] ?? 0);
+            if (closedAt) {
+              const p2: any = row.payload ?? {};
+              row.payload = { ...p2, endedAt: Math.min(Number(p2.endedAt ?? closedAt), closedAt) };
             }
           }
           // Skip if local is newer (last-writer-wins by client updated_at)
