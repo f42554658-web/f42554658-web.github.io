@@ -49,6 +49,8 @@ interface Tombstone { store: StoreName; id: string; at: number; portalId: string
 // True while records are being written from the cloud into IndexedDB, so those
 // writes are not marked pending (otherwise every pull would echo back a push).
 let applyingRemote = false;
+/** True while rows are being written because the cloud sent them. */
+export function isApplyingRemote() { return applyingRemote; }
 
 // A session close is its own immutable record. It lives in its own row so that
 // a device still holding the session open can never erase it by pushing.
@@ -359,11 +361,13 @@ async function pullPortals(portals: PortalId[], client: DataClient = portalDb())
           // skip rows this device already holds at the same version: re-writing
           // them on every pull was most of a seven-second cycle.
           const local: any = await db.get(store as any, row.record_id);
-          const localUpd = Number(local?.updatedAt ?? 0);
-          if (localUpd > Number(row.updated_at)) continue;
+          const p3s: any = row.payload ?? {};
+          const localUpd = Number(local?.updatedAt ?? local?.createdAt ?? 0);
+          const rowStamp = Number(p3s.updatedAt ?? p3s.createdAt ?? row.updated_at);
+          if (localUpd > rowStamp) continue;
           const p3: any = row.payload ?? {};
           const closeFix = store === "sessions" && Number(p3.endedAt ?? 0) !== Number(local?.endedAt ?? 0);
-          if (local && localUpd === Number(row.updated_at) && !closeFix) { total++; continue; }
+          if (local && localUpd === rowStamp && !closeFix) { total++; continue; }
           applyingRemote = true;
           try { await db.put(store as any, { ...p3, portalId: portal }); }
           finally { applyingRemote = false; }

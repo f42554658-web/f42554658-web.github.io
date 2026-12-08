@@ -246,8 +246,10 @@ export function getDB() {
           const m = await import("./sync");
           const v: any = a[1];
           if (v && typeof v === "object" && v.id) m.markDirty(String(a[0]), String(v.id), v.portalId);
+          // A row written because the cloud sent it is not a local change: it must
+          // not queue a push nor wake the sync loop again.
+          if (!m.isApplyingRemote()) emit();
         } catch { /* outbox marking is best-effort */ }
-        emit();
         return r;
       };
       (db as any).delete = async (...a: any[]) => { const r = await (origDelete as any)(...a); emit(); return r; };
