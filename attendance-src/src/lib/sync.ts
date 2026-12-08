@@ -101,6 +101,10 @@ export function enqueueTombstone(store: StoreName, id: string, portalId?: string
   const list: Tombstone[] = JSON.parse(localStorage.getItem(TOMB_KEY(pid)) || "[]");
   list.push({ store, id, at: Date.now(), portalId: pid });
   localStorage.setItem(TOMB_KEY(pid), JSON.stringify(list));
+  // A delete outranks a queued write for the same record: drop it so the record
+  // cannot be pushed back into the cloud after the user removed it.
+  const key = `${store}|${id}`;
+  writeOutbox(pid, readOutbox(pid).filter((e) => `${e.store}|${e.id}` !== key));
 }
 
 
@@ -114,12 +118,22 @@ async function pushPortal(
   // header, and the refusal is invisible on the device. Never flush without one.
   if (!password()) return 0;
   const outbox = readOutbox(portal);
+  const tomb: Tombstone[] = JSON.parse(localStorage.getItem(TOMB_KEY(portal)) || "[]");
+  const tombMap = new Map(tomb.map((t) => [`${t.store}|${t.id}`, t] as const));
   const rows: any[] = [];
   const done: OutboxEntry[] = [];
   for (const entry of outbox) {
     let rec: any;
     try { rec = await db.get(entry.store as any, entry.id); } catch { rec = undefined; }
     if (!rec) { done.push(entry); continue; }
+    const key = `${entry.store}|${entry.id}`;
+    const dead = tombMap.get(key);
+    if (dead) {
+      // Still deleted: drop the stale write. Only a record touched after the
+      // delete is a deliberate re-creation and may win.
+      if (Number(rec.updatedAt ?? rec.createdAt ?? 0) <= dead.at) { done.push(entry); continue; }
+      tombMap.delete(key);
+    }
     const eff = rec.portalId ?? portalOfStage(rec.stage, rec.level) ?? portal;
     if (eff !== portal) continue;
     const payload = { ...rec, portalId: eff };
@@ -132,22 +146,23 @@ async function pushPortal(
       updated_at: Number(rec.updatedAt ?? rec.createdAt ?? Date.now()),
       deleted: false,
     });
-    if (!rec.portalId) void db.put(entry.store as any, payload);
+    if (!rec.portalId) {
+      applyingRemote = true;
+      try { await db.put(entry.store as any, payload); } finally { applyingRemote = false; }
+    }
     done.push(entry);
   }
-  const tomb: Tombstone[] = JSON.parse(localStorage.getItem(TOMB_KEY(portal)) || "[]");
-  const tombKeys = new Set(tomb.map((t) => `${t.store}|${t.id}`));
-  const batch = rows.filter((r) => !tombKeys.has(`${r.store}|${r.record_id}`));
-  for (const t of tomb) {
-    batch.push({ portal_id: portal, store: t.store, record_id: t.id, payload: {}, updated_at: t.at, deleted: true });
+  for (const t of tombMap.values()) {
+    rows.push({ portal_id: portal, store: t.store, record_id: t.id, payload: {}, updated_at: t.at, deleted: true });
   }
-  if (batch.length) {
-    const { error } = await client.from("portal_data").upsert(batch, { onConflict: "portal_id,store,record_id" });
+  if (rows.length) {
+    const { error } = await client.from("portal_data").upsert(rows, { onConflict: "portal_id,store,record_id" });
     if (error) throw new Error(error.message);
   }
   clearDirty(portal, done);
-  localStorage.setItem(TOMB_KEY(portal), "[]");
-  return batch.length;
+  // Keep any tombstone that could not be sent yet.
+  localStorage.setItem(TOMB_KEY(portal), JSON.stringify([...tombMap.values()]));
+  return rows.length;
 }
 
 async function pullPortals(portals: PortalId[], client: DataClient = portalDb()): Promise<number> {

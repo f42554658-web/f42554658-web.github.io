@@ -1,16 +1,18 @@
 {
-  "id": "/youth",
+  "id": "/attendance/youth/",
   "name": "خدمة شباب 🔥",
   "short_name": "خدمة شباب",
-  "start_url": "/youth",
-  "scope": "/youth",
+  "description": "صفحة الشاب: نقاطك، بطاقتك، وصندوق سؤال محيرني.",
+  "start_url": "/attendance/youth/",
+  "scope": "/attendance/",
   "display": "standalone",
+  "orientation": "portrait",
   "dir": "rtl",
   "lang": "ar",
   "background_color": "#0b3fd6",
   "theme_color": "#0b3fd6",
   "icons": [
-    { "src": "/youth-icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/youth-icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    { "src": "/attendance/youth-icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/attendance/youth-icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }

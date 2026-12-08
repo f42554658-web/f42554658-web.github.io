@@ -1,0 +1,17 @@
+{
+  "id": "/attendance/",
+  "name": "متابعة الحضور",
+  "short_name": "الحضور",
+  "description": "منصة متابعة الحضور والخدمة — تعمل بدون إنترنت",
+  "start_url": "/attendance/",
+  "scope": "/attendance/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "icons": [
+    { "src": "/attendance/church-logo.png", "sizes": "718x725", "type": "image/png", "purpose": "any" }
+  ]
+}
