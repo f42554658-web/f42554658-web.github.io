@@ -22,6 +22,16 @@ type Intent = "exam" | "cards" | "summary" | "lecture" | "plan" | "open" | "none
 
 type Q = { type: "mcq" | "fill" | "essay"; question: string; options?: string[]; answer: string | number; explanation?: string; rubric?: string; page?: number };
 
+/** Intent names are internal; never show the raw English word to a student. */
+const intentLabel = (i: string, tr: (ar: string, en: string) => string): string => {
+  if (i === "exam") return tr("امتحان", "exam");
+  if (i === "cards") return tr("كروت", "flashcards");
+  if (i === "summary") return tr("ملخص", "summary");
+  if (i === "lecture") return tr("تفريغ محاضرة", "lecture transcript");
+  if (i === "plan") return tr("خطة", "plan");
+  return i;
+};
+
 const detect = (q: string): Intent => {
   const t = q.toLowerCase();
   if (/كمّل|كمل|اللي بدأته|اللي بدأنا|continue|finish what/.test(t)) return "continue";
@@ -229,7 +239,7 @@ Rules: docId must be one of the ids above or the string "all". Resolve reference
           return;
         }
         intent = last.intent;
-        say(tr(`ماشي، هكمّل اللي وقف: ${last.intent} من «${doc.title}».`, `Continuing what stopped: ${last.intent} on "${doc.title}".`));
+        say(tr(`ماشي، هكمّل اللي وقف: ${intentLabel(last.intent, tr)} من «${doc.title}».`, `Continuing what stopped: ${intentLabel(last.intent, tr)} on "${doc.title}".`));
         if (last.intent === "exam") await makeExam(q, doc);
         else if (last.intent === "cards") await makeCards(q, doc);
         else if (last.intent === "summary") await makeSummary(q, doc);
@@ -359,7 +369,7 @@ Otherwise return {"say":"one short honest line saying you cannot do that from he
             <div className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground break-words">
               {recentLog.map((l, i) => (
                 <span key={i} className="me-2 inline-block max-w-full">
-                  {l.ok ? "✅" : "⚠️"} {l.intent} — {l.docTitle}
+                  {l.ok ? "✅" : "⚠️"} {intentLabel(l.intent, tr)} — {l.docTitle}
                   {l.count ? ` (${l.count})` : ""}
                 </span>
               ))}
