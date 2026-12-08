@@ -207,10 +207,7 @@ async function pushPortal(
       updated_at: Number(rec.updatedAt ?? rec.createdAt ?? Date.now()),
       deleted: false,
     });
-    if (!rec.portalId) {
-      applyingRemote = true;
-      try { await db.put(entry.store as any, payload); } finally { applyingRemote = false; }
-    }
+    if (!rec.portalId) await db.put(entry.store as any, payload);
     done.push(entry);
   }
   // The close record is written once and never overwritten by an open session.
@@ -250,8 +247,7 @@ async function pushPortal(
         if (!row) continue;
         row.payload.endedAt = cloudEnd;
         row.updated_at = Math.max(row.updated_at, Number(c.payload?.updatedAt ?? 0));
-        applyingRemote = true;
-        try { await db.put("sessions", row.payload); } finally { applyingRemote = false; }
+        await db.put("sessions", row.payload);
       }
     } catch (e) { console.warn("[sync] close check failed", e); }
   }
@@ -274,6 +270,9 @@ async function pushPortal(
 
 async function pullPortals(portals: PortalId[], client: DataClient = portalDb()): Promise<number> {
   const db = await getDB();
+  const prevRemote = applyingRemote;
+  applyingRemote = true;
+  try {
   let total = 0;
   for (const portal of portals) {
     const stored = localStorage.getItem(PULL_KEY(portal)) || "1970-01-01T00:00:00Z";
@@ -371,9 +370,7 @@ async function pullPortals(portals: PortalId[], client: DataClient = portalDb())
           const p3: any = row.payload ?? {};
           const closeFix = store === "sessions" && Number(p3.endedAt ?? 0) !== Number(local?.endedAt ?? 0);
           if (local && localUpd === rowStamp && !closeFix) { total++; continue; }
-          applyingRemote = true;
-          try { await db.put(store as any, { ...p3, portalId: portal }); }
-          finally { applyingRemote = false; }
+          await db.put(store as any, { ...p3, portalId: portal });
         }
         total++;
       } catch (e) {
@@ -383,6 +380,9 @@ async function pullPortals(portals: PortalId[], client: DataClient = portalDb())
     localStorage.setItem(PULL_KEY(portal), data[data.length - 1].server_updated_at);
   }
   return total;
+  } finally {
+    applyingRemote = prevRemote;
+  }
 }
 
 let ticking = false;
@@ -487,6 +487,9 @@ export function startSync() {
   // Near-instant push when local data changes
   let debounce: number | null = null;
   window.addEventListener("local-data-changed", () => {
+    // Rows written while a pull is being applied are the cloud's doing, not the
+    // user's. Reacting to them made the app sync again 400ms later, for ever.
+    if (applyingRemote) return;
     if (debounce != null) window.clearTimeout(debounce);
     debounce = window.setTimeout(() => {
       void tick().then(() => {

@@ -252,7 +252,11 @@ export function getDB() {
         } catch { /* outbox marking is best-effort */ }
         return r;
       };
-      (db as any).delete = async (...a: any[]) => { const r = await (origDelete as any)(...a); emit(); return r; };
+      (db as any).delete = async (...a: any[]) => {
+        const r = await (origDelete as any)(...a);
+        try { const m = await import("./sync"); if (!m.isApplyingRemote()) emit(); } catch { emit(); }
+        return r;
+      };
       return db;
     });
   }
