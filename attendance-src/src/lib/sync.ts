@@ -336,15 +336,21 @@ async function tick() {
   if (typeof navigator !== "undefined" && !navigator.onLine) { setState("offline"); return; }
   ticking = true;
   setState("syncing");
+  let watchdogTimer: ReturnType<typeof setTimeout> | undefined;
+  const watchdog = new Promise<never>((_, reject) => {
+    watchdogTimer = setTimeout(() => reject(new Error("توقفت المزامنة — اضغط لإعادة المحاولة")), 25000);
+  });
+  watchdog.catch(() => { /* the race below reports it */ });
   try {
-    await pushPortal(active);
-    await pullPortals([active]);
+    await Promise.race([pushPortal(active), watchdog]);
+    await Promise.race([pullPortals([active]), watchdog]);
     setState("online");
     window.dispatchEvent(new Event("sync-applied"));
   } catch (e: any) {
     console.warn("[sync] tick error", e);
     setState("error", e?.message ?? String(e));
   } finally {
+    if (watchdogTimer) clearTimeout(watchdogTimer);
     ticking = false;
   }
 }

@@ -21,7 +21,12 @@ function makeClient(storageKey: string, password: () => string | null) {
       const pw = password();
       if (pw) headers.set("x-portal-password", pw);
     }
-    return fetch(input, { ...init, headers });
+    // A request that never settles would leave the app stuck on "syncing"
+    // forever with no way out. Every call gets a hard deadline instead.
+    const signal = init?.signal ?? (typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+      ? AbortSignal.timeout(15000)
+      : undefined);
+    return fetch(input, { ...init, headers, ...(signal ? { signal } : {}) });
   };
   return createClient<Database>(URL, KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey },

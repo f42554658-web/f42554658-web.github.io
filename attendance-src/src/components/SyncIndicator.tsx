@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { subscribeSync, type SyncStatus } from "@/lib/sync";
+import { subscribeSync, syncAllNow, type SyncStatus } from "@/lib/sync";
 
+/** Sync state. Never a bare dot: when sync is not green it says why in one
+ *  plain line and the whole chip retries on a tap. */
 export function SyncIndicator() {
   const { t } = useI18n();
   const [online, setOnline] = useState(true);
   const [status, setStatus] = useState<SyncStatus | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (typeof navigator === "undefined") return;
@@ -29,23 +33,28 @@ export function SyncIndicator() {
     "bg-green-500";
   const label =
     state === "offline" ? t("sync_offline") :
-    state === "error" ? "خطأ مزامنة" :
+    state === "error" ? (status?.lastError || "خطأ مزامنة") :
     state === "syncing" ? t("sync_syncing") :
     t("sync_online");
 
-  const textColor =
-    state === "offline" || state === "error" ? "text-red-500" :
-    state === "syncing" ? "text-amber-500" :
-    "text-green-500";
+  const retry = async () => {
+    if (busy) return;
+    setBusy(true);
+    try { await syncAllNow(); } catch { /* the state reports the failure */ }
+    setBusy(false);
+  };
 
   return (
-    <span
-      title={label}
-      aria-label={label}
-      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/80 px-2 py-1 text-[10px] font-medium text-muted-foreground backdrop-blur-sm"
+    <button
+      type="button"
+      onClick={retry}
+      title={state === "online" ? label : `${label} — اضغط لإعادة المحاولة`}
+      aria-label={state === "online" ? label : `${label} — اضغط لإعادة المحاولة`}
+      className="inline-flex max-w-[46vw] items-center gap-1.5 rounded-full border border-border bg-card/80 px-2 py-1 text-[10px] font-medium text-muted-foreground backdrop-blur-sm active:scale-95"
     >
-      <span className={`live-status-dot h-2 w-2 rounded-full ${color} ${textColor}`} />
-      <span className="hidden sm:inline">{label}</span>
-    </span>
+      <span className={`live-status-dot h-2 w-2 shrink-0 rounded-full ${color}`} />
+      <span className="truncate">{label}</span>
+      {state !== "online" && <RefreshCw className={`h-3 w-3 shrink-0 ${busy ? "animate-spin" : ""}`} />}
+    </button>
   );
 }
