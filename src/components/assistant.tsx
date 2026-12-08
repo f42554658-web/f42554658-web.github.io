@@ -92,7 +92,10 @@ Rules: docId must be one of the ids above or the string "all". Resolve reference
     if (!chosen.length) throw new Error(tr("مفيش ملفات في المكتبة لسه، ارفع ملف الأول.", "No files in the library yet — add one first."));
     const per = Math.max(4, Math.round(count / chosen.length));
     let made = 0;
+    const failed: string[] = [];
     for (const d of chosen) {
+      // One file failing must not throw away the files that already worked.
+      try {
       const r = await runJob({
         title: tr("كروت من ", "Cards from ") + d.title,
         to: "/flashcards",
@@ -107,15 +110,20 @@ Rules: docId must be one of the ids above or the string "all". Resolve reference
       const fresh = (r.cards ?? []).filter((c) => c && c.front && c.back);
       if (!fresh.length) {
         logAction({ intent: "cards", docTitle: d.title, ok: false, error: "no cards returned" });
-        throw new Error(tr(`مقدرتش أطلع كروت من «${d.title}».`, `Could not build cards from "${d.title}".`));
+        failed.push(tr(`«${d.title}» مرجّعش كروت`, `"${d.title}" returned no cards`));
+        continue;
       }
       const all = readLocal<Card[]>(KEYS.cards, []);
       writeLocal(KEYS.cards, [...all, ...fresh.map((c) => newCard({ id: uid(), docId: d.id, front: c.front, back: c.back, page: c.page }))]);
       logAction({ intent: "cards", docTitle: d.title, ok: true, count: fresh.length });
       made += fresh.length;
+      } catch (e) {
+        failed.push(tr(`«${d.title}» — ${(e as Error).message}`, `"${d.title}" — ${(e as Error).message}`));
+      }
     }
+    if (!made) throw new Error(tr(`مقدرتش أطلع كروت: ${failed.join(" · ")}`, `Could not build cards: ${failed.join(" · ")}`));
     handRoute("/flashcards", chosen[0]!.id);
-    say(`${line}\n\n${tr(`جهزت ${made} كارت. فتحتلك صفحة الفلاش كاردز.`, `Made ${made} cards. Opening flashcards.`)}`);
+    say(`${line}\n\n${tr(`جهزت ${made} كارت. فتحتلك صفحة الفلاش كاردز.`, `Made ${made} cards. Opening flashcards.`)}${failed.length ? `\n\n${tr(`وفضل: ${failed.join(" · ")}`, `Left undone: ${failed.join(" · ")}`)}` : ""}`);
     nav({ to: "/flashcards" });
   };
 
@@ -125,7 +133,10 @@ Rules: docId must be one of the ids above or the string "all". Resolve reference
     if (!chosen.length) throw new Error(tr("مفيش ملفات في المكتبة لسه، ارفع ملف الأول.", "No files in the library yet — add one first."));
     const perDoc = Math.max(10, Math.round(count / chosen.length));
     let made = 0;
+    const failed: string[] = [];
     for (const d of chosen) {
+      // Same rule as the cards: keep the files that worked, name the ones that did not.
+      try {
       const r = await runJob({
         title: tr("امتحان من ", "Exam from ") + d.title,
         to: "/exam",
@@ -140,14 +151,19 @@ Rules: docId must be one of the ids above or the string "all". Resolve reference
       const fresh = (r.questions ?? []).filter((x) => x && x.type && x.question);
       if (!fresh.length) {
         logAction({ intent: "exam", docTitle: d.title, ok: false, error: "no questions returned" });
-        throw new Error(tr(`مقدرتش أطلع أسئلة من «${d.title}».`, `Could not write questions from "${d.title}".`));
+        failed.push(tr(`«${d.title}» مرجّعش أسئلة`, `"${d.title}" returned no questions`));
+        continue;
       }
       writeLocal(bankKey(d.id), [...readLocal<Q[]>(bankKey(d.id), []), ...fresh]);
       logAction({ intent: "exam", docTitle: d.title, ok: true, count: fresh.length });
       made += fresh.length;
+      } catch (e) {
+        failed.push(tr(`«${d.title}» — ${(e as Error).message}`, `"${d.title}" — ${(e as Error).message}`));
+      }
     }
+    if (!made) throw new Error(tr(`مقدرتش أطلع أسئلة: ${failed.join(" · ")}`, `Could not write questions: ${failed.join(" · ")}`));
     handRoute("/exam", chosen[0]!.id);
-    say(`${line}\n\n${tr(`جهزت ${made} سؤال. فتحتلك صفحة الامتحان عليهم.`, `Wrote ${made} questions. Opening the exam page with them.`)}`);
+    say(`${line}\n\n${tr(`جهزت ${made} سؤال. فتحتلك صفحة الامتحان عليهم.`, `Wrote ${made} questions. Opening the exam page with them.`)}${failed.length ? `\n\n${tr(`وفضل: ${failed.join(" · ")}`, `Left undone: ${failed.join(" · ")}`)}` : ""}`);
     nav({ to: "/exam" });
   };
 
