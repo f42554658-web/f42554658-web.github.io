@@ -319,7 +319,7 @@ ${docContext(doc, 220000)}`,
             <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full" style={{ backgroundColor: `hsl(${g.hue} 62% 45%)` }}>
               <Check className="h-3.5 w-3.5 text-white" strokeWidth={3.5} />
             </span>
-            <span className="min-w-0 flex-1 text-[14px] font-bold leading-[20px]" dir="auto">
+            <span className="min-w-0 flex-1 overflow-hidden text-[14px] font-bold leading-[20px]" dir="auto">
               {e.title}
               {e.page ? <span className="ms-1 text-[11px] font-semibold opacity-60" dir="ltr">· p.{e.page}</span> : null}
             </span>
@@ -328,7 +328,7 @@ ${docContext(doc, 220000)}`,
       }
       if (e.type === "item") {
         return (
-          <div key={`${g.path}-${i}`} className="absolute flex items-start gap-2 px-2 text-[13px] leading-[18px]" style={{ left: 14, width: POSTER.cardW - 28, top, color: `hsl(${g.hue} 38% 26%)` }}>
+          <div key={`${g.path}-${i}`} className="absolute flex items-start gap-2 overflow-hidden px-2 text-[13px] leading-[18px]" style={{ left: 14, width: POSTER.cardW - 28, top, color: `hsl(${g.hue} 38% 26%)` }}>
             <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: `hsl(${g.hue} 55% 52%)` }} />
             <span className="min-w-0 flex-1 font-semibold" dir="auto">{e.text}</span>
           </div>
@@ -338,7 +338,7 @@ ${docContext(doc, 220000)}`,
         <button
           key={`${g.path}-${i}`}
           onClick={() => setPick(e.path)}
-          className="absolute flex items-start gap-2 px-2 text-start text-[13px] font-semibold leading-[18px]"
+          className="absolute flex items-start gap-2 overflow-hidden px-2 text-start text-[13px] font-semibold leading-[18px]"
           style={{ left: 26, width: POSTER.cardW - 40, top, color: `hsl(${g.hue} 40% 30%)` }}
         >
           <span className="mt-[5px] shrink-0 opacity-70">•</span>
@@ -564,9 +564,15 @@ ${docContext(doc, 220000)}`,
                   <svg viewBox="0 0 268 208" className="absolute inset-0 h-full w-full" preserveAspectRatio="none" aria-hidden>
                     <path d={CLOUD} fill="#ffffff" stroke={INK} strokeWidth={6} strokeLinejoin="round" />
                   </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center px-7 text-center">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
                     <Brain className="mb-1 h-7 w-7" style={{ color: INK }} strokeWidth={2.4} />
-                    <span className="line-clamp-3 text-[20px] font-extrabold leading-tight" style={{ color: INK }} dir="auto">{map.title}</span>
+                    <span
+                      className="break-words text-center font-extrabold leading-tight"
+                      style={{ color: INK, fontSize: map.title.length > 46 ? 16 : map.title.length > 30 ? 18 : 20 }}
+                      dir="auto"
+                    >
+                      {map.title}
+                    </span>
                     <span className="mt-1.5 rounded-full px-3 py-[1px] text-[11px] font-extrabold" style={{ backgroundColor: "#ffd93d", color: INK }}>
                       {tr("خريطة مفاهيم", "Mind map")}
                     </span>
@@ -590,8 +596,8 @@ ${docContext(doc, 220000)}`,
                         className="absolute flex items-center gap-1.5 rounded-full shadow-sm"
                         style={{ left: g.headerX, top: g.headerY, width: g.headerW, height: POSTER.headerH, backgroundColor: bg, color: "#ffffff" }}
                       >
-                        <button onClick={() => setPick(g.path)} className="min-w-0 flex-1 truncate px-3 text-start text-[15px] font-extrabold" dir="auto">
-                          {g.title}
+                        <button onClick={() => setPick(g.path)} className="min-w-0 flex-1 px-3 text-start text-[14.5px] font-extrabold leading-[18px]" dir="auto">
+                          <span className="line-clamp-2 break-words">{g.title}</span>
                         </button>
                         {g.childCount ? (
                           <button
