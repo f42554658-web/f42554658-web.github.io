@@ -46,6 +46,10 @@ interface Tombstone { store: StoreName; id: string; at: number; portalId: string
 // The old push used a timestamp cursor, so a device whose clock ran behind
 // could never push what it wrote. Now every local write marks its record
 // pending, and the mark is cleared only after the cloud accepted it.
+// True while records are being written from the cloud into IndexedDB, so those
+// writes are not marked pending (otherwise every pull would echo back a push).
+let applyingRemote = false;
+
 // A session close is its own immutable record. It lives in its own row so that
 // a device still holding the session open can never erase it by pushing.
 const CLOSES_KEY = (p: string) => `session_closes_${p}`;
