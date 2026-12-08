@@ -19,6 +19,7 @@ import { Assistant } from "../components/assistant";
 import { registerOffline } from "../lib/sw-register";
 import { installChunkReload } from "../lib/chunk-reload";
 import { PanelBoundary } from "../components/boundary";
+import { Tutorial } from "../components/tutorial";
 
 function NotFoundComponent() {
   return (
@@ -152,6 +153,9 @@ function RootComponent() {
       <I18nProvider>
         <Shell>
           <Assistant />
+          <PanelBoundary key="tour">
+            <Tutorial />
+          </PanelBoundary>
           <PanelBoundary key={pathname}>
             <Outlet />
           </PanelBoundary>

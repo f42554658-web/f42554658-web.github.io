@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Brain, CalendarClock, ChevronRight, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, Play, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Target, Languages, KeyRound, Menu, Moon, Sun } from "lucide-react";
+import { BookOpen, Brain, CalendarClock, ChevronRight, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, Play, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Target, Languages, KeyRound, Menu, Moon, Sun, HelpCircle } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, logActivity, readLocal, SUBJECTS_KEY, useDocs, useLocal, writeLocal, type Doc } from "@/lib/store";
 import { docLabel, groupDocs } from "@/lib/classify";
@@ -9,6 +9,7 @@ import { mmss, usePomodoro } from "@/lib/pomodoro";
 import { downloadBackup, restoreBackup } from "@/lib/backup";
 import { JobPill } from "@/lib/examstyle";
 import { RestoreBar } from "@/components/restore-bar";
+import { startTour } from "@/components/tutorial";
 
 
 
@@ -159,6 +160,15 @@ export function Shell({ children }: { children: ReactNode }) {
             <Link to="/" className="rounded-lg p-2 text-muted-foreground hover:bg-muted" title={t("goSetup")}>
               <KeyRound className="h-4 w-4" />
             </Link>
+            <button
+              type="button"
+              onClick={() => startTour()}
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-border text-muted-foreground hover:bg-muted"
+              title={lang === "ar" ? "الجولة التعريفية" : "Tour"}
+              aria-label={lang === "ar" ? "الجولة التعريفية" : "Tour"}
+            >
+              <HelpCircle className="h-4 w-4" />
+            </button>
             <PalettePick />
             <button
               type="button"
