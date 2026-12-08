@@ -5,6 +5,7 @@ import { Btn, ErrorNote, PageTitle } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, WEAK_KEY, useDocs, useLocal, writeLocal, type Card, type QuizResult, type Weakness } from "@/lib/store";
 import { runJob } from "@/lib/jobs";
+import { Reminders } from "@/components/reminders";
 import { mmss, usePomodoro } from "@/lib/pomodoro";
 
 import { geminiJSON, langHint } from "@/lib/gemini";
@@ -169,6 +170,7 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"start":"HH:MM","end":"HH:MM
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <div>
         <PageTitle title={t("plan")} sub={tr("ارفع جدولك وستتكيّف الخطة مع أوقاتك ونقاط ضعفك.", "Upload your timetable and the plan adapts to your times and weak points.")} />
+        <Reminders plan={plan} />
         <div className="mb-4 flex flex-wrap items-end gap-3 rounded-3xl border border-border bg-card p-4">
           <label className="text-sm">{tr("موعد الامتحان", "Exam date")}<input type="date" value={exam} onChange={(e) => setExam(e.target.value)} className="mt-1 block rounded-xl border border-input bg-background px-3 py-2" /></label>
           <label className="text-sm">{tr("ساعات يومياً", "Hours/day")}<input type="number" min={1} max={12} value={hours} onChange={(e) => setHours(+e.target.value)} className="mt-1 block w-24 rounded-xl border border-input bg-background px-3 py-2" /></label>
