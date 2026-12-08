@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 const EVT = "studley-store";
 
@@ -109,12 +109,34 @@ export const KEYS = {
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
+/**
+ * Documents come back from localStorage, from a restored snapshot, or from an older version of the
+ * app. One with a missing "pages" array used to blank the whole library page, so every reader goes
+ * through this first.
+ */
+export function saneDocs(v: unknown): Doc[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((d): d is Record<string, unknown> => Boolean(d) && typeof d === "object")
+    .map((d) => ({
+      ...(d as unknown as Doc),
+      id: String(d["id"] ?? ""),
+      title: String(d["title"] ?? ""),
+      pages: Array.isArray(d["pages"]) ? (d["pages"] as string[]).map((x) => String(x ?? "")) : [],
+      questions: Array.isArray(d["questions"]) ? (d["questions"] as string[]).map((x) => String(x ?? "")) : [],
+    }))
+    .filter((d) => d.id);
+}
+
 export function useDocs() {
-  return useLocal<Doc[]>(KEYS.docs, []);
+  const [raw, setRaw] = useLocal<Doc[]>(KEYS.docs, []);
+  const docs = useMemo(() => saneDocs(raw), [raw]);
+  const set = useCallback((next: Doc[] | ((p: Doc[]) => Doc[])) => setRaw(next as Doc[] | ((p: Doc[]) => Doc[])), [setRaw]);
+  return [docs, set] as const;
 }
 
 export function docContext(d: Doc, max = 400000) {
-  let s = d.pages.map((p, i) => `[Page ${i + 1}]\n${p}`).join("\n\n");
+  let s = (Array.isArray(d.pages) ? d.pages : []).map((p, i) => `[Page ${i + 1}]\n${p}`).join("\n\n");
   if (s.length > max) s = s.slice(0, max);
   return s;
 }

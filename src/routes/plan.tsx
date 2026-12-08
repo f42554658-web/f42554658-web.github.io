@@ -162,7 +162,7 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"start":"HH:MM","end":"HH:MM
 
 
   const toggle = (di: number, ti: number) =>
-    setPlan((p) => p.map((d, i) => (i !== di ? d : { ...d, tasks: d.tasks.map((x, j) => (j === ti ? { ...x, done: !x.done } : x)) })));
+    setPlan((p) => p.map((d, i) => (i !== di ? d : { ...d, tasks: (Array.isArray(d.tasks) ? d.tasks : []).map((x, j) => (j === ti ? { ...x, done: !x.done } : x)) })));
 
   const today = new Date().toISOString().slice(0, 10);
   return (
@@ -236,7 +236,7 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"start":"HH:MM","end":"HH:MM
           {plan.map((d, di) => (
             <div key={di} className={`rounded-2xl border bg-card p-4 ${d.date === today ? "border-primary" : "border-border"}`}>
               <div className="mb-2 font-semibold">{new Date(d.date + "T00:00:00").toLocaleDateString(lang === "ar" ? "ar-EG" : "en-US", { weekday: "long", day: "numeric", month: "short" })}</div>
-              {d.tasks.map((x, ti) => (
+              {(Array.isArray(d.tasks) ? d.tasks : []).map((x, ti) => (
                 <label key={ti} className="flex cursor-pointer items-start gap-3 py-1.5">
                   <input type="checkbox" checked={!!x.done} onChange={() => toggle(di, ti)} className="mt-1 h-4 w-4 accent-[var(--primary)]" />
                   <span className={x.done ? "text-muted-foreground line-through" : ""}>{x.text} <span className="text-xs text-muted-foreground">· {x.minutes} {tr("د", "min")}</span></span>
