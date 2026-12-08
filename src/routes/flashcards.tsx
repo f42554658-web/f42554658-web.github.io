@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardList, Download, RotateCcw, Sparkles } from "lucide-react";
 import { Btn, DocPicker, ErrorNote, Md, PageTitle, SpeakButton } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
@@ -52,7 +52,9 @@ function Flashcards() {
           const r = await geminiJSON<{ cards: { front: string; back: string; page?: number }[] }>({
         contents: `Create 15 exam-level flashcards from the material. Each card must test understanding, never a single word: about half ask why, how, or what happens if, or give a short case and ask for the reasoning; a quarter compare two look-alike concepts and ask for the difference; a quarter target the traps, exceptions and qualifiers students get wrong. The front is one clear question. The back starts with the direct answer and adds the reasoning in at most three lines. No yes/no cards, nothing answerable by guessing, no duplicates of: ${deck.map((c) => c.front).join(" | ").slice(0, 3000)}. Return JSON {"cards":[{"front":string,"back":string,"page":number}]} where page is the [Page N] source. ${langHint(lang)}\n\n${docContext(doc)}`,
           });
-          const made = (r.cards ?? []).map((c) => newCard({ id: uid(), docId, front: c.front, back: c.back, page: c.page }));
+          const raw = (r.cards ?? []).filter((c) => c && String(c.front ?? "").trim() && String(c.back ?? "").trim());
+          if (!raw.length) throw new Error(tr("الموديل رجّع صفر كروت من الملف ده — جرّب تاني.", "The model returned no cards for this file — try again."));
+          const made = raw.map((c) => newCard({ id: uid(), docId, front: c.front, back: c.back, page: c.page }));
           // Saved by the job itself, so leaving the page mid-way cannot lose the cards.
           writeLocal(KEYS.cards, [...readLocal<Card[]>(KEYS.cards, []), ...made]);
           return made;
@@ -67,8 +69,13 @@ function Flashcards() {
     }
   };
 
+  // A fast double tap must not grade the same card twice (reps and session counts would both double).
+  const lastGrade = useRef<{ id: string; at: number }>({ id: "", at: 0 });
   const grade = (g: 0 | 3 | 4 | 5) => {
     if (!cur) return;
+    const nowMs = Date.now();
+    if (lastGrade.current.id === cur.id && nowMs - lastGrade.current.at < 600) return;
+    lastGrade.current = { id: cur.id, at: nowMs };
     const field = g === 0 ? "again" : g === 3 ? "hard" : g === 4 ? "good" : "easy";
     setCards((p) =>
       p.map((c) => (c.id === cur.id ? { ...review(c, g), [field]: ((c as Record<string, unknown>)[field] as number | undefined ?? 0) + 1 } : c)),
