@@ -440,7 +440,7 @@ export function layoutPoster(root: MapNode, openSet: Record<string, boolean>, op
       const entries = entriesFor(b, path, open);
       const inner = entries.reduce((s2, e) => s2 + e.h, 0) + Math.max(0, entries.length - 1) * 6;
       const cardH = entries.length ? inner + 28 : 0;
-      const side: "l" | "r" = i === 0 ? (rtl ? "r" : "l") : heights.r <= heights.l ? "r" : "l";
+      const side: "l" | "r" = (i % 2 === 0) === rtl ? "r" : "l";
       const headerW = Math.min(cardW - 56, headerWidth(b.title));
       const sideIdx = side === "r" ? rightCount++ : leftCount++;
       groups.push({
@@ -486,7 +486,8 @@ export function layoutPoster(root: MapNode, openSet: Record<string, boolean>, op
   kids.forEach((b, i) => {
     const path = `0.${i}`;
     const hue = hueAt(i);
-    const side: "l" | "r" = (i % 2 === 0) === rtl ? "r" : "l";
+    // Fill the shorter side: the branches spread around the cloud instead of piling on one side.
+    const side: "l" | "r" = i === 0 ? (rtl ? "r" : "l") : heights.r <= heights.l ? "r" : "l";
     const open = openSet[path] ?? true;
     const entries = entriesFor(b, path, open);
     const inner = entries.reduce((s, e) => s + e.h, 0) + Math.max(0, entries.length - 1) * 6;
