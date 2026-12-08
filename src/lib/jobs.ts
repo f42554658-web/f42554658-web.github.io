@@ -1,4 +1,4 @@
-import { setJob } from "@/lib/examstyle";
+import { JOB_KEY, setJob } from "@/lib/examstyle";
 
 /**
  * Runs a long job from module scope instead of a page component.
@@ -21,6 +21,15 @@ export async function runJob<T>(opts: {
   const key = `${opts.to}::${opts.title}`;
   if (running.has(key)) throw new Error("جاري تنفيذ نفس الشغل بالفعل — استنى لحد ما يخلص.");
   running.add(key);
+  const remember = (on: boolean) => {
+    try {
+      if (on) localStorage.setItem(JOB_KEY, JSON.stringify({ title: opts.title, to: opts.to, at: Date.now() }));
+      else localStorage.removeItem(JOB_KEY);
+    } catch {
+      /* storage full is reported by the job itself, not here */
+    }
+  };
+  remember(true);
   const progress = (prog: string) => setJob({ title: opts.title, prog, to: opts.to });
   setJob({ title: opts.title, prog: "…", to: opts.to });
   try {
@@ -32,5 +41,6 @@ export async function runJob<T>(opts: {
     throw e;
   } finally {
     running.delete(key);
+    remember(false);
   }
 }

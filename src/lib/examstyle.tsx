@@ -57,9 +57,36 @@ let job: Job = null;
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 export function setJob(j: Job) { job = j; emit(); }
+
+/** The running job is remembered on the device, so a reload can say what was cut off. */
+export const JOB_KEY = "studley.job";
+let checkedLeftover = false;
+function checkLeftover() {
+  if (checkedLeftover || typeof localStorage === "undefined") return;
+  checkedLeftover = true;
+  try {
+    const raw = localStorage.getItem(JOB_KEY);
+    if (!raw) return;
+    localStorage.removeItem(JOB_KEY);
+    const j = JSON.parse(raw) as { title?: string; to?: string; at?: number };
+    if (!j?.title || !j.to || !j.at || Date.now() - j.at > 6 * 3600_000) return;
+    const ar = typeof document !== "undefined" && document.documentElement.lang === "ar";
+    job = {
+      title: j.title,
+      prog: "",
+      to: j.to,
+      error: ar
+        ? "الشغل ده اتقطع لأن الصفحة اتعملها تحديث قبل ما يخلص — افتح الصفحة وابدأه تاني."
+        : "That job was cut off by a page reload before it finished — open the page and start it again.",
+    };
+  } catch {
+    /* a broken leftover must never stop the app */
+  }
+}
+
 export function useJob() {
   const [, f] = useState(0);
-  useEffect(() => { const s = () => f((x) => x + 1); subs.add(s); return () => { subs.delete(s); }; }, []);
+  useEffect(() => { checkLeftover(); const s = () => f((x) => x + 1); subs.add(s); f((x) => x + 1); return () => { subs.delete(s); }; }, []);
   return job;
 }
 
@@ -67,9 +94,15 @@ export function JobPill() {
   const j = useJob();
   if (!j) return null;
   return (
-    <Link to={j.to} onClick={() => j.done && setJob(null)} className="flex min-w-0 shrink items-center gap-1 whitespace-nowrap rounded-full border border-border bg-muted px-2 py-1 text-xs">
+    <Link
+      to={j.to}
+      onClick={() => (j.done || j.error) && setJob(null)}
+      title={j.error ? j.error : j.title}
+      className="flex min-w-0 shrink items-center gap-1 rounded-full border border-border bg-muted px-2 py-1 text-xs"
+    >
       {j.done ? "✅" : j.error ? "⚠️" : <Loader2 className="h-3 w-3 animate-spin" />}
       <span className="hidden max-w-[9rem] truncate sm:inline">{j.title}</span>
+      {j.error ? <span className="max-w-[9rem] truncate text-destructive">{j.error}</span> : null}
       {!j.done && !j.error ? <span>{j.prog}</span> : null}
     </Link>
   );
