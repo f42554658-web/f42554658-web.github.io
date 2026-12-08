@@ -6,7 +6,9 @@ export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemi
 export const GEMINI_MODEL = GEMINI_MODELS[0];
 
 // Native speech models (Arabic-capable, device independent).
-export const TTS_MODELS = ["gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"];
+// Current speech models first: the 2.5 preview TTS models are being retired, and asking for one
+// of them is what makes narration fall silent on a phone.
+export const TTS_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"];
 
 type Part =
   | { text: string }
@@ -271,7 +273,12 @@ export async function geminiSpeech(text: string, opts?: { voice?: string; key?: 
     const audio = parts.map((p) => p?.inlineData ?? p?.inline_data).find((p) => p?.data);
     if (!audio?.data) return null;
     const mime: string = audio.mimeType ?? audio.mime_type ?? "audio/L16;rate=24000";
+    const bytes = b64ToBytes(audio.data);
+    // Newer speech models return a finished WAV file; older ones return headerless PCM.
+    // Wrapping a WAV in a second header produces audio the browser cannot decode.
+    const isWav = /wav/i.test(mime) || (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46);
+    if (isWav) return new Blob([bytes as unknown as BlobPart], { type: "audio/wav" });
     const rate = Number(/rate=(\d+)/.exec(mime)?.[1] ?? 24000);
-    return pcmToWav(b64ToBytes(audio.data), rate);
+    return pcmToWav(bytes, rate);
   });
 }
