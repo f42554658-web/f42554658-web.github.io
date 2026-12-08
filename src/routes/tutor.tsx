@@ -190,7 +190,9 @@ function Tutor() {
         ? `The EXCERPTS below are the parts of the student's file(s) that match this question, cut from the full text with the page number in each heading.${many ? " Several files are included: treat them as one syllabus, connect and compare ideas across them, and cite every claim as (file title — ص N)." : ""}`
         : `The question shares no wording with the file, so the EXCERPTS below are the student's file(s) in full, with page markers. Read them before deciding, and follow the rules below even if the answer is not there.${many ? " Several files are included: treat them as one syllabus and cite every claim as (file title — ص N)." : ""}`;
     try {
-      const reply = await geminiStream({
+      const ctrl = new AbortController();
+      stopRef.current = ctrl;
+      const reply = await geminiStream({ signal: ctrl.signal,
         system: `You are Studley, a patient, exam-focused tutor for one student. You answer ONLY from the EXCERPTS below, which come from the student's own files.
 HARD RULES
 1. Every factual claim must come from the excerpts. Never add outside knowledge, and never present general knowledge as if it came from the file.
@@ -216,7 +218,13 @@ ${body}`,
       setMsgs([...next, { role: "model", text: reply, ...(sources ? { sources } : {}) }]);
     } catch (e) {
       setErr((e as Error).message);
+      // Put the question back so one tap retries it, instead of retyping from memory.
+      if (!voiceRef.current) {
+        setInput(userText);
+        if (images.length) setImages(images);
+      }
     } finally {
+      stopRef.current = null;
       setBusy(false);
     }
   };
@@ -238,6 +246,7 @@ ${body}`,
 
   const speakingRef = useRef(false);
   const busyRef = useRef(false);
+  const stopRef = useRef<AbortController | null>(null);
   useEffect(() => { busyRef.current = busy; }, [busy]);
 
   const stopListen = () => {
@@ -552,7 +561,18 @@ ${body}`,
             ))}
           </div>
         ) : null}
-        {busy ? <div className="animate-pulse text-muted-foreground">{t("working")}</div> : null}
+        {busy ? (
+          <div className="flex items-center gap-2">
+            <div className="animate-pulse text-muted-foreground">{t("working")}</div>
+            <button
+              type="button"
+              onClick={() => stopRef.current?.abort()}
+              className="rounded-lg border border-border px-3 py-1 text-xs text-muted-foreground"
+            >
+              {tr("وقف", "Stop")}
+            </button>
+          </div>
+        ) : null}
         <div ref={endRef} />
       </div>
       <ErrorNote error={err} />

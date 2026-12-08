@@ -107,7 +107,7 @@ function rememberModel(m: string) {
 
 /** Streams text chunks as they are generated; returns the full text. */
 export async function geminiStream(
-  opts: { contents: Content[] | string; system?: string; key?: string },
+  opts: { contents: Content[] | string; system?: string; key?: string; signal?: AbortSignal },
   onChunk: (full: string) => void,
 ): Promise<string> {
   const key = apiKey(opts.key);
@@ -122,9 +122,11 @@ export async function geminiStream(
     try {
       res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`,
-        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), ...(opts.signal ? { signal: opts.signal } : {}) },
       );
     } catch (e) {
+      // He stopped it: not a failure, and nothing to report.
+      if (opts.signal?.aborted) return "";
       throw humanError(0, (e as Error).message);
     }
     if (!res.ok || !res.body) {
@@ -139,8 +141,18 @@ export async function geminiStream(
     const dec = new TextDecoder();
     let buf = "", full = "";
     for (;;) {
-      const { done, value } = await reader.read();
+      let done = false;
+      let value: Uint8Array | undefined;
+      try {
+        const chunk = await reader.read();
+        done = chunk.done;
+        value = chunk.value;
+      } catch (e) {
+        if (opts.signal?.aborted) break;
+        throw e;
+      }
       if (done) break;
+      if (!value) continue;
       buf += dec.decode(value, { stream: true });
       const lines = buf.split("\n");
       buf = lines.pop() ?? "";
@@ -153,6 +165,8 @@ export async function geminiStream(
         } catch { /* partial */ }
       }
     }
+    // Stopped mid-answer: keep whatever was already written instead of throwing it away.
+    if (opts.signal?.aborted) return full;
     if (full) return full;
     lastErr = new Error("Empty response");
   }
