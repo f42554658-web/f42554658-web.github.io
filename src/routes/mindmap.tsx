@@ -208,6 +208,8 @@ ${docContext(doc, 220000)}`,
   };
 
   const branches = laid?.nodes.filter((n) => n.depth === 1) ?? [];
+  // The map is pinned to the frame's own top-left corner: an auto offset in an RTL page starts
+  // from the right edge, which pushed the whole map outside the frame on a phone.
 
   return (
     <div>
@@ -341,8 +343,6 @@ ${docContext(doc, 220000)}`,
           }}
         >
           {map && laid ? (
-            {/* Pinned to the box's own top-left corner: an auto offset in an RTL page starts from the
-                right edge, which put the whole map outside the frame on a phone. */}
             <div ref={innerRef} className="absolute p-4 will-change-transform" style={{ left: 0, top: 0, transform: `translate3d(${panRef.current.x}px, ${panRef.current.y}px, 0) scale(${zoom})`, transformOrigin: "top left" }}>
               <div className="relative" style={{ width: laid.width, height: laid.height }}>
                 <svg className="absolute inset-0" width={laid.width} height={laid.height} aria-hidden>
