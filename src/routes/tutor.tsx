@@ -8,6 +8,7 @@ import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logA
 import { getDocImages, type DocImage } from "@/lib/docimages";
 import { geminiStream, geminiJSON, langHint } from "@/lib/gemini";
 import { retrievePassages, type Passage } from "@/lib/retrieve";
+import { docLabel, docsForSection, sectionInText } from "@/lib/classify";
 import { meta } from "@/lib/meta";
 
 const NO_DOC_KEY = "studley.noDoc";
@@ -143,10 +144,64 @@ function Tutor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, sel]);
 
+  const switching = useRef(false);
   const send = async (override?: string) => {
     const q = (override ?? input).trim();
     if ((!sel.length && !noDoc && !images.length) || (!q && !images.length)) return;
     const userText = q || tr("اشرح محتوى الصورة المرفقة.", "Explain the attached image.");
+    // "سكشن 4" / "محاضرة 4" names one sitting of a subject. Pick it the way the assistant does:
+    // one match switches the file, two ask which, none says so and leaves his choice alone.
+    if (!switching.current) {
+      const want = sectionInText(userText);
+      if (want) {
+        const matches = docsForSection(userText, docs);
+        if (matches.length > 1) {
+          const current = readLocal<ChatMsg[]>(KEYS.chat(key), []);
+          setMsgs([
+            ...current,
+            { role: "user", text: userText },
+            {
+              role: "model",
+              text: tr(
+                `فيه ${matches.length} ملفات بـ${want.label}: ${matches.map((d) => docLabel(d)).join(" · ")}. اختار واحد من فوق وأنا أجاوب من الملف ده.`,
+                `${matches.length} files carry ${want.label}: ${matches.map((d) => docLabel(d)).join(" · ")}. Pick one above and I will answer from it.`,
+              ),
+            },
+          ]);
+          setInput("");
+          return;
+        }
+        if (!matches.length) {
+          const current = readLocal<ChatMsg[]>(KEYS.chat(key), []);
+          setMsgs([
+            ...current,
+            { role: "user", text: userText },
+            {
+              role: "model",
+              text: tr(
+                `مفيش ملف في مكتبتك مكتوب عليه ${want.label}، فسيبت اختيارك الحالي زي ما هو. لو الملف موجود، اختاره من فوق أو اكتب ${want.label} في اسمه في المكتبة.`,
+                `No file in your library carries ${want.label}, so I left your current choice as it is. If the file exists, pick it above or put ${want.label} in its name in the library.`,
+              ),
+            },
+          ]);
+          setInput("");
+          return;
+        }
+        const only = matches[0]!;
+        if (!(ids.length === 1 && ids[0] === only.id)) {
+          // Switching the file switches the chat thread, so the message is sent again inside it.
+          switching.current = true;
+          setIds([only.id]);
+          setNoDoc(false);
+          setInput("");
+          setTimeout(() => {
+            switching.current = false;
+            void sendRef.current(userText);
+          }, 0);
+          return;
+        }
+      }
+    }
     const base = readLocal<ChatMsg[]>(KEYS.chat(key), []);
     const next: ChatMsg[] = [...base, { role: "user", text: userText, ...(images.length ? { images } : {}) }];
     setMsgs(next);
