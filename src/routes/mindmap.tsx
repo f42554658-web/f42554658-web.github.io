@@ -10,8 +10,6 @@ import {
   ListChecks,
   Maximize2,
   Minus,
-  MoveHorizontal,
-  MoveVertical,
   Plus,
   Printer,
   Search,
@@ -33,7 +31,6 @@ import {
   treeFromOutline,
   type Laid,
   type MapNode,
-  type Orientation,
 } from "@/lib/mindmap";
 
 export const Route = createFileRoute("/mindmap")({
@@ -58,7 +55,6 @@ function MindMap() {
   const [docId, setDocId] = useState("");
   const [docs] = useDocs();
   const [maps, setMaps] = useLocal<Record<string, MapNode>>("studley.mindmaps", {});
-  const [orient, setOrient] = useLocal<Orientation>("studley.mindmap.orient", "h");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -99,10 +95,7 @@ function MindMap() {
 
   const map = docId ? saneNode(maps[docId]) : null;
   const doc = docs.find((d) => d.id === docId);
-  const laid = useMemo(
-    () => (map ? layout(map, openSet, { orientation: orient, rtl: lang === "ar" }) : null),
-    [map, openSet, orient, lang],
-  );
+  const laid = useMemo(() => (map ? layout(map, openSet, { orientation: "h", rtl: lang === "ar" }) : null), [map, openSet, lang]);
 
   /** Zoom around a point of the viewport, so a pinch and a double tap grow where his fingers are. */
   const zoomAt = (next: number, cx: number, cy: number) => {
@@ -130,16 +123,16 @@ function MindMap() {
   };
 
   useEffect(() => { setPick(null); setOpenSet({}); }, [docId]);
-  useEffect(() => { apply(); }, [map, openSet, orient]);
+  useEffect(() => { apply(); }, [map, openSet]);
   // A new map opens fitted; resizing the window keeps the same view.
   const fittedFor = useRef<string>("");
   useEffect(() => {
     if (!laid || !docId) return;
-    const key = `${docId}:${orient}:${laid.width}x${laid.height}`;
+    const key = `${docId}:${laid.width}x${laid.height}`;
     if (fittedFor.current === key) return;
     fittedFor.current = key;
     fit();
-  }, [laid, docId, orient]);
+  }, [laid, docId]);
 
   const gen = async () => {
     if (!doc) return;
@@ -232,10 +225,6 @@ ${docContext(doc, 220000)}`,
             <button onClick={() => zoomAt(zoomRef.current + 0.15, (boxRef.current?.clientWidth ?? 0) / 2, (boxRef.current?.clientHeight ?? 0) / 2)} className="rounded-lg p-1 hover:bg-muted" aria-label={tr("تكبير", "Zoom in")}><Plus className="h-4 w-4" /></button>
             <button onClick={fit} className="rounded-lg p-1 hover:bg-muted" title={tr("ملاءمة الشاشة", "Fit to screen")} aria-label={tr("ملاءمة الشاشة", "Fit to screen")}><Maximize2 className="h-4 w-4" /></button>
           </div>
-          <Btn variant="outline" onClick={() => setOrient(orient === "h" ? "v" : "h")}>
-            {orient === "h" ? <MoveVertical className="h-4 w-4" /> : <MoveHorizontal className="h-4 w-4" />}
-            {orient === "h" ? tr("تحت بعض", "Top down") : tr("بالجنب", "Sideways")}
-          </Btn>
           <Btn variant="outline" onClick={() => setAll(true)}>{tr("افرد الكل", "Expand all")}</Btn>
           <Btn variant="outline" onClick={() => setAll(false)}>{tr("اطوِ الكل", "Collapse all")}</Btn>
           <Btn variant="outline" onClick={exportPng} disabled={busy}><Download className="h-4 w-4" /> {tr("حفظ صورة PNG", "Save PNG")}</Btn>
@@ -357,11 +346,7 @@ ${docContext(doc, 220000)}`,
                   {laid.links.map((l, i) => (
                     <path
                       key={i}
-                      d={
-                        orient === "h"
-                          ? `M ${l.x1} ${l.y1} C ${l.x1 + (l.x2 - l.x1) / 2} ${l.y1}, ${l.x1 + (l.x2 - l.x1) / 2} ${l.y2}, ${l.x2} ${l.y2}`
-                          : `M ${l.x1} ${l.y1} C ${l.x1} ${l.y1 + (l.y2 - l.y1) / 2}, ${l.x2} ${l.y1 + (l.y2 - l.y1) / 2}, ${l.x2} ${l.y2}`
-                      }
+                      d={`M ${l.x1} ${l.y1} C ${l.x1 + (l.x2 - l.x1) / 2} ${l.y1}, ${l.x1 + (l.x2 - l.x1) / 2} ${l.y2}, ${l.x2} ${l.y2}`}
                       fill="none"
                       stroke={`hsl(${l.hue} 50% 62%)`}
                       strokeWidth={2.5}
@@ -385,7 +370,7 @@ ${docContext(doc, 220000)}`,
                           className="grid h-6 w-6 shrink-0 place-items-center rounded-full hover:brightness-90"
                           aria-label={n.open ? tr("اطوِ الفرع", "Fold branch") : tr("افرد الفرع", "Unfold branch")}
                         >
-                          <ChevronDown className={`h-4 w-4 transition ${n.open ? "" : orient === "h" ? (lang === "ar" ? "rotate-90" : "-rotate-90") : "-rotate-90"}`} />
+                          <ChevronDown className={`h-4 w-4 transition ${n.open ? "" : lang === "ar" ? "rotate-90" : "-rotate-90"}`} />
                         </button>
                       ) : (
                         <Icon className="h-3.5 w-3.5 shrink-0 opacity-70" />
