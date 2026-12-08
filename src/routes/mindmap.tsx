@@ -14,6 +14,24 @@ export const Route = createFileRoute("/mindmap")({
 
 type Node = { title: string; note?: string; page?: number; children?: Node[] };
 
+/** The model, or an older saved map, can hand back a node with no title or a children field that is not a list. */
+function saneNode(raw: unknown, depth = 0): Node | null {
+  if (!raw || typeof raw !== "object" || depth > 8) return null;
+  const o = raw as Record<string, unknown>;
+  const title = String(o["title"] ?? "").trim();
+  if (!title) return null;
+  const node: Node = { title };
+  const note = typeof o["note"] === "string" && o["note"].trim() ? o["note"] : undefined;
+  if (note) node.note = note;
+  const page = Number(o["page"]);
+  if (Number.isFinite(page) && page > 0) node.page = Math.round(page);
+  const kids = Array.isArray(o["children"])
+    ? o["children"].map((c) => saneNode(c, depth + 1)).filter((c): c is Node => Boolean(c))
+    : [];
+  if (kids.length) node.children = kids;
+  return node;
+}
+
 const NODE_W = 210;
 const GAP_X = 120;
 const LEAF_H = 56;
@@ -110,7 +128,7 @@ function MindMap() {
     apply();
   };
 
-  const map = maps[docId];
+  const map = docId ? saneNode(maps[docId]) : null;
   const doc = docs.find((d) => d.id === docId);
   useEffect(() => { setPick(null); setOpenSet({}); resetView(); }, [docId]);
   useEffect(() => { apply(); }, [map, openSet]);
@@ -123,7 +141,9 @@ function MindMap() {
       const r = await geminiJSON<Node>({
         contents: `Build a hierarchical mind map of this lesson, 3-4 levels deep, 4-7 branches at top level. Each node: {"title": short label, "note": one-line explanation of the concept, "page": the page number it comes from as a plain number, "children": [...]}. Return the root node as JSON only. ${langHint(lang)}\n\n${docContext(doc)}`,
       });
-      setMaps((p) => ({ ...p, [docId]: r }));
+      const clean = saneNode(r);
+      if (!clean) throw new Error(tr("الخريطة رجعت فاضية من الموديل. جرّب تاني.", "The model returned an empty map. Try again."));
+      setMaps((p) => ({ ...p, [docId]: clean }));
       setOpenSet({});
     } catch (e) {
       setErr((e as Error).message);
