@@ -672,11 +672,11 @@ ${docContext(doc, 220000)}`,
                   <svg viewBox="0 0 268 208" className="absolute inset-0 h-full w-full" preserveAspectRatio="none" aria-hidden>
                     <path d={CLOUD} fill="#ffffff" stroke={INK} strokeWidth={6} strokeLinejoin="round" />
                   </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
                     <Brain className="mb-1 h-7 w-7" style={{ color: INK }} strokeWidth={2.4} />
                     <span
                       className="break-words text-center font-extrabold leading-tight"
-                      style={{ color: INK, fontSize: map.title.length > 46 ? 16 : map.title.length > 30 ? 18 : 20 }}
+                      style={{ color: INK, fontSize: map.title.length > 40 ? 14 : map.title.length > 26 ? 16 : map.title.length > 16 ? 18 : 20 }}
                       dir="auto"
                     >
                       {map.title}
