@@ -277,3 +277,72 @@ export function outline(n: MapNode, depth = 0): string {
   const items = n.items?.length ? [`${"  ".repeat(depth + 1)}${n.items.map((i) => `- ${i}`).join("\n")}`] : [];
   return [line, ...items, ...(n.children ?? []).map((c) => outline(c, depth + 1))].join("\n");
 }
+
+/* ---------- Editing: every change returns a new tree, so a saved map is one object ---------- */
+
+const clone = (n: MapNode): MapNode => ({
+  ...n,
+  ...(n.children ? { children: n.children.map(clone) } : {}),
+  ...(n.items ? { items: [...n.items] } : {}),
+});
+
+/** Replace one node in place (rename, note, page, kind) and return a new tree. */
+export function updateAt(root: MapNode, path: string, patch: (n: MapNode) => MapNode): MapNode {
+  const parts = path.split(".").map(Number);
+  const next = clone(root);
+  let node: MapNode | undefined = next;
+  for (let i = 1; i < parts.length && node; i++) node = node.children?.[parts[i]!];
+  if (!node) return root;
+  const changed = patch(clone(node));
+  if (parts.length === 1) return changed;
+  const parentParts = parts.slice(0, -1);
+  let parent: MapNode | undefined = next;
+  for (let i = 1; i < parentParts.length && parent; i++) parent = parent.children?.[parentParts[i]!];
+  const index = parts[parts.length - 1]!;
+  if (!parent?.children) return root;
+  parent.children[index] = changed;
+  return next;
+}
+
+/** Add a child to a node (the root included) and return a new tree. */
+export function addChild(root: MapNode, path: string, child: MapNode): MapNode {
+  return updateAt(root, path, (n) => ({ ...n, children: [...(n.children ?? []), child] }));
+}
+
+/** Remove a node (never the root) and return a new tree. */
+export function removeAt(root: MapNode, path: string): MapNode {
+  if (path === "0") return root;
+  const parts = path.split(".").map(Number);
+  const parentParts = parts.slice(0, -1);
+  const index = parts[parts.length - 1]!;
+  const parentPath = parentParts.join(".");
+  return updateAt(root, parentPath, (n) => {
+    const kids = (n.children ?? []).filter((_, i) => i !== index);
+    if (kids.length) return { ...n, children: kids };
+    const rest = { ...n };
+    delete rest.children;
+    return rest;
+  });
+}
+
+/**
+ * Move a node (with its whole subtree) under another node. Refuses a move into the node's own
+ * subtree, which would cut that branch off the map, and a move onto itself.
+ */
+export function moveNode(root: MapNode, from: string, to: string): MapNode {
+  if (from === to || from === "0") return root;
+  if (to === from || to.startsWith(`${from}.`)) return root;
+  const found = nodeAt(root, from);
+  if (!found?.node) return root;
+  const without = removeAt(root, from);
+  const moved = clone(found.node);
+  // The target is still reachable by its own path: only the moved node's branch changed.
+  return addChild(without, to, moved);
+}
+
+/** Every node as a flat list of path + title, for the "move under…" picker. */
+export function flatNodes(root: MapNode, path = "0", depth = 0, out: { path: string; title: string; depth: number }[] = []) {
+  out.push({ path, title: root.title, depth });
+  root.children?.forEach((c, i) => flatNodes(c, `${path}.${i}`, depth + 1, out));
+  return out;
+}

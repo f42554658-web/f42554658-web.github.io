@@ -219,8 +219,8 @@ ${docContext(doc, 220000)}`,
       </PageTitle>
       <ErrorNote error={err} />
       {map ? (
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-xl border border-border bg-card px-2 py-1">
+        <div className="mb-2 flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 [&>*]:shrink-0 lg:flex-wrap lg:overflow-visible">
+          <div className="flex shrink-0 items-center gap-1 rounded-xl border border-border bg-card px-2 py-1">
             <button onClick={() => zoomAt(zoomRef.current - 0.15, (boxRef.current?.clientWidth ?? 0) / 2, (boxRef.current?.clientHeight ?? 0) / 2)} className="rounded-lg p-1 hover:bg-muted" aria-label={tr("تصغير", "Zoom out")}><Minus className="h-4 w-4" /></button>
             <span className="w-12 text-center text-sm tabular-nums" dir="ltr">{Math.round(zoom * 100)}%</span>
             <button onClick={() => zoomAt(zoomRef.current + 0.15, (boxRef.current?.clientWidth ?? 0) / 2, (boxRef.current?.clientHeight ?? 0) / 2)} className="rounded-lg p-1 hover:bg-muted" aria-label={tr("تكبير", "Zoom in")}><Plus className="h-4 w-4" /></button>
@@ -237,7 +237,7 @@ ${docContext(doc, 220000)}`,
         </div>
       ) : null}
       {branches.length ? (
-        <div className="mb-3 flex flex-wrap gap-1.5">
+        <div className="mb-2 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 [&>*]:shrink-0 lg:flex-wrap lg:overflow-visible">
           {branches.map((b) => (
             <button
               key={b.path}
@@ -258,7 +258,7 @@ ${docContext(doc, 220000)}`,
       <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
         <div
           ref={boxRef}
-          className="relative h-[62vh] min-h-[24rem] cursor-grab touch-none overflow-hidden rounded-3xl border border-border bg-card active:cursor-grabbing"
+          className="relative h-[70vh] min-h-[22rem] cursor-grab touch-none overflow-hidden rounded-3xl border border-border bg-card active:cursor-grabbing"
           onPointerDown={(e) => {
             pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
             e.currentTarget.setPointerCapture(e.pointerId);
