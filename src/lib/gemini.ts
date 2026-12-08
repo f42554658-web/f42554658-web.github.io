@@ -30,6 +30,27 @@ function isModelOverloaded(status: number, message: string) {
   );
 }
 
+/** One sentence that says what to fix, instead of Google's raw code. */
+export function humanError(status: number, raw: string): Error {
+  const ar = typeof document !== "undefined" && document.documentElement.lang === "ar";
+  const m = (raw || "").replace(/\s+/g, " ").slice(0, 180);
+  const say = (a: string, e: string) => new Error(ar ? a : e);
+  if (status === 403 || /PERMISSION_DENIED|permission denied/i.test(m))
+    return say(
+      `جوجل رفضت المفتاح (403). غالباً المفتاح مش مفعّل على Gemini API أو مقيّد بتطبيق تاني — افتح «إعداد المفتاح» واعمل مفتاح جديد من Google AI Studio. (${m})`,
+      `Google rejected the key (403). It is usually not enabled for the Gemini API or restricted to another app — open "Set up the key" and make a fresh key in Google AI Studio. (${m})`,
+    );
+  if (/API[_ ]?key not valid|API_KEY_INVALID/i.test(m))
+    return say(`المفتاح غلط أو فيه حرف ناقص — الصقه تاني من Google AI Studio. (${m})`, `The key is wrong or truncated — paste it again from Google AI Studio. (${m})`);
+  if (status === 429 || /RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(m))
+    return say(`الحصة على المفتاح ده خلصت (429). استنى شوية أو استخدم مفتاح تاني. (${m})`, `The quota on this key is used up (429). Wait a while or use another key. (${m})`);
+  if (status === 404)
+    return say(`موديل الذكاء الاصطناعي مش متاح للمفتاح ده (404). حدّث الصفحة، ولو فضلت المشكلة يبقى المفتاح محتاج تفعيل الدفع. (${m})`, `The AI model is not available to this key (404). Reload the page; if it stays, the key probably needs billing enabled. (${m})`);
+  if (status === 0) return say(`مفيش اتصال بالإنترنت. (${m})`, `No internet connection. (${m})`);
+  if (status === 400) return say(`جوجل رفضت الطلب (400): ${m}`, `Google rejected the request (400): ${m}`);
+  return say(`فشل الطلب من جوجل (${status}): ${m}`, `The request to Google failed (${status}): ${m}`);
+}
+
 function apiKey(k?: string) {
   const key = k ?? readLocal<string>(KEYS.apiKey, "");
   if (!key) throw new Error("NO_KEY");
@@ -46,14 +67,19 @@ async function callModels<T>(
   // The remembered model only reorders the default chain; an explicit list (bulk transcription) is used as given.
   const order = models === GEMINI_MODELS && activeModel && models.includes(activeModel) ? [activeModel, ...models.filter((m) => m !== activeModel)] : models;
   for (const model of order) {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
-    );
+    let res: Response;
+    try {
+      res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+      );
+    } catch (e) {
+      throw humanError(0, (e as Error).message);
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const msg: string = data?.error?.message || `HTTP ${res.status}`;
-      lastErr = new Error(msg);
+      lastErr = humanError(res.status, msg);
       // Fall back when the model is unavailable or temporarily overloaded —
       // not for bad keys or other request errors.
       if (isModelUnavailable(res.status, msg) || isModelOverloaded(res.status, msg)) continue;
@@ -92,14 +118,19 @@ export async function geminiStream(
   const order = activeModel && GEMINI_MODELS.includes(activeModel) ? [activeModel, ...GEMINI_MODELS.filter((m) => m !== activeModel)] : GEMINI_MODELS;
   let lastErr: Error | null = null;
   for (const model of order) {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`,
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
-    );
+    let res: Response;
+    try {
+      res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+      );
+    } catch (e) {
+      throw humanError(0, (e as Error).message);
+    }
     if (!res.ok || !res.body) {
       const data = await res.json().catch(() => ({}));
       const msg: string = data?.error?.message || `HTTP ${res.status}`;
-      lastErr = new Error(msg);
+      lastErr = humanError(res.status, msg);
       if (isModelUnavailable(res.status, msg) || isModelOverloaded(res.status, msg)) continue;
       throw lastErr;
     }
