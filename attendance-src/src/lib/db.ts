@@ -411,13 +411,15 @@ export async function listSessions(): Promise<Session[]> {
       ? JSON.parse(localStorage.getItem(`session_closes_${portal}`) || "{}")
       : {};
     if (Object.keys(map).length) {
-      return all.map((s) => {
+      // scopeFilter here too: without it a portal's reports listed every other
+      // portal's sessions on the same device.
+      return scopeFilter(all).map((s) => {
         const at = Number(map[s.id] ?? 0);
         if (!at) return s;
         // A reopen touches the session after the close, and wins over it.
         if (Number(s.updatedAt ?? 0) > at) return s;
         return { ...s, endedAt: s.endedAt ? Math.min(Number(s.endedAt), at) : at };
-      });
+      }).sort((a, b) => b.startedAt - a.startedAt);
     }
   } catch { /* ignore */ }
   return scopeFilter(all).sort((a, b) => b.startedAt - a.startedAt);
