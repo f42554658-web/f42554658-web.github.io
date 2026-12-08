@@ -152,6 +152,28 @@ async function pushPortal(
     }
     done.push(entry);
   }
+  // A session closed elsewhere must not be reopened by this device's stale copy.
+  const openSessions = rows.filter((r) => r.store === "sessions" && !r.payload?.endedAt);
+  if (openSessions.length) {
+    try {
+      const { data } = await client
+        .from("portal_data")
+        .select("record_id,payload")
+        .eq("portal_id", portal)
+        .eq("store", "sessions")
+        .in("record_id", openSessions.map((r) => r.record_id));
+      for (const c of (data ?? []) as any[]) {
+        const cloudEnd = c?.payload?.endedAt;
+        if (!cloudEnd) continue;
+        const row = openSessions.find((r) => r.record_id === c.record_id);
+        if (!row) continue;
+        row.payload.endedAt = cloudEnd;
+        row.updated_at = Math.max(row.updated_at, Number(c.payload?.updatedAt ?? 0));
+        applyingRemote = true;
+        try { await db.put("sessions", row.payload); } finally { applyingRemote = false; }
+      }
+    } catch (e) { console.warn("[sync] close check failed", e); }
+  }
   for (const t of tombMap.values()) {
     rows.push({ portal_id: portal, store: t.store, record_id: t.id, payload: {}, updated_at: t.at, deleted: true });
   }
@@ -205,6 +227,19 @@ async function pullPortals(portals: PortalId[], client: DataClient = portalDb())
                 await db.delete("scans", other.id);
                 enqueueTombstone("scans", other.id, portal);
               }
+            }
+          }
+          // A closed session stays closed: a device that still holds it open must
+          // not reopen it by pushing its stale copy, so keep the closed state here.
+          if (store === "sessions") {
+            const mine: any = await db.get("sessions", row.record_id);
+            const incoming: any = row.payload ?? {};
+            if (mine?.endedAt && !incoming.endedAt) {
+              const prev = applyingRemote;
+              applyingRemote = false;
+              markDirty("sessions", row.record_id, portal);
+              applyingRemote = prev;
+              continue;
             }
           }
           // Skip if local is newer (last-writer-wins by client updated_at)

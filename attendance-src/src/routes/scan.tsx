@@ -58,6 +58,26 @@ function ScanPage() {
     })();
   }, []);
 
+  // A session closed on another device closes here too, and stops taking scans.
+  useEffect(() => {
+    if (!session) return;
+    const check = async () => {
+      const all = await listSessions();
+      const mine = all.find((s) => s.id === session.id);
+      if (!mine || mine.endedAt) {
+        setSession(null);
+        setScans([]);
+        toast.success("تم إغلاق الجلسة على جهاز آخر");
+      }
+    };
+    window.addEventListener("sync-applied", check);
+    window.addEventListener("focus", check);
+    return () => {
+      window.removeEventListener("sync-applied", check);
+      window.removeEventListener("focus", check);
+    };
+  }, [session]);
+
   // Refresh the list when queued scans finally land.
   useEffect(() => {
     const onFlushed = async () => {
