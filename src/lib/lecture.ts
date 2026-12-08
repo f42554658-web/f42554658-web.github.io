@@ -1,3 +1,4 @@
+import { Mp3Encoder } from "@breezystack/lamejs";
 import { geminiJSON } from "@/lib/gemini";
 import type { Doc } from "@/lib/store";
 import { cleanSegments, fmtTime, secOf, type Seg } from "@/lib/dedupe";
@@ -30,7 +31,6 @@ export async function prepareAudio(file: File): Promise<Prepared> {
   const ctx = new AudioContext();
   const buf = await ctx.decodeAudioData(await file.arrayBuffer());
   void ctx.close();
-  await import("@breezystack/lamejs");
   const total = Math.max(1, Math.ceil(buf.duration / CHUNK_SEC));
   return { buf, starts: Array.from({ length: total }, (_, i) => i * CHUNK_SEC), total, duration: buf.duration };
 }
@@ -46,7 +46,6 @@ export async function encodeChunk(prep: Prepared, index: number): Promise<Blob> 
   src.connect(off.destination);
   src.start(0, start, end - start);
   const pcm = (await off.startRendering()).getChannelData(0);
-  const { Mp3Encoder } = await import("@breezystack/lamejs");
   const enc = new Mp3Encoder(1, RATE, 24);
   const block = 1152 * 20;
   const out: BlobPart[] = [];

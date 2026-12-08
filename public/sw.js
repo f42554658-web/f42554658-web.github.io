@@ -2,7 +2,7 @@
 // - Claims the open page the moment it activates, so a new deploy takes over at once.
 // - Asks the network first for the HTML shell, so a new build is picked up on the first load.
 // - Serves the hashed build assets from cache, which is what makes the app work offline.
-const VERSION = "v3";
+const VERSION = "v4";
 const SHELL = `shell-${VERSION}`;
 const ASSETS = `assets-${VERSION}`;
 
@@ -73,6 +73,14 @@ self.addEventListener("fetch", (event) => {
         if (cached) return cached;
         const fresh = await fetch(request);
         if (fresh && fresh.ok) void cache.put(request, fresh.clone());
+        // A script from an older build whose file is gone: answer with a stub that reloads once
+        // into the current build, instead of a red "failed to fetch" box.
+        if (fresh && fresh.status === 404 && /\.js$/.test(url.pathname)) {
+          return new Response(
+            'if(!sessionStorage.getItem("studley.swReload")){sessionStorage.setItem("studley.swReload","1");location.reload()}export default {};',
+            { headers: { "Content-Type": "text/javascript; charset=utf-8" } },
+          );
+        }
         return fresh;
       })(),
     );
