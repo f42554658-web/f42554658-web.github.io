@@ -10,6 +10,7 @@ import { downloadBackup, restoreBackup } from "@/lib/backup";
 import { JobPill } from "@/lib/examstyle";
 import { RestoreBar } from "@/components/restore-bar";
 import { startTour } from "@/components/tutorial";
+import { InstallButton } from "@/components/install";
 
 
 
@@ -198,6 +199,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {children}
       </main>
       <MobileNav />
+      <InstallButton />
     </div>
   );
 }
