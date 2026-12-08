@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Check, ExternalLink, KeyRound, ShieldCheck, Trash2 } from "lucide-react";
 import { BackupCard, Btn, ErrorNote } from "@/components/studley";
+import { PlanNudge } from "@/components/plan-nudge";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, useLocal } from "@/lib/store";
 import { gemini } from "@/lib/gemini";
@@ -13,7 +14,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Home() {
-  const { tr } = useI18n();
+  const { tr, lang } = useI18n();
   const [key, setKey] = useLocal<string>(KEYS.apiKey, "");
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -73,6 +74,7 @@ function Home() {
         </div>
         {key ? (
           <div className="space-y-4">
+            <PlanNudge ar={lang !== "en"} />
             <div className="flex items-center gap-2 rounded-xl bg-secondary p-4 text-secondary-foreground">
               <Check className="h-5 w-5" /> {tr("المفتاح محفوظ:", "Key saved:")} <code dir="ltr">{key.slice(0, 6)}…{key.slice(-4)}</code>
             </div>
