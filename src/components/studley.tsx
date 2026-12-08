@@ -240,14 +240,14 @@ export function useSubjects() {
 }
 
 /** Pick several files at once, filtered by subject, for a shared session. */
-export function DocMultiPicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
+export function DocMultiPicker({ value, onChange, noDoc, onNoDoc }: { value: string[]; onChange: (ids: string[]) => void; noDoc?: boolean; onNoDoc?: (v: boolean) => void }) {
   const [docs] = useDocs();
   const { t, tr } = useI18n();
   const [subjects] = useSubjects();
   const [sub, setSub] = useState("*");
   const list = useMemo(() => docs.filter((d) => sub === "*" || (d.subject ?? "") === sub), [docs, sub]);
 
-  if (!docs.length)
+  if (!docs.length && !onNoDoc)
     return (
       <div className="rounded-2xl border border-dashed border-border p-6 text-center text-muted-foreground">
         {t("noDocs")} <Link to="/library" className="font-semibold text-primary underline">{t("library")}</Link>
@@ -260,7 +260,7 @@ export function DocMultiPicker({ value, onChange }: { value: string[]; onChange:
     <div className="w-full min-w-0 max-w-full overflow-hidden rounded-2xl border border-border bg-card p-3 md:w-96">
       <div className="mb-2 flex min-w-0 items-center gap-2 text-sm font-semibold">
         <FolderOpen className="h-4 w-4 shrink-0 text-primary" /> <span className="min-w-0 truncate">{tr("اختر ملفاتك", "Choose your files")}</span>
-        <span className="ms-auto shrink-0 text-xs font-normal text-muted-foreground">{value.length} {tr("محدد", "selected")}</span>
+        <span className="ms-auto shrink-0 text-xs font-normal text-muted-foreground">{noDoc && !value.length ? tr("بدون ملف", "No file") : `${value.length} ${tr("محدد", "selected")}`}</span>
       </div>
       {subjects.length ? (
         <div className="mb-2 flex flex-wrap gap-1.5">
@@ -272,6 +272,22 @@ export function DocMultiPicker({ value, onChange }: { value: string[]; onChange:
         </div>
       ) : null}
       <div className="max-h-56 min-w-0 max-w-full space-y-1 overflow-x-hidden overflow-y-auto">
+        {onNoDoc ? (
+          <label className="flex min-w-0 cursor-pointer items-center gap-2 overflow-hidden rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
+            <input
+              type="checkbox"
+              checked={!!noDoc}
+              onChange={() => {
+                const next = !noDoc;
+                if (next) onChange([]);
+                onNoDoc(next);
+              }}
+              className="h-4 w-4 shrink-0 accent-[var(--primary)]"
+            />
+            <span className="min-w-0 flex-1 truncate">{tr("بدون ملف", "No file")}</span>
+            <span className="max-w-[45%] shrink-0 truncate rounded-full bg-secondary px-2 text-[10px] text-secondary-foreground">{tr("إجابة عامة", "general answer")}</span>
+          </label>
+        ) : null}
         {list.map((d) => (
           <label key={d.id} className="flex min-w-0 cursor-pointer items-center gap-2 overflow-hidden rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
             <input type="checkbox" checked={value.includes(d.id)} onChange={() => toggle(d.id)} className="h-4 w-4 shrink-0 accent-[var(--primary)]" />

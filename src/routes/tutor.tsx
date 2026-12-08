@@ -9,6 +9,8 @@ import { geminiStream, geminiJSON, langHint } from "@/lib/gemini";
 import { retrievePassages, type Passage } from "@/lib/retrieve";
 import { meta } from "@/lib/meta";
 
+const NO_DOC_KEY = "studley.noDoc";
+
 /** "file — ص 2، 5" per file, for the sources line under an answer. */
 function sourceLabel(picked: Passage[]) {
   const byDoc = new Map<string, number[]>();
@@ -88,6 +90,8 @@ function Tutor() {
   const { t, tr, lang } = useI18n();
   const nav = useNavigate();
   const [ids, setIds] = useState<string[]>([]);
+  // "بدون ملف": he chose to ask without a file, so answers are general knowledge and say so.
+  const [noDoc, setNoDoc] = useLocal<boolean>(NO_DOC_KEY, false);
   const [docs] = useDocs();
   const sel = useMemo(() => docs.filter((d) => ids.includes(d.id)), [docs, ids]);
   const key = useMemo(() => [...ids].sort().join("+") || "none", [ids]);
@@ -140,7 +144,7 @@ function Tutor() {
 
   const send = async (override?: string) => {
     const q = (override ?? input).trim();
-    if ((!sel.length && !images.length) || (!q && !images.length)) return;
+    if ((!sel.length && !noDoc && !images.length) || (!q && !images.length)) return;
     const userText = q || tr("اشرح محتوى الصورة المرفقة.", "Explain the attached image.");
     const base = readLocal<ChatMsg[]>(KEYS.chat(key), []);
     const next: ChatMsg[] = [...base, { role: "user", text: userText, ...(images.length ? { images } : {}) }];
@@ -152,18 +156,23 @@ function Tutor() {
     setBusy(true);
     setErr(null);
     const many = sel.length > 1;
+    const general = noDoc && !sel.length;
     // Answer only from his own files: pull the passages that match this question, with their pages.
     const retrieved = sel.length
       ? retrievePassages(sel.map((d) => ({ id: d.id, title: d.title, pages: d.pages })), userText, many ? 60000 : 40000)
       : null;
     // A follow-up ("tell it as a story") shares no wording with the file, so it gets the whole file as before.
-    const body = !sel.length
+    const body = general
+      ? "(no file in this chat — general mode)"
+      : !sel.length
       ? tr("لا يوجد ملف مادة مختار. أجب اعتماداً على الصورة المرفقة فقط.", "No course document is selected. Answer using only the attached image.")
       : retrieved?.matched
         ? retrieved.text
         : many ? multiContext(sel, 300000) : docContext(sel[0]!, 200000);
     const sources = retrieved?.picked.length ? sourceLabel(retrieved.picked) : undefined;
-    const scope = !sel.length
+    const scope = general
+      ? `NO COURSE FILE IS SELECTED for this chat. Answer as a normal tutor, from general knowledge. Open every answer with one short line saying plainly that this is general knowledge and not from his files (Arabic: «ده كلام عام، مش من ملفاتك»). In this mode: never cite a page, never invent a page number, never say a claim came from his lecture, and never use «مش موجود في الملف» — that sentence belongs to file mode only. If he wants an answer tied to his own material, tell him in one line to pick the file in the picker above.`
+      : !sel.length
       ? "No file is selected: answer from the attached image only, and say plainly when the image does not show something."
       : retrieved?.matched
         ? `The EXCERPTS below are the parts of the student's file(s) that match this question, cut from the full text with the page number in each heading.${many ? " Several files are included: treat them as one syllabus, connect and compare ideas across them, and cite every claim as (file title — ص N)." : ""}`
@@ -317,8 +326,8 @@ ${body}`,
       setVoiceState("off");
       return;
     }
-    if (!sel.length) {
-      setErr(tr("اختار ملف من فوق الأول عشان وضع الصوت يبقى له حاجة يجاوب منها.", "Choose a file above first so voice mode has something to answer from."));
+    if (!sel.length && !noDoc) {
+      setErr(tr("اختار ملف من فوق، أو اختار «بدون ملف» لو عايز إجابة عامة.", "Choose a file above, or pick \"بدون ملف\" for a general answer."));
       return;
     }
     setErr(null);
@@ -458,7 +467,7 @@ ${body}`,
     <div className="flex min-h-[calc(100vh-11rem)] flex-col lg:min-h-[calc(100vh-8rem)]">
       <PageTitle title={t("tutor")} sub={sel.length > 1 ? tr(`تذاكر ${sel.length} ملفات معاً في نفس المحادثة.`, `Studying ${sel.length} files together in one chat.`) : undefined}>
         <div className="flex w-full min-w-0 flex-wrap items-start gap-2">
-          <DocMultiPicker value={ids} onChange={setIds} />
+          <DocMultiPicker value={ids} onChange={(next) => { setIds(next); if (next.length) setNoDoc(false); }} noDoc={noDoc} onNoDoc={setNoDoc} />
           {msgs.length ? <Btn variant="ghost" onClick={() => setMsgs([])}><Trash2 className="h-4 w-4" /></Btn> : null}
         </div>
       </PageTitle>
@@ -479,7 +488,9 @@ ${body}`,
               <GraduationCap className="mx-auto mb-3 h-10 w-10 text-primary" />
               {sel.length
                 ? tr("اسأل أي سؤال عن ملفاتك المختارة وسأشرحه لك خطوة بخطوة.", "Ask anything about your selected files and I'll explain step by step.")
-                : tr("اختر ملفاً أو أكثر من القائمة للبدء.", "Pick one or more files from the list to begin.")}
+                : noDoc
+                  ? tr("وضع بدون ملف — الإجابة عامة ومش من ملفاتك.", "No-file mode: the answer is general knowledge, not from your files.")
+                  : tr("اختر ملفاً أو أكثر من القائمة للبدء.", "Pick one or more files from the list to begin.")}
               {sel.length ? (
                 <div className="mt-3 flex flex-wrap justify-center gap-2">
                   <Btn onClick={() => send(sel.length > 1 ? tr("اشرح لي كل هذه الملفات معاً بترتيب منطقي.", "Explain all these files together in a logical order.") : tr("اشرح لي هذا الملف كاملاً جزءاً جزءاً.", "Explain this whole file to me section by section."))}>
@@ -643,7 +654,7 @@ ${body}`,
         />
         <Btn variant="outline" onClick={() => imageInput.current?.click()} disabled={imageBusy || images.length >= 4} className="h-auto shrink-0 px-3" title={tr("إرفاق صورة", "Attach image")}><ImagePlus className="h-5 w-5" /></Btn>
         <MicButton onText={setInput} disabled={busy} />
-        <Btn onClick={() => send()} disabled={busy || imageBusy || ((!sel.length && !images.length) || (!input.trim() && !images.length))} className="h-auto shrink-0 px-4"><Send className="h-5 w-5 rtl:-scale-x-100" /></Btn>
+        <Btn onClick={() => send()} disabled={busy || imageBusy || ((!sel.length && !noDoc && !images.length) || (!input.trim() && !images.length))} className="h-auto shrink-0 px-4"><Send className="h-5 w-5 rtl:-scale-x-100" /></Btn>
         </div>
         {imageBusy ? <p className="mt-1 text-xs text-muted-foreground">{tr("يتم تجهيز الصور على جهازك…", "Preparing images on your device…")}</p> : null}
       </div>
