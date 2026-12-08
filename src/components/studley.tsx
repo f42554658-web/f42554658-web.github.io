@@ -7,6 +7,7 @@ import { geminiSpeech, speechChunks, speechText } from "@/lib/gemini";
 import { mmss, usePomodoro } from "@/lib/pomodoro";
 import { downloadBackup, restoreBackup } from "@/lib/backup";
 import { JobPill } from "@/lib/examstyle";
+import { RestoreBar } from "@/components/restore-bar";
 
 
 
@@ -103,6 +104,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </nav>
           <div className="ms-auto flex min-w-0 flex-nowrap items-center gap-2">
             <JobPill />
+            <RestoreBar />
             <Link to="/" className="rounded-lg p-2 text-muted-foreground hover:bg-muted" title={t("goSetup")}>
               <KeyRound className="h-4 w-4" />
             </Link>
