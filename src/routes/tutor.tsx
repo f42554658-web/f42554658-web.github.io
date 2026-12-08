@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Mic, MicOff, Printer, ScreenShare, Send, Sparkles, Trash2, X } from "lucide-react";
-import { Btn, DocMultiPicker, ErrorNote, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, speakOut, stopSpeakOut } from "@/components/studley";
+import { Btn, DocMultiPicker, ErrorNote, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, speakOut, stopSpeakOut, unlockAudio } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc } from "@/lib/store";
 import { getDocImages, type DocImage } from "@/lib/docimages";
@@ -242,9 +242,9 @@ function Tutor() {
 
   // Hands-free voice mode: ask by voice, hear the answer, and the mic reopens by itself.
   const [voice, setVoice] = useState(false);
-  const [voiceState, setVoiceState] = useState<"off" | "listening" | "thinking" | "speaking">("off");
+  const [voiceState, setVoiceState] = useState<"off" | "listening" | "thinking" | "preparing" | "speaking">("off");
   const voiceRef = useRef(false);
-  const stateRef = useRef<"off" | "listening" | "thinking" | "speaking">("off");
+  const stateRef = useRef<"off" | "listening" | "thinking" | "preparing" | "speaking">("off");
   const spokenRef = useRef("");
   const recRef = useRef<any>(null);
   const sendRef = useRef(send);
@@ -350,6 +350,7 @@ function Tutor() {
       return;
     }
     setErr(null);
+    unlockAudio();
     setVoice(true);
     voiceRef.current = true;
   };
@@ -359,14 +360,24 @@ function Tutor() {
     const last = [...msgs].reverse().find((m) => m.role === "model" && m.text.trim());
     if (last && last.text !== spokenRef.current) {
       spokenRef.current = last.text;
-      setVoiceState("speaking");
+      setVoiceState("preparing");
       speakingRef.current = true;
       startBargeRef.current();
-      void speakOut(last.text, lang).then(() => {
-        speakingRef.current = false;
-        stopBarge();
-        if (voiceRef.current && !busyRef.current) startListenRef.current();
-      });
+      void speakOut(last.text, lang, () => setVoiceState("speaking"))
+        .then(() => {
+          speakingRef.current = false;
+          stopBarge();
+          if (voiceRef.current && !busyRef.current) startListenRef.current();
+        })
+        .catch(() => {
+          speakingRef.current = false;
+          stopBarge();
+          stopListen();
+          setVoice(false);
+          voiceRef.current = false;
+          setVoiceState("off");
+          setErr(tr("الصوت مطلعش من التليفون، فوقفت وضع الصوت. اتأكد إن مفتاح Gemini متسجل وإن صوت الموبايل مش على الصامت.", "The sound did not play on the phone, so voice mode stopped. Check the Gemini key is set and the phone is not on silent."));
+        });
       return;
     }
     if (!recRef.current) startListenRef.current();
@@ -639,7 +650,13 @@ function Tutor() {
           {voice ? (
             <>
               <span className="text-xs text-muted-foreground">
-                {voiceState === "listening" ? tr("بيسمعك… اتكلم عادي", "Listening… just talk") : voiceState === "thinking" ? tr("بيفكر…", "Thinking…") : tr("بيتكلم… قول أي حاجة تقطعه", "Speaking… say anything to cut in")}
+                {voiceState === "listening"
+                  ? tr("بيسمعك… اتكلم عادي", "Listening… just talk")
+                  : voiceState === "thinking"
+                    ? tr("بيفكر…", "Thinking…")
+                    : voiceState === "preparing"
+                      ? tr("بيحضّر الصوت…", "Preparing the voice…")
+                      : tr("بيتكلم… قول أي حاجة تقطعه", "Speaking… say anything to cut in")}
               </span>
               {voiceState === "speaking" ? (
                 <button type="button" onClick={() => { stopSpeakOut(); startListenRef.current(); }} className="rounded-full border border-border bg-background px-3 py-1 text-xs hover:bg-muted">

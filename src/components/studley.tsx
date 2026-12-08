@@ -303,154 +303,131 @@ export function Btn({ children, variant = "primary", className = "", ...p }: Rea
   );
 }
 
-/**
- * Built-in narration. Uses Gemini's own Arabic-capable speech model so the
- * voice sounds the same on every device, and falls back to the browser voice
- * only if that fails.
- */
-export function SpeakButton({ text }: { text: string }) {
-  const { t, tr, lang } = useI18n();
-  const [state, setState] = useState<"idle" | "loading" | "playing" | "paused">("idle");
-  const [fallback, setFallback] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const urlsRef = useRef<(string | undefined)[]>([]);
-  const chunksRef = useRef<string[]>([]);
-  const idxRef = useRef(0);
+let speakStop = false;
+let sharedAudio: HTMLAudioElement | null = null;
+let audioUnlocked = false;
+const SILENT_WAV = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
 
-  useEffect(() => {
-    return () => {
-      audioRef.current?.pause();
-      window.speechSynthesis?.cancel();
-      urlsRef.current.forEach((u) => u && URL.revokeObjectURL(u));
-    };
-  }, []);
-
-  const browserVoice = () => {
-    const s = window.speechSynthesis;
-    if (!s) return;
-    const u = new SpeechSynthesisUtterance(speechText(text));
-    u.lang = /[\u0600-\u06FF]/.test(text) || lang === "ar" ? "ar-SA" : "en-US";
-    u.onend = () => setState("idle");
-    s.cancel();
-    s.speak(u);
-    setFallback(true);
-    setState("playing");
-  };
-
-  const playIdx = async (i: number) => {
-    const chunks = chunksRef.current;
-    if (i >= chunks.length) {
-      setState("idle");
-      return;
-    }
-    try {
-      if (!urlsRef.current[i]) {
-        setState("loading");
-        const blob = await geminiSpeech(chunks[i] ?? "", { voice: lang === "ar" ? "Kore" : "Puck" });
-        urlsRef.current[i] = URL.createObjectURL(blob);
-      }
-      const a = new Audio(urlsRef.current[i]!);
-      audioRef.current = a;
-      idxRef.current = i;
-      a.onended = () => void playIdx(i + 1);
-      await a.play();
-      setState("playing");
-    } catch {
-      browserVoice();
-    }
-  };
-
-  const toggle = () => {
-    if (state === "playing") {
-      if (fallback) {
-        window.speechSynthesis?.cancel();
-        setState("idle");
-      } else {
-        audioRef.current?.pause();
-        setState("paused");
-      }
-      return;
-    }
-    if (state === "paused") {
-      void audioRef.current?.play();
-      setState("playing");
-      return;
-    }
-    chunksRef.current = speechChunks(text);
-    void playIdx(idxRef.current < chunksRef.current.length ? idxRef.current : 0);
-  };
-
-  const restart = () => {
-    audioRef.current?.pause();
-    window.speechSynthesis?.cancel();
-    idxRef.current = 0;
-    setFallback(false);
-    chunksRef.current = speechChunks(text);
-    void playIdx(0);
-  };
-
-  return (
-    <div className="inline-flex items-center gap-1">
-      <Btn variant="outline" onClick={toggle} type="button" disabled={state === "loading"}>
-        {state === "loading" ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : state === "playing" ? (
-          <Pause className="h-4 w-4" />
-        ) : (
-          <Volume2 className="h-4 w-4" />
-        )}
-        {state === "loading" ? tr("جارٍ تحضير الصوت…", "Preparing audio…") : state === "playing" ? t("stop") : state === "paused" ? tr("متابعة", "Resume") : t("listen")}
-      </Btn>
-      {state !== "idle" ? (
-        <Btn variant="ghost" type="button" onClick={restart} title={tr("من البداية", "Restart")}>
-          <RotateCcw className="h-4 w-4" />
-        </Btn>
-      ) : null}
-    </div>
-  );
+/** One audio element for all narration, unlocked by the first tap so the phone does not block playback. */
+function audioEl() {
+  if (!sharedAudio) sharedAudio = new Audio();
+  return sharedAudio;
 }
 
+/** Call inside a tap, before generated audio plays. */
+export function unlockAudio() {
+  const a = audioEl();
+  if (audioUnlocked) return;
+  try {
+    a.src = SILENT_WAV;
+    void a.play().then(() => {
+      a.pause();
+      a.currentTime = 0;
+      audioUnlocked = true;
+    }).catch(() => { /* the device refused; the real play will report it */ });
+  } catch { /* ignore */ }
+}
 
-let speakStop = false;
-let currentAudio: HTMLAudioElement | null = null;
-
-/** Speaks text out loud with Gemini's voice (browser voice as a fallback) and resolves when it ends. */
-export async function speakOut(text: string, lang: string) {
+/**
+ * Speaks text with Gemini's own speech model using the user's key, plays the returned audio,
+ * and falls back to the device voice only if that fails. Resolves only when sound actually
+ * played; throws otherwise so the UI never claims "speaking" while the phone is silent.
+ */
+export async function speakOut(text: string, lang: string, onStart?: () => void): Promise<"gemini" | "device"> {
   speakStop = false;
-  for (const chunk of speechChunks(text)) {
-    if (speakStop) return;
+  const chunks = speechChunks(text);
+  let started = false;
+  let used: "gemini" | "device" = "gemini";
+  for (const chunk of chunks) {
+    if (speakStop) return used;
+    let played = false;
     try {
       const blob = await geminiSpeech(chunk, { voice: lang === "ar" ? "Kore" : "Puck" });
-      if (speakStop) return;
+      if (speakStop) return used;
       const url = URL.createObjectURL(blob);
-      currentAudio = new Audio(url);
-      await new Promise<void>((resolve) => {
-        const a = currentAudio!;
+      const a = audioEl();
+      a.src = url;
+      await new Promise<void>((resolve, reject) => {
         a.onended = () => resolve();
-        a.onerror = () => resolve();
-        void a.play().catch(() => resolve());
+        a.onerror = () => reject(new Error("AUDIO_FAILED"));
+        a.play().then(() => {
+          played = true;
+          if (!started) { started = true; onStart?.(); }
+        }).catch(() => reject(new Error("AUDIO_BLOCKED")));
       });
       URL.revokeObjectURL(url);
+      continue;
     } catch {
-      if (speakStop) return;
-      await new Promise<void>((resolve) => {
-        const s = window.speechSynthesis;
-        if (!s) return resolve();
-        const u = new SpeechSynthesisUtterance(speechText(chunk));
-        u.lang = lang === "ar" ? "ar-SA" : "en-US";
-        u.onend = () => resolve();
-        s.speak(u);
-      });
+      if (played) continue;
+      if (speakStop) return used;
     }
+    // Fallback: the device's own voice.
+    const synth = window.speechSynthesis;
+    if (!synth) throw new Error("NO_SPEECH");
+    const voices = synth.getVoices() ?? [];
+    if (!voices.length) throw new Error("NO_VOICE");
+    if (lang === "ar" && !voices.some((v) => (v.lang ?? "").toLowerCase().startsWith("ar"))) throw new Error("NO_ARABIC_VOICE");
+    used = "device";
+    await new Promise<void>((resolve, reject) => {
+      const u = new SpeechSynthesisUtterance(speechText(chunk));
+      u.lang = lang === "ar" ? "ar-SA" : "en-US";
+      u.onend = () => resolve();
+      u.onerror = () => reject(new Error("DEVICE_VOICE_FAILED"));
+      synth.speak(u);
+      window.setTimeout(() => {
+        if (!synth.speaking && !synth.pending) reject(new Error("DEVICE_VOICE_SILENT"));
+      }, 1200);
+      if (!started) { started = true; onStart?.(); }
+    });
   }
+  return used;
 }
 
 /** Stops whatever speakOut is playing. */
 export function stopSpeakOut() {
   speakStop = true;
-  try { currentAudio?.pause(); } catch { /* ignore */ }
+  try { sharedAudio?.pause(); } catch { /* ignore */ }
   window.speechSynthesis?.cancel();
 }
+
+/** Narration for any answer or summary: Gemini's voice first, device voice only as a fallback. */
+export function SpeakButton({ text }: { text: string }) {
+  const { t, tr, lang } = useI18n();
+  const [state, setState] = useState<"idle" | "loading" | "playing" | "failed">("idle");
+  const [device, setDevice] = useState(false);
+
+  useEffect(() => () => { stopSpeakOut(); }, []);
+
+  const toggle = () => {
+    if (state === "loading" || state === "playing") {
+      stopSpeakOut();
+      setState("idle");
+      return;
+    }
+    unlockAudio();
+    setState("loading");
+    void speakOut(text, lang, () => setState("playing"))
+      .then((path) => {
+        setDevice(path === "device");
+        setState("idle");
+      })
+      .catch(() => setState("failed"));
+  };
+
+  return (
+    <div className="inline-flex flex-wrap items-center gap-1">
+      <Btn variant="outline" onClick={toggle} type="button" className={state === "failed" ? "border-destructive text-destructive" : ""}>
+        {state === "loading" ? <Loader2 className="h-4 w-4 animate-spin" /> : state === "playing" ? <Pause className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+        {state === "loading" ? tr("جارٍ تحضير الصوت…", "Preparing audio…") : state === "playing" ? t("stop") : state === "failed" ? tr("الصوت مش شغال", "No sound") : t("listen")}
+      </Btn>
+      {state === "failed" ? (
+        <span className="max-w-full text-xs text-destructive">{tr("الصوت مطلعش. اتأكد إن مفتاح Gemini متسجل وإن صوت الموبايل مش صامت، وجرّب تاني.", "The sound did not play. Check the Gemini key is set and the phone is not on silent, then try again.")}</span>
+      ) : null}
+      {state === "idle" && device ? <span className="text-[10px] text-muted-foreground">{tr("صوت المتصفح", "device voice")}</span> : null}
+    </div>
+  );
+}
+
 
 export function ErrorNote({ error }: { error: string | null }) {
   if (!error) return null;
