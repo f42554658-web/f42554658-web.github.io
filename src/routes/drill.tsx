@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, BookX, Brain, Check, Mic, PenLine, Scale, Target, Trash2, X, Zap } from "lucide-react";
 import { Btn, DocPicker, ErrorNote, Md, MicButton, PageTitle, SpeakButton } from "@/components/studley";
 import { Compare, EssayBank, Reverse, Stylist } from "@/components/drill-tools";
@@ -96,6 +96,8 @@ function Ask({ q, onDone }: { q: QItem; onDone: (ok: boolean, a: string) => void
 function Mistakes() {
   const { tr } = useI18n();
   const [list, setList] = useLocal<Mistake[]>(MISTAKES_KEY, []);
+  const [docs] = useDocs();
+  const [pickSubject, setPickSubject] = useState("");
   const [run, setRun] = useState<Mistake[] | null>(null);
   const [i, setI] = useState(0);
   const [score, setScore] = useState(0);
@@ -106,6 +108,23 @@ function Mistakes() {
     // Two correct answers in a row = mastered, removed from the notebook.
     setList((p) => p.flatMap((m) => (m.id !== q.id ? [m] : ok ? (m.streak + 1 >= 2 ? [] : [{ ...m, streak: m.streak + 1 }]) : [{ ...m, streak: 0, misses: m.misses + 1 }])));
   };
+  // A mistake belongs to the subject of the file it came from. Older records were saved before
+  // the subject was stored, so it is read back from the file itself rather than piled into "other".
+  const subjectOf = (m: Mistake) =>
+    m.subject ?? docs.find((d) => d.id === m.docId)?.subject ?? docs.find((d) => d.title === m.docTitle)?.subject ?? "";
+  const NONE = tr("بدون مادة", "No subject");
+  const groups = useMemo(() => {
+    const map = new Map<string, Mistake[]>();
+    for (const m of list) {
+      const k = subjectOf(m) || NONE;
+      const bucket = map.get(k);
+      if (bucket) bucket.push(m);
+      else map.set(k, [m]);
+    }
+    return [...map.entries()].sort((a, b) => b[1].length - a[1].length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list, docs]);
+  const shown = pickSubject ? groups.find(([k]) => k === pickSubject)?.[1] ?? [] : list;
   if (run) {
     const q = run[i];
     return (
@@ -122,17 +141,49 @@ function Mistakes() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3 rounded-3xl border border-border bg-card p-5">
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <div className="font-display text-2xl font-bold">{list.length} {tr("خطأ محفوظ", "saved mistakes")}</div>
-          <div className="text-sm text-muted-foreground">{tr("كل سؤال تخطئ فيه في الاختبارات أو المحاكي يُحفظ هنا. أجب صح مرتين متتاليتين ليختفي.", "Every question you miss in quizzes or the exam lands here. Answer right twice in a row to clear it.")}</div>
+          <div className="text-sm text-muted-foreground">{tr("كل سؤال تخطئ فيه في الاختبارات أو المحاكي يُحفظ هنا، مقسوم على المواد. أجب صح مرتين متتاليتين ليختفي.", "Every question you miss in quizzes or the exam lands here, split by subject. Answer right twice in a row to clear it.")}</div>
         </div>
-        <Btn disabled={!list.length} onClick={() => { setRun(shuffle(list).slice(0, 20)); setI(0); setScore(0); }}>{tr("اختبرني في أخطائي فقط", "Quiz me on my mistakes")}</Btn>
+        <Btn disabled={!shown.length} onClick={() => { setRun(shuffle(shown).slice(0, 20)); setI(0); setScore(0); }}>
+          {pickSubject ? tr("اختبرني في المادة دي", "Quiz me on this subject") : tr("اختبرني في أخطائي فقط", "Quiz me on my mistakes")}
+        </Btn>
       </div>
-      {list.map((m) => (
+      {groups.length ? (
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            onClick={() => setPickSubject("")}
+            className={`flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${pickSubject === "" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
+          >
+            <span className="min-w-0 break-words">{tr("كل المواد", "All subjects")}</span>
+            <span className="shrink-0 opacity-80">{list.length}</span>
+          </button>
+          {groups.map(([name, items]) => (
+            <button
+              key={name}
+              onClick={() => setPickSubject(name === pickSubject ? "" : name)}
+              className={`flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${pickSubject === name ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
+            >
+              <span className="min-w-0 break-words" dir="auto">{name}</span>
+              <span className="shrink-0 opacity-80">{items.length}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {!list.length ? (
+        <div className="rounded-3xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">{tr("مفيش أخطاء محفوظة لحد دلوقتي.", "No saved mistakes yet.")}</div>
+      ) : null}
+      {shown.map((m) => (
         <div key={m.id} className="flex items-start gap-3 rounded-2xl border border-border bg-card p-4 text-sm">
           <div className="min-w-0 flex-1">
             <div className="font-semibold">{m.question}</div>
-            <div className="mt-1 text-xs text-muted-foreground">{m.docTitle}{m.page ? ` · p.${m.page}` : ""} · {tr("أخطأت", "missed")} ×{m.misses} · {tr("الصحيح:", "Correct:")} {m.type === "mcq" ? m.options?.[m.answer as number] : m.answer}</div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              <span className="rounded-full border border-border px-2 py-0.5 font-bold" dir="auto">{subjectOf(m) || NONE}</span>
+              <span dir="auto">{m.docTitle}</span>
+              {m.page ? <span dir="ltr">· p.{m.page}</span> : null}
+              <span>· {tr("أخطأت", "missed")} ×{m.misses}</span>
+              <span>· {tr("الصحيح:", "Correct:")} {m.type === "mcq" ? m.options?.[m.answer as number] : m.answer}</span>
+            </div>
           </div>
           <button onClick={() => setList((p) => p.filter((x) => x.id !== m.id))} className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted"><Trash2 className="h-4 w-4" /></button>
         </div>
