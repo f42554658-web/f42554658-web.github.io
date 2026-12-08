@@ -4,11 +4,11 @@
 import { supabase } from "@/integrations/supabase/client";
 import {
   getActivePortal, portalOfStage, STAGE_PORTALS,
-  preloadPortalPasswordsFromCloud, type PortalId,
+  preloadPortalPasswordsFromCloud, getMasterPassword, type PortalId,
 } from "./portals";
 
 import { getDB } from "./db";
-import { portalDb, masterDb } from "./portal-client";
+import { portalDb, masterDb, currentPortalPassword } from "./portal-client";
 
 type DataClient = ReturnType<typeof portalDb>;
 
@@ -42,6 +42,59 @@ const PULL_KEY = (p: string) => `sync_pull_${p}`;
 
 interface Tombstone { store: StoreName; id: string; at: number; portalId: string }
 
+// ---- Durable outbox -------------------------------------------------------
+// The old push used a timestamp cursor, so a device whose clock ran behind
+// could never push what it wrote. Now every local write marks its record
+// pending, and the mark is cleared only after the cloud accepted it.
+const OUTBOX_KEY = (p: string) => `sync_outbox_v2_${p}`;
+const OUTBOX_READY = "sync_outbox_v2_ready";
+
+interface OutboxEntry { store: StoreName; id: string }
+
+function readOutbox(portal: string): OutboxEntry[] {
+  try { return JSON.parse(localStorage.getItem(OUTBOX_KEY(portal)) || "[]") as OutboxEntry[]; } catch { return []; }
+}
+function writeOutbox(portal: string, items: OutboxEntry[]) {
+  localStorage.setItem(OUTBOX_KEY(portal), JSON.stringify(items));
+}
+
+/** Mark one record as pending for the cloud. Called from every local write. */
+export function markDirty(store: string, id: string, portalId?: string | null) {
+  if (typeof localStorage === "undefined" || !id) return;
+  const portal = portalId || getActivePortal();
+  if (!portal) return;
+  const items = readOutbox(portal);
+  if (items.some((x) => x.store === store && x.id === id)) return;
+  items.push({ store: store as StoreName, id });
+  writeOutbox(portal, items);
+}
+
+function clearDirty(portal: string, done: OutboxEntry[]) {
+  if (!done.length) return;
+  const drop = new Set(done.map((e) => `${e.store}|${e.id}`));
+  writeOutbox(portal, readOutbox(portal).filter((e) => !drop.has(`${e.store}|${e.id}`)));
+}
+
+export function pendingCount(portal?: string | null): number {
+  const p = portal ?? getActivePortal();
+  return p ? readOutbox(p).length : 0;
+}
+
+/** First run after the upgrade: treat everything already on the device as
+ * pending once, so nothing written under the old cursor is left behind. */
+async function seedOutboxOnce() {
+  if (typeof localStorage === "undefined") return;
+  if (localStorage.getItem(OUTBOX_READY) === "1") return;
+  const db = await getDB();
+  for (const store of STORES) {
+    const all = (await db.getAll(store as any)) as any[];
+    for (const r of all) {
+      if (r?.id) markDirty(store, String(r.id), r.portalId ?? portalOfStage(r.stage, r.level));
+    }
+  }
+  localStorage.setItem(OUTBOX_READY, "1");
+}
+
 export function enqueueTombstone(store: StoreName, id: string, portalId?: string | null) {
   const pid = portalId ?? getActivePortal();
   if (!pid) return;
@@ -51,40 +104,50 @@ export function enqueueTombstone(store: StoreName, id: string, portalId?: string
 }
 
 
-async function pushPortal(portal: PortalId, client: DataClient = portalDb()): Promise<number> {
+async function pushPortal(
+  portal: PortalId,
+  client: DataClient = portalDb(),
+  password: () => string | null = currentPortalPassword,
+): Promise<number> {
   const db = await getDB();
-  const lastPush = Number(localStorage.getItem(PUSH_KEY(portal)) || 0);
-  const nowTs = Date.now();
+  // The database refuses every write that arrives without the portal password
+  // header, and the refusal is invisible on the device. Never flush without one.
+  if (!password()) return 0;
+  const outbox = readOutbox(portal);
   const rows: any[] = [];
-  for (const store of STORES) {
-    const all = (await db.getAll(store as any)) as any[];
-    for (const r of all) {
-      if (!r) continue;
-      // Resolve scope: explicit portalId wins; otherwise map from the stage
-      // (records imported from Excel carry no portalId); last resort is the
-      // portal currently being pushed so no local record is left unsynced.
-      const eff = r.portalId ?? portalOfStage(r.stage, r.level) ?? portal;
-      if (eff !== portal) continue;
-      const upd = Number(r.updatedAt ?? r.createdAt ?? 0);
-      if (upd <= lastPush) continue;
-      const payload = { ...r, portalId: eff };
-      rows.push({ portal_id: portal, store, record_id: r.id, payload, updated_at: upd, deleted: false });
-      // Backfill the local record's portalId (keeps updatedAt so other
-      // devices keep last-writer-wins semantics).
-      if (!r.portalId) void db.put(store as any, payload);
-    }
+  const done: OutboxEntry[] = [];
+  for (const entry of outbox) {
+    let rec: any;
+    try { rec = await db.get(entry.store as any, entry.id); } catch { rec = undefined; }
+    if (!rec) { done.push(entry); continue; }
+    const eff = rec.portalId ?? portalOfStage(rec.stage, rec.level) ?? portal;
+    if (eff !== portal) continue;
+    const payload = { ...rec, portalId: eff };
+    rows.push({
+      portal_id: portal,
+      store: entry.store,
+      record_id: rec.id ?? entry.id,
+      payload,
+      // updated_at is NOT NULL with no default; always send a number.
+      updated_at: Number(rec.updatedAt ?? rec.createdAt ?? Date.now()),
+      deleted: false,
+    });
+    if (!rec.portalId) void db.put(entry.store as any, payload);
+    done.push(entry);
   }
   const tomb: Tombstone[] = JSON.parse(localStorage.getItem(TOMB_KEY(portal)) || "[]");
+  const tombKeys = new Set(tomb.map((t) => `${t.store}|${t.id}`));
+  const batch = rows.filter((r) => !tombKeys.has(`${r.store}|${r.record_id}`));
   for (const t of tomb) {
-    rows.push({ portal_id: portal, store: t.store, record_id: t.id, payload: {}, updated_at: t.at, deleted: true });
+    batch.push({ portal_id: portal, store: t.store, record_id: t.id, payload: {}, updated_at: t.at, deleted: true });
   }
-  if (rows.length) {
-    const { error } = await client.from("portal_data").upsert(rows, { onConflict: "portal_id,store,record_id" });
+  if (batch.length) {
+    const { error } = await client.from("portal_data").upsert(batch, { onConflict: "portal_id,store,record_id" });
     if (error) throw new Error(error.message);
   }
-  localStorage.setItem(PUSH_KEY(portal), String(nowTs));
+  clearDirty(portal, done);
   localStorage.setItem(TOMB_KEY(portal), "[]");
-  return rows.length;
+  return batch.length;
 }
 
 async function pullPortals(portals: PortalId[], client: DataClient = portalDb()): Promise<number> {
@@ -107,6 +170,28 @@ async function pullPortals(portals: PortalId[], client: DataClient = portalDb())
         if (row.deleted) {
           await db.delete(store as any, row.record_id);
         } else {
+          // One presence fact per child per session: if this device already has
+          // the same child in the same session under another id, keep the
+          // earliest scan and retire the duplicate instead of counting twice.
+          if (store === "scans") {
+            const payload: any = row.payload ?? {};
+            const sessionId = payload.sessionId;
+            const studentId = payload.studentId;
+            if (sessionId && studentId) {
+              const same = ((await db.getAllFromIndex("scans", "by-session", sessionId)) as any[])
+                .filter((s) => s.studentId === studentId && s.id !== row.record_id);
+              if (same.length) {
+                const other = same[0];
+                const keepLocal = Number(other.scannedAt ?? 0) <= Number(payload.scannedAt ?? 0);
+                if (keepLocal) {
+                  enqueueTombstone("scans", row.record_id, portal);
+                  continue;
+                }
+                await db.delete("scans", other.id);
+                enqueueTombstone("scans", other.id, portal);
+              }
+            }
+          }
           // Skip if local is newer (last-writer-wins by client updated_at)
           const local: any = await db.get(store as any, row.record_id);
           const localUpd = Number(local?.updatedAt ?? 0);
@@ -180,6 +265,7 @@ export function startSync() {
     if (p) setupRealtime(p);
     run();
   };
+  void seedOutboxOnce().then(run).catch(() => run());
   onPortal();
   // Realtime events may not arrive under row-level security, so also pull
   // every 12s while online and the page is visible.
@@ -210,7 +296,7 @@ export async function syncAllNow(): Promise<void> {
   setState("syncing");
   try {
     for (const p of STAGE_PORTALS) {
-      await pushPortal(p, masterDb());
+      await pushPortal(p, masterDb(), getMasterPassword);
       await pullPortals([p], masterDb());
     }
     setState("online");

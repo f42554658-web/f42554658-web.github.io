@@ -240,7 +240,16 @@ export function getDB() {
       const emit = () => { try { window.dispatchEvent(new Event("local-data-changed")); } catch {} };
       const origPut = db.put.bind(db);
       const origDelete = db.delete.bind(db);
-      (db as any).put = async (...a: any[]) => { const r = await (origPut as any)(...a); emit(); return r; };
+      (db as any).put = async (...a: any[]) => {
+        const r = await (origPut as any)(...a);
+        try {
+          const m = await import("./sync");
+          const v: any = a[1];
+          if (v && typeof v === "object" && v.id) m.markDirty(String(a[0]), String(v.id), v.portalId);
+        } catch { /* outbox marking is best-effort */ }
+        emit();
+        return r;
+      };
       (db as any).delete = async (...a: any[]) => { const r = await (origDelete as any)(...a); emit(); return r; };
       return db;
     });
@@ -393,6 +402,25 @@ export async function getSession(id: string) {
 }
 
 // ============ Scans ============
+/** Stable id for one presence fact: the same child in the same session gets the
+ * same record id on every device, so two offline devices cannot create two rows. */
+async function scanIdFor(portalId: string, sessionId: string, studentId: string): Promise<string> {
+  const raw = `scan|${portalId}|${sessionId}|${studentId}`;
+  let hex = "";
+  try {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+    hex = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    let h1 = 0x811c9dc5 >>> 0, h2 = 0x01000193 >>> 0;
+    for (let i = 0; i < raw.length; i++) {
+      h1 = Math.imul(h1 ^ raw.charCodeAt(i), 16777619) >>> 0;
+      h2 = (h2 + Math.imul(raw.charCodeAt(i), i + 7)) >>> 0;
+    }
+    hex = (h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0")).repeat(2);
+  }
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
 export async function addScan(
   sessionId: string,
   person: { id: string; name: string; stage: string },
@@ -403,8 +431,9 @@ export async function addScan(
   const existing = await db.getAllFromIndex("scans", "by-session", sessionId);
   const dup = existing.find((s) => s.studentId === person.id);
   if (dup) return { scan: dup, duplicate: true };
+  const effPortal = getActivePortal() ?? portalOfStage(person.stage) ?? "unknown";
   const scan: Scan = tagPortal({
-    id: crypto.randomUUID(),
+    id: await scanIdFor(effPortal, sessionId, person.id),
     sessionId,
     studentId: person.id,
     studentName: person.name,
