@@ -43,7 +43,9 @@ export function Reminders({ plan }: { plan: Plan }) {
                 ? tr("المتصفح رفض الإذن. فعّل الإشعارات للموقع من إعدادات المتصفح ثم جرّب تاني.", "The browser refused. Allow notifications for this site in the browser settings, then try again.")
                 : r === "no-push"
                   ? tr("المتصفح ده ما بيدعمش الإشعارات.", "This browser does not support notifications.")
-                  : tr("مش قادر يفعّل التذكير دلوقتي. جرّب تاني بعد شوية.", "Could not turn reminders on just now. Try again in a moment."),
+                  : r === "no-config" || r === "no-key"
+                    ? tr("إعداد التذكير ناقص على السيرفر. ابعت الرسالة دي:", "The reminder setup is incomplete on the server. Send this along:")
+                    : `${tr("مش قادر يفعّل التذكير دلوقتي.", "Could not turn reminders on just now.")} ${r}`,
           );
         }
       }

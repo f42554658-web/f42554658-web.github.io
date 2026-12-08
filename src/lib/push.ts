@@ -107,7 +107,10 @@ export async function enableReminders(): Promise<string> {
       { device_id: deviceId(), secret: deviceSecret(), endpoint: json.endpoint, p256dh: json.keys?.p256dh, auth: json.keys?.auth, tz: tz(), ua: navigator.userAgent.slice(0, 200), enabled: true },
     ]),
   });
-  return r.ok ? "on" : `save-${r.status}`;
+  if (r.ok) return "on";
+  // Say exactly what the server said, so a failure is readable on the phone.
+  const why = await r.text().catch(() => "");
+  return `save-${r.status}${why ? `: ${why.slice(0, 120)}` : ""}`;
 }
 
 export async function disableReminders(): Promise<void> {
