@@ -121,7 +121,7 @@ Write a short markdown report: (1) "## مستواك" / "## Your level" one hones
       <PageTitle title={t("flashcards")} sub={tr("مراجعة بالتكرار المتباعد (SM-2) — الجدولة تتغير حسب مستواك.", "Spaced repetition review (SM-2) — scheduling adapts to your level.")}>
         <div className="flex flex-wrap gap-2">
           <DocPicker value={docId} onChange={(id) => { setDocId(id); setSes(EMPTY); setReport(null); }} />
-          <Btn onClick={gen} disabled={!docId || busy}><Sparkles className="h-4 w-4" /> {busy ? t("working") : t("generate")}</Btn>
+          <Btn onClick={gen} disabled={!docId || busy}><Sparkles className="h-4 w-4" /> {busy ? tr("بيكتب الكروت…", "Writing the cards…") : t("generate")}</Btn>
           <Btn variant="outline" disabled={!deck.length} onClick={() => exportAnki(deck, doc?.title)}><Download className="h-4 w-4" /> Anki</Btn>
         </div>
       </PageTitle>

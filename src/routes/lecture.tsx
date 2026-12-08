@@ -62,7 +62,7 @@ function Lecture() {
             setProg({ done: d, total: t, stage: line });
             progress(t ? `${d}/${t} — ${line}` : line);
           });
-          if (!transcript.length) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
+          if (!transcript.length) throw new Error(tr("مفيش كلام مسموع في التسجيل ده. اتأكد إن فيه صوت وجرّب تاني.", "No audible speech in this recording. Check it has sound and try again."));
           setProg({ done: 0, total: 1, stage: tr("بيقرا المحاضرة ويحدد المهم", "Reading the lecture for what matters") });
           progress(tr("بيقرا المحاضرة ويحدد المهم", "Reading the lecture for what matters"));
           const report = await buildReport(transcript, doc ? docContext(doc, 300000) : "", lang);
@@ -237,7 +237,7 @@ function Transcript({ cur, busy, jump, now, onSave }: { cur: Saved; busy: boolea
             setProg({ done: d, total: t, stage: line });
             progress(t ? `${d}/${t} — ${line}` : line);
           });
-          if (!out.length) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
+          if (!out.length) throw new Error(tr("مفيش كلام مسموع في التسجيل ده. اتأكد إن فيه صوت وجرّب تاني.", "No audible speech in this recording. Check it has sound and try again."));
           // onSave writes to storage, so the transcript lands even if he leaves the page.
           onSave(out);
           return out;

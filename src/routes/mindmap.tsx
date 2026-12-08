@@ -172,7 +172,7 @@ function MindMap() {
       <PageTitle title={t("mindmap")} sub={tr("اسحب الخريطة، كبّر أو صغّر، واضغط أي مفهوم لتفاصيله.", "Drag the map, zoom in or out, and tap any concept for details.")}>
         <div className="flex flex-wrap gap-2">
           <DocPicker value={docId} onChange={setDocId} />
-          <Btn onClick={gen} disabled={!docId || busy}><Sparkles className="h-4 w-4" /> {busy ? t("working") : t("generate")}</Btn>
+          <Btn onClick={gen} disabled={!docId || busy}><Sparkles className="h-4 w-4" /> {busy ? tr("بيرسم الخريطة…", "Drawing the map…") : t("generate")}</Btn>
         </div>
       </PageTitle>
       <ErrorNote error={err} />

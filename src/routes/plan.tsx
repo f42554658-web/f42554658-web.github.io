@@ -172,7 +172,7 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"start":"HH:MM","end":"HH:MM
         <div className="mb-4 flex flex-wrap items-end gap-3 rounded-3xl border border-border bg-card p-4">
           <label className="text-sm">{tr("موعد الامتحان", "Exam date")}<input type="date" value={exam} onChange={(e) => setExam(e.target.value)} className="mt-1 block rounded-xl border border-input bg-background px-3 py-2" /></label>
           <label className="text-sm">{tr("ساعات يومياً", "Hours/day")}<input type="number" min={1} max={12} value={hours} onChange={(e) => setHours(+e.target.value)} className="mt-1 block w-24 rounded-xl border border-input bg-background px-3 py-2" /></label>
-          <Btn onClick={() => void gen()} disabled={!exam || !!busy}><Sparkles className="h-4 w-4" /> {busy === "plan" ? t("working") : plan.length ? tr("أعد التكييف حسب مستواي", "Re-adapt to my level") : t("generate")}</Btn>
+          <Btn onClick={() => void gen()} disabled={!exam || !!busy}><Sparkles className="h-4 w-4" /> {busy === "plan" ? tr("بيوزّع الأيام…", "Spreading the days…") : plan.length ? tr("أعد التكييف حسب مستواي", "Re-adapt to my level") : t("generate")}</Btn>
           {!exam && <span className="text-xs text-muted-foreground">{tr("اختر موعد الامتحان أولاً لتفعيل الزر", "Pick the exam date first to enable this")}</span>}
         </div>
         <div className="mb-4 rounded-3xl border border-border bg-card p-4">
