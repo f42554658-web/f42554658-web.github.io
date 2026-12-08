@@ -100,6 +100,19 @@ export function Shell({ children }: { children: ReactNode }) {
   useSectionMigration();
   const loc = useLocation();
   const onHome = loc.pathname === "/";
+  // Saved lectures live on the device, so the app has to say plainly when the network is gone.
+  const [online, setOnline] = useState(true);
+  useEffect(() => {
+    const up = () => setOnline(true);
+    const down = () => setOnline(false);
+    setOnline(typeof navigator === "undefined" ? true : navigator.onLine);
+    window.addEventListener("online", up);
+    window.addEventListener("offline", down);
+    return () => {
+      window.removeEventListener("online", up);
+      window.removeEventListener("offline", down);
+    };
+  }, []);
   useEffect(() => {
     const dark = theme === "dark";
     document.documentElement.classList.toggle("dark", dark);
@@ -133,6 +146,14 @@ export function Shell({ children }: { children: ReactNode }) {
               </Link>
             ))}
           </nav>
+          {online ? null : (
+            <span
+              className="ms-2 shrink-0 rounded-full bg-secondary px-2 py-1 text-[11px] font-bold text-secondary-foreground"
+              title={lang === "ar" ? "محاضراتك المحفوظة تفتح من غير نت" : "Your saved lectures open without a network"}
+            >
+              {lang === "ar" ? "أوفلاين" : "Offline"}
+            </span>
+          )}
           <div className="ms-auto flex min-w-0 flex-nowrap items-center gap-2">
             <JobPill />
             <Link to="/" className="rounded-lg p-2 text-muted-foreground hover:bg-muted" title={t("goSetup")}>

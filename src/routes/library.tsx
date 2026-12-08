@@ -468,7 +468,7 @@ function Library() {
 
   return (
     <div>
-      <PageTitle title={t("library")} sub={tr("كل المعالجة تتم داخل متصفحك.", "All processing happens in your browser.")} />
+      <PageTitle title={t("library")} sub={tr("كل المعالجة تتم داخل متصفحك، وكل محاضرة فتحتها محفوظة على جهازك وتفتح من غير نت.", "All processing happens in your browser, and every lecture you opened is saved on this device and opens without a network.")} />
       <div ref={actionRef} tabIndex={-1} className="scroll-mt-24 outline-none">
       <div className="grid gap-4 md:grid-cols-2">
         <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-border bg-card p-8 text-center hover:border-primary">
