@@ -8,8 +8,16 @@ const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABA
 
 type Config = { public_key: string; private_key: string; cron_secret: string };
 
+// The app calls the welcome branch straight from the browser, so the response has to be
+// readable cross-origin and the preflight has to be answered.
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
 function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...CORS } });
 }
 
 async function config(): Promise<Config> {
@@ -44,6 +52,7 @@ const WELCOME = {
 };
 
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const cfg = await config();
   webpush.setVapidDetails("mailto:studley@example.com", cfg.public_key, cfg.private_key);
 
