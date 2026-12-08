@@ -33,6 +33,10 @@ const norm = (s: string) =>
 
 const shuffle = <T,>(a: T[]) => [...a].sort(() => Math.random() - 0.5);
 
+/** An exam in progress, so leaving the page or a reload does not throw his answers away. */
+const RUN_KEY = "studley.exam.running";
+type SavedExam = { ids: string[]; qs: Item[]; ans: Record<number, string>; marks: Record<number, { score: number; feedback: string }>; left: number; at: number };
+
 function Exam() {
   const { t, tr, lang } = useI18n();
   const [ids, setIds] = useState<string[]>([]);
@@ -54,8 +58,14 @@ function Exam() {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
+  const [resume, setResume] = useState<SavedExam | null>(() => {
+    const v = readLocal<SavedExam | null>(RUN_KEY, null);
+    return v && v.qs?.length && Date.now() - v.at < 12 * 3600_000 ? v : null;
+  });
   const [, setResults] = useLocal<QuizResult[]>(KEYS.quizResults, []);
   const savedRef = useRef(false);
+  const leftRef = useRef(0);
+  leftRef.current = left;
   const [bankVer, setBankVer] = useState(0);
 
   const bank = useMemo(
@@ -145,6 +155,7 @@ function Exam() {
     if (savedRef.current) return;
     savedRef.current = true;
     setPhase("done");
+    try { localStorage.removeItem(RUN_KEY); } catch { /* ignore */ }
 
     // Essays go to Gemini in a single batch so the wait stays short.
     let got: Record<number, { score: number; feedback: string }> = {};
@@ -197,6 +208,15 @@ function Exam() {
       );
     }
   };
+
+  // Keep the running exam on the device: answers, marks and the time left.
+  useEffect(() => {
+    if (phase !== "running" || !qs.length) return;
+    const save = () => writeLocal(RUN_KEY, { ids, qs, ans, marks, left: leftRef.current, at: Date.now() } satisfies SavedExam);
+    save();
+    const id = setInterval(save, 20000);
+    return () => clearInterval(id);
+  }, [phase, qs, ans, marks, ids]);
 
   useEffect(() => {
     if (phase !== "running") return;
@@ -262,6 +282,41 @@ Write a short markdown report: (1) "## مستواك" / "## Your level" one hones
     return (
       <div>
         <PageTitle title={t("exam")} sub={tr("امتحان كامل: موضوعي ومقالي، حتى 50 سؤالاً، من ملف واحد أو عدة ملفات.", "A full exam: objective and essay, up to 50 questions, from one file or several.")} />
+        {resume ? (
+          <div className="mb-4 max-w-xl rounded-2xl border border-primary/40 bg-primary/5 p-4 text-sm">
+            <p className="font-semibold">
+              {tr(
+                `فيه امتحان بدأته وفاضل ${Math.floor(resume.left / 60)}:${String(resume.left % 60).padStart(2, "0")} وإجاباته محفوظة.`,
+                `You have an exam in progress with ${Math.floor(resume.left / 60)}:${String(resume.left % 60).padStart(2, "0")} left and your answers saved.`,
+              )}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Btn
+                onClick={() => {
+                  setIds(resume.ids);
+                  setQs(resume.qs);
+                  setAns(resume.ans);
+                  setMarks(resume.marks);
+                  setLeft(resume.left);
+                  savedRef.current = false;
+                  setResume(null);
+                  setPhase("running");
+                }}
+              >
+                {tr("كمّل من حيث وقفت", "Pick it up")}
+              </Btn>
+              <Btn
+                variant="outline"
+                onClick={() => {
+                  try { localStorage.removeItem(RUN_KEY); } catch { /* ignore */ }
+                  setResume(null);
+                }}
+              >
+                {tr("امسحه وابدأ من جديد", "Discard it")}
+              </Btn>
+            </div>
+          </div>
+        ) : null}
         <div className="max-w-xl space-y-4 rounded-3xl border border-border bg-card p-6">
           <DocMultiPicker value={ids} onChange={setIds} />
           {sel.length ? <BlueprintPicker /> : null}
