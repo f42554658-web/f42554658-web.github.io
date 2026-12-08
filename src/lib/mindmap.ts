@@ -147,7 +147,7 @@ const V_GAP = 56;
 const V_LEVEL_MIN = 104;
 const ROOT_W = 232;
 
-export const HUES = [160, 42, 205, 265, 15, 320, 95, 185, 240, 60];
+export const HUES = [268, 208, 138, 176, 28, 330, 196, 96, 250, 8];
 
 /** A taller box for a longer title, so two nodes never run into each other. */
 export function nodeHeight(n: MapNode, w = NODE_W): number {
@@ -345,4 +345,191 @@ export function flatNodes(root: MapNode, path = "0", depth = 0, out: { path: str
   out.push({ path, title: root.title, depth });
   root.children?.forEach((c, i) => flatNodes(c, `${path}.${i}`, depth + 1, out));
   return out;
+}
+
+/* ---------- Poster look: a cloud in the middle, thick coloured branches, pastel cards ---------- */
+
+export const POSTER = { rootW: 268, rootH: 208, cardW: 300, headerH: 46, colGap: 92, gapY: 30, pad: 26 };
+
+export type PEntry =
+  | { type: "row"; path: string; title: string; kind: NodeKind; page?: number; h: number; lines: number }
+  | { type: "item"; text: string; h: number }
+  | { type: "sub"; path: string; title: string; h: number };
+
+export type PGroup = {
+  path: string;
+  title: string;
+  hue: number;
+  side: "l" | "r";
+  kind: NodeKind;
+  /** The pastel card: where it starts and how tall it is. */
+  x: number;
+  cardY: number;
+  cardH: number;
+  /** The rounded coloured label above the card. */
+  headerX: number;
+  headerY: number;
+  headerW: number;
+  open: boolean;
+  childCount: number;
+  page?: number;
+  entries: PEntry[];
+};
+
+export type PosterLayout = {
+  root: { x: number; y: number; w: number; h: number };
+  groups: PGroup[];
+  links: { x1: number; y1: number; x2: number; y2: number; hue: number }[];
+  width: number;
+  height: number;
+};
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+export const hueFor = (i: number) => hueAt(i);
+
+const ROW_CHARS = Math.max(14, Math.floor((POSTER.cardW - 46) / 7.2));
+const ITEM_CHARS = Math.max(16, Math.floor((POSTER.cardW - 64) / 6.9));
+const linesOf = (s: string, per: number, max = 4) => Math.min(max, Math.max(1, Math.ceil(s.length / per)));
+
+/**
+ * The poster layout: the lesson's title in a cloud, one thick coloured branch per heading, and
+ * everything the heading contains inside a pastel card under it, as rounded rows with a check.
+ * Long Arabic lines wrap instead of being cut, so a row is as tall as its text needs.
+ */
+export function layoutPoster(root: MapNode, openSet: Record<string, boolean>, opts: { rtl?: boolean; narrow?: boolean } = {}): PosterLayout {
+  const rtl = opts.rtl ?? true;
+  const narrow = opts.narrow ?? false;
+  const { rootW, rootH, cardW, headerH, colGap, gapY, pad } = POSTER;
+  const kids = root.children ?? [];
+
+  /** Everything a branch holds, as rows and bullet lines, with the height each one needs. */
+  const entriesFor = (b: MapNode, path: string, open: boolean): PEntry[] => {
+    const entries: PEntry[] = [];
+    if (!open) return entries;
+    for (const [j, c] of (b.children ?? []).entries()) {
+      const cp = `${path}.${j}`;
+      const lines = linesOf(c.title, ROW_CHARS, 3);
+      entries.push({ type: "row", path: cp, title: c.title, kind: c.kind ?? "concept", ...(c.page ? { page: c.page } : {}), h: lines * 19 + 15, lines });
+      for (const it of c.items ?? []) {
+        const l = linesOf(it, ITEM_CHARS, 3);
+        entries.push({ type: "item", text: it, h: l * 17 + 4 });
+      }
+      for (const [k, g] of (c.children ?? []).entries()) {
+        const l = linesOf(g.title, ITEM_CHARS, 3);
+        entries.push({ type: "sub", path: `${cp}.${k}`, title: g.title, h: l * 17 + 4 });
+      }
+    }
+    return entries;
+  };
+
+  const headerWidth = (title: string) => clamp(150, cardW, 58 + title.length * 8.6 + 34);
+
+  // A phone gets one column under the cloud: the whole map fits the screen width, and reading
+  // detail is pan and zoom rather than a wide poster squeezed small.
+  if (narrow) {
+    const groups: PGroup[] = [];
+    let y = pad + rootH + 34;
+    kids.forEach((b, i) => {
+      const path = `0.${i}`;
+      const open = openSet[path] ?? true;
+      const entries = entriesFor(b, path, open);
+      const inner = entries.reduce((s, e) => s + e.h, 0) + Math.max(0, entries.length - 1) * 6;
+      const cardH = entries.length ? inner + 28 : 0;
+      const headerW = Math.min(cardW, headerWidth(b.title));
+      groups.push({
+        path,
+        title: b.title,
+        hue: hueAt(i),
+        side: "r",
+        kind: b.kind ?? "heading",
+        x: pad,
+        cardY: y + headerH + (cardH ? 6 : 0),
+        cardH,
+        headerX: rtl ? pad + cardW - headerW : pad,
+        headerY: y,
+        headerW,
+        open,
+        childCount: b.children?.length ?? 0,
+        ...(b.page ? { page: b.page } : {}),
+        entries,
+      });
+      y += headerH + (cardH ? 6 + cardH : 0) + gapY;
+    });
+    const rootX = pad + (cardW - rootW) / 2;
+    const links = groups.map((g) => ({
+      x1: rootX + rootW / 2,
+      y1: pad + rootH - 16,
+      x2: rtl ? g.headerX + g.headerW : g.headerX,
+      y2: g.headerY + headerH / 2,
+      hue: g.hue,
+    }));
+    return {
+      root: { x: rootX, y: pad, w: rootW, h: rootH },
+      groups,
+      links,
+      width: Math.round(pad * 2 + cardW),
+      height: Math.round(Math.max(y - gapY + pad, pad * 2 + rootH)),
+    };
+  }
+
+  const cols: { l: PGroup[]; r: PGroup[] } = { l: [], r: [] };
+  const heights = { l: 0, r: 0 };
+
+  kids.forEach((b, i) => {
+    const path = `0.${i}`;
+    const hue = hueAt(i);
+    const side: "l" | "r" = (i % 2 === 0) === rtl ? "r" : "l";
+    const open = openSet[path] ?? true;
+    const entries = entriesFor(b, path, open);
+    const inner = entries.reduce((s, e) => s + e.h, 0) + Math.max(0, entries.length - 1) * 6;
+    const cardH = entries.length ? inner + 28 : 0;
+    const headerW = headerWidth(b.title);
+    const y = heights[side];
+    cols[side].push({
+      path,
+      title: b.title,
+      hue,
+      side,
+      kind: b.kind ?? "heading",
+      x: 0,
+      cardY: y + headerH + (cardH ? 6 : 0),
+      cardH,
+      headerX: 0,
+      headerY: y,
+      headerW,
+      open,
+      childCount: b.children?.length ?? 0,
+      ...(b.page ? { page: b.page } : {}),
+      entries,
+    });
+    heights[side] += headerH + (cardH ? 6 + cardH : 0) + gapY;
+  });
+
+  const leftW = cols.l.length ? cardW : 0;
+  const rightW = cols.r.length ? cardW : 0;
+  const rootX = pad + (leftW ? leftW + colGap : 0);
+  const maxColH = Math.max(heights.l - gapY, heights.r - gapY, 0);
+  const rootY = pad + Math.max(0, (maxColH - rootH) / 2);
+  const width = pad * 2 + leftW + (leftW ? colGap : 0) + rootW + (rightW ? colGap : 0) + rightW;
+  const height = pad * 2 + Math.max(maxColH, rootH);
+
+  const groups = [...cols.r, ...cols.l];
+  const yShift = { l: pad + Math.max(0, (maxColH - (heights.l - gapY)) / 2), r: pad + Math.max(0, (maxColH - (heights.r - gapY)) / 2) };
+  const links: PosterLayout["links"] = [];
+  for (const g of groups) {
+    const shift = yShift[g.side];
+    g.headerY += shift;
+    g.cardY += shift;
+    g.x = g.side === "r" ? rootX + rootW + colGap : pad;
+    // The label hugs the outer edge of its card, so the branch reaches it before the text does.
+    g.headerX = g.side === "r" ? g.x + cardW - g.headerW : g.x;
+    const y2 = g.headerY + headerH / 2;
+    const y1 = rootY + rootH / 2;
+    const x1 = g.side === "r" ? rootX + rootW - 30 : rootX + 30;
+    const x2 = g.side === "r" ? g.headerX + g.headerW : g.headerX;
+    links.push({ x1, y1, x2, y2, hue: g.hue });
+  }
+
+  return { root: { x: rootX, y: rootY, w: rootW, h: rootH }, groups, links, width: Math.round(width), height: Math.round(height) };
 }

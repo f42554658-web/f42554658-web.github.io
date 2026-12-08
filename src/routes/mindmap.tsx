@@ -1,7 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  BookOpen,
+  Brain,
+  Check,
   ChevronDown,
   Download,
   FlaskConical,
@@ -10,12 +11,16 @@ import {
   ListChecks,
   Maximize2,
   Minus,
+  Network,
   Plus,
   Printer,
+  Rows3,
   Search,
   Sparkles,
   StickyNote,
+  Undo2,
   X,
+  BookOpen,
 } from "lucide-react";
 import { Btn, DocPicker, ErrorNote, PageTitle, printHtml } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
@@ -26,16 +31,18 @@ import {
   addChild,
   collectPaths,
   flatNodes,
-  layout,
+  layoutPoster,
   moveNode,
+  nodeAt,
   outline,
   removeAt,
   saneNode,
   saneOutline,
   treeFromOutline,
   updateAt,
-  type Laid,
+  POSTER,
   type MapNode,
+  type PGroup,
 } from "@/lib/mindmap";
 
 export const Route = createFileRoute("/mindmap")({
@@ -53,6 +60,15 @@ const ICONS = {
   concept: Sparkles,
 } as const;
 
+/** The cloud in the middle of the poster: one closed path, drawn with a thick ink outline. */
+const CLOUD =
+  "M 62 180 C 36 180 16 164 16 142 C 16 126 25 113 39 107 C 37 90 50 74 68 71 C 74 55 90 44 109 44 " +
+  "C 128 44 145 54 153 70 C 160 64 169 61 178 61 C 196 61 211 73 216 89 C 233 92 246 106 246 123 " +
+  "C 246 141 234 156 217 161 C 214 173 202 182 188 182 C 182 182 176 180 171 177 C 160 187 145 193 128 193 " +
+  "C 108 193 90 186 79 174 C 73 178 68 180 62 180 Z";
+
+const INK = "#1d2a44";
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 function MindMap() {
@@ -68,7 +84,13 @@ function MindMap() {
   const [nameDraft, setNameDraft] = useState("");
   const [childDraft, setChildDraft] = useState("");
   const [moveTo, setMoveTo] = useState("");
+  // Which branch he was reading, per file: coming back to a map must land where he left it.
+  const [focusMap, setFocusMap] = useLocal<Record<string, string>>("studley.mindmap.focus", {});
+  // The last few trees, so a mis-tap on a phone cannot cost him a branch.
+  const [undoMap, setUndoMap] = useLocal<Record<string, MapNode[]>>("studley.mindmap.undo", {});
   const [q, setQ] = useState("");
+  // A phone gets the stacked poster: the whole map fits the screen width, detail comes from zoom.
+  const [narrow, setNarrow] = useState(false);
   const innerRef = useRef<HTMLDivElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const panRef = useRef({ x: 0, y: 0 });
@@ -79,6 +101,8 @@ function MindMap() {
   const pinch = useRef<{ dist: number; zoom: number; cx: number; cy: number; px: number; py: number } | null>(null);
   const lastTap = useRef<{ at: number; x: number; y: number } | null>(null);
   const nav = useNavigate();
+  const rtl = lang === "ar";
+  const dir = rtl ? "rtl" : "ltr";
 
   useEffect(() => {
     const d = takeRouteDoc("/mindmap");
@@ -103,7 +127,7 @@ function MindMap() {
 
   const map = docId ? saneNode(maps[docId]) : null;
   const doc = docs.find((d) => d.id === docId);
-  const laid = useMemo(() => (map ? layout(map, openSet, { orientation: "h", rtl: lang === "ar" }) : null), [map, openSet, lang]);
+  const laid = useMemo(() => (map ? layoutPoster(map, openSet, { rtl, narrow }) : null), [map, openSet, rtl, narrow]);
 
   /** Zoom around a point of the viewport, so a pinch and a double tap grow where his fingers are. */
   const zoomAt = (next: number, cx: number, cy: number) => {
@@ -130,6 +154,19 @@ function MindMap() {
     apply();
   };
 
+  // The frame decides the layout, not the window: the map column is narrower than the screen.
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof ResizeObserver === "undefined") {
+      setNarrow(typeof window !== "undefined" && window.innerWidth < 768);
+      return;
+    }
+    const measure = () => setNarrow(el.clientWidth < 620);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [map ? "map" : "empty"]);
   useEffect(() => { setPickPath(null); setOpenSet({}); }, [docId]);
   useEffect(() => { apply(); }, [map, openSet]);
   // A map opens fitted. Folding a branch keeps the view where it is — the map must not jump
@@ -137,11 +174,12 @@ function MindMap() {
   const fittedFor = useRef<string>("");
   useEffect(() => {
     if (!laid || !docId) return;
-    if (fittedFor.current === docId) return;
-    fittedFor.current = docId;
+    const key = `${docId}:${narrow ? "narrow" : "wide"}`;
+    if (fittedFor.current === key) return;
+    fittedFor.current = key;
     const id = requestAnimationFrame(() => fit());
     return () => cancelAnimationFrame(id);
-  }, [laid, docId]);
+  }, [laid, docId, narrow]);
 
   const gen = async () => {
     if (!doc) return;
@@ -209,31 +247,107 @@ ${docContext(doc, 220000)}`,
     }
   };
 
-  const askTutor = (n: Laid) => {
+  const askTutor = (n: MapNode) => {
     writeLocal(AUTO_EXPLAIN_KEY, "");
-    writeLocal(ASK_KEY, tr(`اشرح لي مفهوم "${n.n.title}" بالتفصيل مع مثال${n.n.page ? ` (صفحة ${n.n.page})` : ""}.`, `Explain the concept "${n.n.title}" in detail with an example${n.n.page ? ` (page ${n.n.page})` : ""}.`));
+    writeLocal(ASK_KEY, tr(`اشرح لي مفهوم "${n.title}" بالتفصيل مع مثال${n.page ? ` (صفحة ${n.page})` : ""}.`, `Explain the concept "${n.title}" in detail with an example${n.page ? ` (page ${n.page})` : ""}.`));
     nav({ to: "/tutor" });
   };
 
-  const branches = laid?.nodes.filter((n) => n.depth === 1) ?? [];
-  const pick = laid?.nodes.find((n) => n.path === pickPath) ?? null;
-  const setPick = (n: Laid | null) => {
-    setPickPath(n ? n.path : null);
-    setNameDraft(n ? n.n.title : "");
+  const groups = laid?.groups ?? [];
+  const pick = map && pickPath ? nodeAt(map, pickPath) : null;
+  const focusPath = docId ? focusMap[docId] ?? null : null;
+  const setFocusPath = (p: string | null) => {
+    if (!docId) return;
+    setFocusMap((m) => {
+      const next = { ...m };
+      if (p === null) delete next[docId];
+      else next[docId] = p;
+      return next;
+    });
+  };
+  const focusNode = map && focusPath ? nodeAt(map, focusPath)?.node ?? null : null;
+  const trail =
+    map && focusPath
+      ? focusPath
+          .split(".")
+          .map((_, i, arr) => arr.slice(0, i + 1).join("."))
+          .map((p) => ({ path: p, node: nodeAt(map, p)?.node }))
+          .filter((t): t is { path: string; node: MapNode } => Boolean(t.node))
+      : [];
+  const setPick = (path: string | null) => {
+    setPickPath(path);
+    setNameDraft(path && map ? nodeAt(map, path)?.node.title ?? "" : "");
     setChildDraft("");
     setMoveTo("");
   };
+  const toggleOpen = (path: string, open: boolean) => setOpenSet((o) => ({ ...o, [path]: !open }));
   /** Every edit returns a new tree and is written to this file's own record. */
   const editMap = (fn: (tree: MapNode) => MapNode) => {
     if (!map || !docId) return;
     const next = fn(map);
+    setUndoMap((u) => ({ ...u, [docId]: [...(u[docId] ?? []), map].slice(-6) }));
     setMaps((p) => ({ ...p, [docId]: next }));
   };
-  // The map is pinned to the frame's own top-left corner: an auto offset in an RTL page starts
-  // from the right edge, which pushed the whole map outside the frame on a phone.
+  const undo = () => {
+    if (!docId) return;
+    const stack = undoMap[docId] ?? [];
+    const last = stack[stack.length - 1];
+    if (!last) return;
+    setMaps((p) => ({ ...p, [docId]: last }));
+    setUndoMap((u) => ({ ...u, [docId]: stack.slice(0, -1) }));
+    setPickPath(null);
+  };
+  const hit = (text: string) => !!q && text.toLowerCase().includes(q.toLowerCase());
+
+  /** The rows of one branch card, laid out at the heights the layout reserved for them. */
+  const cardRows = (g: PGroup) => {
+    let y = 14;
+    return g.entries.map((e, i) => {
+      const top = y;
+      y += e.h + 6;
+      if (e.type === "row") {
+        const on = hit(e.title);
+        return (
+          <button
+            key={`${g.path}-${i}`}
+            onClick={() => setPick(e.path)}
+            className={`absolute flex items-start gap-2 rounded-[16px] px-2.5 py-1.5 text-start ${pickPath === e.path ? "ring-2 ring-offset-1 ring-[var(--ring)]" : ""} ${on ? "outline-2 outline-offset-1 outline-[var(--accent-strong)]" : ""}`}
+            style={{ left: 12, width: POSTER.cardW - 24, top, minHeight: e.h, backgroundColor: `hsl(${g.hue} 64% 90%)`, color: `hsl(${g.hue} 48% 20%)` }}
+          >
+            <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full" style={{ backgroundColor: `hsl(${g.hue} 62% 45%)` }}>
+              <Check className="h-3.5 w-3.5 text-white" strokeWidth={3.5} />
+            </span>
+            <span className="min-w-0 flex-1 text-[13.5px] font-bold leading-[19px]" dir="auto">
+              {e.title}
+              {e.page ? <span className="ms-1 text-[11px] font-semibold opacity-60" dir="ltr">· p.{e.page}</span> : null}
+            </span>
+          </button>
+        );
+      }
+      if (e.type === "item") {
+        return (
+          <div key={`${g.path}-${i}`} className="absolute flex items-start gap-2 px-2 text-[12.5px] leading-[17px]" style={{ left: 14, width: POSTER.cardW - 28, top, color: `hsl(${g.hue} 38% 26%)` }}>
+            <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: `hsl(${g.hue} 55% 52%)` }} />
+            <span className="min-w-0 flex-1 font-semibold" dir="auto">{e.text}</span>
+          </div>
+        );
+      }
+      return (
+        <button
+          key={`${g.path}-${i}`}
+          onClick={() => setPick(e.path)}
+          className="absolute flex items-start gap-2 px-2 text-start text-[12.5px] font-semibold leading-[17px]"
+          style={{ left: 26, width: POSTER.cardW - 40, top, color: `hsl(${g.hue} 40% 30%)` }}
+        >
+          <span className="mt-[5px] shrink-0 opacity-70">•</span>
+          <span className="min-w-0 flex-1" dir="auto">{e.title}</span>
+        </button>
+      );
+    });
+  };
 
   return (
-    <div>
+    <div className="min-w-0 max-w-full">
       <PageTitle title={t("mindmap")} sub={tr("الخريطة بتتبني من عناوين الدرس نفسه: تعريفاته ونقاطه وأمثلته. اسحب، كبّر بإصبعين، واضغط أي فرع لطي أو تفاصيل.", "The map is built from the lesson's own headings, definitions, points and examples. Drag, pinch to zoom, tap a branch to fold it.")}>
         <div className="flex flex-wrap gap-2">
           <DocPicker value={docId} onChange={setDocId} />
@@ -249,8 +363,13 @@ ${docContext(doc, 220000)}`,
             <button onClick={() => zoomAt(zoomRef.current + 0.15, (boxRef.current?.clientWidth ?? 0) / 2, (boxRef.current?.clientHeight ?? 0) / 2)} className="rounded-lg p-1 hover:bg-muted" aria-label={tr("تكبير", "Zoom in")}><Plus className="h-4 w-4" /></button>
             <button onClick={fit} className="rounded-lg p-1 hover:bg-muted" title={tr("ملاءمة الشاشة", "Fit to screen")} aria-label={tr("ملاءمة الشاشة", "Fit to screen")}><Maximize2 className="h-4 w-4" /></button>
           </div>
+          <Btn variant="outline" onClick={() => setFocusPath(focusPath === null ? pickPath ?? "0" : null)}>
+            {focusPath === null ? <Rows3 className="h-4 w-4" /> : <Network className="h-4 w-4" />}
+            {focusPath === null ? tr("عرض الفرع", "Branch view") : tr("الخريطة كاملة", "Whole map")}
+          </Btn>
           <Btn variant="outline" onClick={() => setAll(true)}>{tr("افرد الكل", "Expand all")}</Btn>
           <Btn variant="outline" onClick={() => setAll(false)}>{tr("اطوِ الكل", "Collapse all")}</Btn>
+          <Btn variant="outline" onClick={undo} disabled={!(undoMap[docId] ?? []).length}><Undo2 className="h-4 w-4" /> {tr("تراجع", "Undo")}</Btn>
           <Btn variant="outline" onClick={exportPng} disabled={busy}><Download className="h-4 w-4" /> {tr("حفظ صورة PNG", "Save PNG")}</Btn>
           <Btn variant="outline" onClick={() => printHtml(doc?.title ?? "Mind map", outline(map), lang === "ar" ? "rtl" : "ltr")}><Printer className="h-4 w-4" /> {tr("اطبع / PDF", "Print / PDF")}</Btn>
           <div className="flex items-center gap-2 rounded-xl border border-input bg-card px-3 py-1.5">
@@ -259,29 +378,25 @@ ${docContext(doc, 220000)}`,
           </div>
         </div>
       ) : null}
-      {branches.length ? (
+      {groups.length ? (
         <div className="mb-2 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 lg:flex-wrap lg:overflow-visible">
-          {branches.map((b) => (
+          {groups.map((b) => (
             <button
               key={b.path}
-              onClick={() => {
-                setOpenSet((o) => ({ ...o, [b.path]: !(o[b.path] ?? b.depth < 1) }));
-                setPick(b);
-              }}
-              className="flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"
-              style={{ borderColor: `hsl(${b.hue} 45% 62%)`, backgroundColor: `hsl(${b.hue} 60% 95%)`, color: `hsl(${b.hue} 55% 26%)` }}
+              onClick={() => { toggleOpen(b.path, b.open); setPick(b.path); }}
+              className="flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold text-white"
+              style={{ backgroundColor: `hsl(${b.hue} 62% 48%)` }}
             >
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: `hsl(${b.hue} 55% 52%)` }} />
-              <span className="min-w-0 break-words text-start">{b.n.title}</span>
-              {b.childCount ? <span className="shrink-0 opacity-70">{b.childCount}</span> : null}
+              <span className="min-w-0 break-words text-start" dir="auto">{b.title}</span>
+              {b.childCount ? <span className="shrink-0 opacity-80">{b.childCount}</span> : null}
             </button>
           ))}
         </div>
       ) : null}
-      <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div
           ref={boxRef}
-          className="relative h-[70vh] min-h-[22rem] cursor-grab touch-none overflow-hidden rounded-3xl border border-border bg-card active:cursor-grabbing"
+          className="relative h-[70vh] min-h-[22rem] w-full min-w-0 cursor-grab touch-none overflow-hidden rounded-3xl border border-border bg-card active:cursor-grabbing"
           onPointerDown={(e) => {
             pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -363,51 +478,132 @@ ${docContext(doc, 220000)}`,
             zoomAt(zoomRef.current - e.deltaY * 0.002, e.clientX - box.left, e.clientY - box.top);
           }}
         >
-          {map && laid ? (
-            <div ref={innerRef} className="absolute p-4 will-change-transform" style={{ left: 0, top: 0, transform: `translate3d(${panRef.current.x}px, ${panRef.current.y}px, 0) scale(${zoom})`, transformOrigin: "top left" }}>
-              <div className="relative" style={{ width: laid.width, height: laid.height }}>
-                <svg className="absolute inset-0" width={laid.width} height={laid.height} aria-hidden>
-                  {laid.links.map((l, i) => (
-                    <path
-                      key={i}
-                      d={`M ${l.x1} ${l.y1} C ${l.x1 + (l.x2 - l.x1) / 2} ${l.y1}, ${l.x1 + (l.x2 - l.x1) / 2} ${l.y2}, ${l.x2} ${l.y2}`}
-                      fill="none"
-                      stroke={`hsl(${l.hue} 50% 62%)`}
-                      strokeWidth={2.5}
-                      strokeLinecap="round"
-                    />
-                  ))}
-                </svg>
-                {laid.nodes.map((n) => {
-                  const hit = !!q && (n.n.title + (n.n.note ?? "") + (n.n.items ?? []).join(" ")).toLowerCase().includes(q.toLowerCase());
-                  const isRoot = n.depth === 0;
-                  const kind = n.n.kind ?? (isRoot ? "root" : "concept");
-                  const Icon = ICONS[kind] ?? Sparkles;
-                  const style: React.CSSProperties = isRoot
-                    ? { left: n.x, top: n.y, width: n.w, height: n.h }
-                    : { left: n.x, top: n.y, width: n.w, height: n.h, backgroundColor: `hsl(${n.hue} 60% 94%)`, border: `1.5px solid hsl(${n.hue} 45% 62%)`, color: `hsl(${n.hue} 55% 24%)` };
-                  return (
-                    <div key={n.path} style={style} className={`absolute flex items-center gap-1 rounded-2xl px-2.5 text-start shadow-sm ${isRoot ? "bg-primary text-primary-foreground" : ""} ${pick?.path === n.path ? "ring-2 ring-[var(--ring)] ring-offset-2" : ""} ${hit ? "outline-2 outline-accent-strong" : ""}`}>
-                      {n.childCount ? (
-                        <button
-                          onClick={(e) => { e.stopPropagation(); setOpenSet((o) => ({ ...o, [n.path]: !n.open })); }}
-                          className="grid h-6 w-6 shrink-0 place-items-center rounded-full hover:brightness-90"
-                          aria-label={n.open ? tr("اطوِ الفرع", "Fold branch") : tr("افرد الفرع", "Unfold branch")}
-                        >
-                          <ChevronDown className={`h-4 w-4 transition ${n.open ? "" : lang === "ar" ? "rotate-90" : "-rotate-90"}`} />
-                        </button>
-                      ) : (
-                        <Icon className="h-3.5 w-3.5 shrink-0 opacity-70" />
-                      )}
-                      <button onClick={() => setPick(n)} className="min-w-0 flex-1 py-1.5 text-start">
-                        <span className={`line-clamp-3 block font-semibold ${isRoot ? "text-sm font-bold" : "text-[13px] leading-snug"}`} dir="auto">{n.n.title}</span>
-                        {n.n.page || n.n.items?.length ? (
-                          <span className="mt-0.5 flex items-center gap-1.5 text-[10px] opacity-70">
-                            {n.n.page ? <span dir="ltr">p. {n.n.page}</span> : null}
-                            {n.n.items?.length ? <span>{n.n.items.length} {tr("نقاط", "points")}</span> : null}
+          {map && laid && focusNode ? (
+            <div className="flex h-full min-h-0 flex-col">
+              <div className="flex flex-wrap items-center gap-1 border-b border-border px-2 py-2 text-xs">
+                <button onClick={() => setFocusPath(null)} className="rounded-full border border-border px-2 py-0.5 font-semibold">{tr("الخريطة", "Map")}</button>
+                {trail.map((t, i) => (
+                  <span key={t.path} className="flex min-w-0 items-center gap-1">
+                    <span className="opacity-40">›</span>
+                    <button onClick={() => setFocusPath(t.path)} className={`max-w-[9rem] truncate rounded-full px-2 py-0.5 ${i === trail.length - 1 ? "bg-primary text-primary-foreground" : "border border-border"}`} dir="auto">{t.node.title}</button>
+                  </span>
+                ))}
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-3">
+                <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  {focusNode.page ? <span>{tr("صفحة", "Page")} {focusNode.page}</span> : null}
+                  {focusNode.children?.length ? <span>{focusNode.children.length} {tr("فرع", "branches")}</span> : null}
+                </div>
+                {focusNode.note ? <p className="mb-3 text-sm leading-relaxed" dir="auto">{focusNode.note}</p> : null}
+                {focusNode.items?.length ? (
+                  <ul className="mb-3 list-disc space-y-1 ps-5 text-sm">
+                    {focusNode.items.map((it, i) => <li key={i} dir="auto">{it}</li>)}
+                  </ul>
+                ) : null}
+                <div className="grid gap-2">
+                  {(focusNode.children ?? []).map((c, i) => {
+                    const Icon = ICONS[c.kind ?? "concept"] ?? Sparkles;
+                    const path = `${focusPath}.${i}`;
+                    return (
+                      <button
+                        key={path}
+                        onClick={() => {
+                          setPickPath(path);
+                          setNameDraft(c.title);
+                          if (c.children?.length) setFocusPath(path);
+                        }}
+                        className="flex min-w-0 items-start gap-2 rounded-2xl border border-border bg-card px-3 py-2 text-start"
+                      >
+                        <Icon className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold" dir="auto">{c.title}</span>
+                          <span className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                            {c.page ? <span>{tr("صفحة", "Page")} {c.page}</span> : null}
+                            {c.children?.length ? <span>{c.children.length} {tr("فرع", "branches")}</span> : null}
+                            {c.items?.length ? <span>{c.items.length} {tr("نقاط", "points")}</span> : null}
+                            {c.note ? <span className="line-clamp-1 max-w-full" dir="auto">{c.note}</span> : null}
                           </span>
-                        ) : null}
+                        </span>
+                        {c.children?.length ? <ChevronDown className="mt-1 h-4 w-4 shrink-0 -rotate-90 opacity-50" /> : null}
                       </button>
+                    );
+                  })}
+                  {!focusNode.children?.length && !focusNode.items?.length ? (
+                    <p className="text-sm text-muted-foreground">{tr("ده آخر فرع في الخريطة.", "This is the end of this branch.")}</p>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          ) : map && laid ? (
+            <div
+              ref={innerRef}
+              className="absolute will-change-transform"
+              style={{ left: 0, top: 0, transform: `translate3d(${panRef.current.x}px, ${panRef.current.y}px, 0) scale(${zoom})`, transformOrigin: "top left", fontFamily: "var(--font-poster)" }}
+            >
+              <div className="relative" style={{ width: laid.width, height: laid.height }} dir={dir}>
+                <svg className="absolute inset-0" width={laid.width} height={laid.height} aria-hidden>
+                  {laid.links.map((l, i) => {
+                    const mx = (l.x1 + l.x2) / 2;
+                    return (
+                      <path
+                        key={i}
+                        d={`M ${l.x1} ${l.y1} C ${mx} ${l.y1}, ${mx} ${l.y2}, ${l.x2} ${l.y2}`}
+                        fill="none"
+                        stroke={`hsl(${l.hue} 72% 52%)`}
+                        strokeWidth={13}
+                        strokeLinecap="round"
+                      />
+                    );
+                  })}
+                </svg>
+
+                {/* The lesson itself, in the cloud the poster puts in the middle. */}
+                <div className="absolute" style={{ left: laid.root.x, top: laid.root.y, width: laid.root.w, height: laid.root.h }}>
+                  <svg viewBox="0 0 268 208" className="absolute inset-0 h-full w-full" aria-hidden>
+                    <path d={CLOUD} fill="#ffffff" stroke={INK} strokeWidth={6} strokeLinejoin="round" />
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center px-7 text-center">
+                    <Brain className="mb-1 h-7 w-7" style={{ color: INK }} strokeWidth={2.4} />
+                    <span className="line-clamp-3 text-[19px] font-extrabold leading-tight" style={{ color: INK }} dir="auto">{map.title}</span>
+                    <span className="mt-1.5 rounded-full px-3 py-[1px] text-[11px] font-extrabold" style={{ backgroundColor: "#ffd93d", color: INK }}>
+                      {tr("خريطة مفاهيم", "Mind map")}
+                    </span>
+                  </div>
+                </div>
+
+                {laid.groups.map((g) => {
+                  const Icon = ICONS[g.kind] ?? BookOpen;
+                  const bg = `hsl(${g.hue} 68% 48%)`;
+                  return (
+                    <div key={g.path}>
+                      {g.open && g.cardH ? (
+                        <div
+                          className="absolute rounded-[26px]"
+                          style={{ left: g.x, top: g.cardY, width: POSTER.cardW, height: g.cardH, backgroundColor: `hsl(${g.hue} 78% 96.5%)`, border: `2px solid hsl(${g.hue} 55% 84%)` }}
+                        >
+                          {cardRows(g)}
+                        </div>
+                      ) : null}
+                      <div
+                        className="absolute flex items-center gap-1.5 rounded-full shadow-sm"
+                        style={{ left: g.headerX, top: g.headerY, width: g.headerW, height: POSTER.headerH, backgroundColor: bg, color: "#ffffff" }}
+                      >
+                        <button onClick={() => setPick(g.path)} className="min-w-0 flex-1 truncate px-3 text-start text-[15px] font-extrabold" dir="auto">
+                          {g.title}
+                        </button>
+                        {g.childCount ? (
+                          <button
+                            onClick={() => toggleOpen(g.path, g.open)}
+                            className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/25"
+                            aria-label={g.open ? tr("اطوِ الفرع", "Fold branch") : tr("افرد الفرع", "Unfold branch")}
+                          >
+                            <ChevronDown className={`h-4 w-4 transition ${g.open ? "" : rtl ? "rotate-90" : "-rotate-90"}`} />
+                          </button>
+                        ) : null}
+                        <span className="me-1 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white" style={{ color: bg }}>
+                          <Icon className="h-[18px] w-[18px]" strokeWidth={2.4} />
+                        </span>
+                      </div>
                     </div>
                   );
                 })}
@@ -418,27 +614,27 @@ ${docContext(doc, 220000)}`,
           )}
         </div>
 
-        <div className="rounded-3xl border border-border bg-card p-4">
+        <div className="min-w-0 overflow-hidden rounded-3xl border border-border bg-card p-4">
           {pick ? (
             <div>
               <div className="flex items-start justify-between gap-2">
-                <h3 className="text-lg font-bold" dir="auto">{pick.n.title}</h3>
+                <h3 className="text-lg font-bold" dir="auto">{pick.node.title}</h3>
                 <button onClick={() => setPick(null)} className="rounded-lg p-1 hover:bg-muted"><X className="h-4 w-4" /></button>
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                {pick.n.page ? <span>{tr("صفحة", "Page")} {pick.n.page}</span> : null}
-                {pick.n.kind ? <span className="rounded-full border border-border px-2 py-0.5">{tr({ root: "الموضوع", heading: "قسم", definition: "تعريف", list: "نقاط", example: "مثال", note: "ملاحظة", concept: "مفهوم" }[pick.n.kind] ?? "مفهوم", { root: "Topic", heading: "Section", definition: "Definition", list: "Points", example: "Example", note: "Note", concept: "Concept" }[pick.n.kind] ?? "Concept")}</span> : null}
-                {pick.childCount ? <span>{pick.childCount} {tr("فرع", "branches")}</span> : null}
+                {pick.node.page ? <span>{tr("صفحة", "Page")} {pick.node.page}</span> : null}
+                {pick.node.kind ? <span className="rounded-full border border-border px-2 py-0.5">{tr({ root: "الموضوع", heading: "قسم", definition: "تعريف", list: "نقاط", example: "مثال", note: "ملاحظة", concept: "مفهوم" }[pick.node.kind] ?? "مفهوم", { root: "Topic", heading: "Section", definition: "Definition", list: "Points", example: "Example", note: "Note", concept: "Concept" }[pick.node.kind] ?? "Concept")}</span> : null}
+                {pick.node.children?.length ? <span>{pick.node.children.length} {tr("فرع", "branches")}</span> : null}
               </div>
-              <p className="mt-3 text-sm leading-relaxed">{pick.n.note ?? tr("لا يوجد شرح مختصر لهذا الفرع.", "No short note for this branch.")}</p>
-              {pick.n.items?.length ? (
+              <p className="mt-3 text-sm leading-relaxed">{pick.node.note ?? tr("لا يوجد شرح مختصر لهذا الفرع.", "No short note for this branch.")}</p>
+              {pick.node.items?.length ? (
                 <ul className="mt-3 list-disc space-y-1 ps-5 text-sm">
-                  {pick.n.items.map((it, i) => <li key={i} dir="auto">{it}</li>)}
+                  {pick.node.items.map((it, i) => <li key={i} dir="auto">{it}</li>)}
                 </ul>
               ) : null}
-              {pick.n.children?.length ? (
+              {pick.node.children?.length ? (
                 <ul className="mt-3 space-y-1 text-sm text-muted-foreground">
-                  {pick.n.children.map((c, i) => <li key={i} dir="auto">• {c.title}</li>)}
+                  {pick.node.children.map((c, i) => <li key={i} dir="auto">• {c.title}</li>)}
                 </ul>
               ) : null}
               <div className="mt-4 space-y-2 rounded-2xl border border-border p-3">
@@ -450,7 +646,7 @@ ${docContext(doc, 220000)}`,
                     placeholder={tr("اسم الفرع", "Branch name")}
                     dir="auto"
                   />
-                  <Btn variant="outline" disabled={!nameDraft.trim() || nameDraft.trim() === pick.n.title} onClick={() => editMap((t) => updateAt(t, pick.path, (n) => ({ ...n, title: nameDraft.trim() })))}>{tr("حفظ", "Save")}</Btn>
+                  <Btn variant="outline" disabled={!nameDraft.trim() || nameDraft.trim() === pick.node.title} onClick={() => editMap((t) => updateAt(t, (pickPath ?? "0"), (n) => ({ ...n, title: nameDraft.trim() })))}>{tr("حفظ", "Save")}</Btn>
                 </div>
                 <div className="flex gap-2">
                   <input
@@ -465,26 +661,26 @@ ${docContext(doc, 220000)}`,
                     disabled={!childDraft.trim()}
                     onClick={() => {
                       const title = childDraft.trim();
-                      editMap((t) => addChild(t, pick.path, { title, kind: "concept" }));
+                      editMap((t) => addChild(t, (pickPath ?? "0"), { title, kind: "concept" }));
                       setChildDraft("");
-                      setOpenSet((o) => ({ ...o, [pick.path]: true }));
+                      setOpenSet((o) => ({ ...o, [(pickPath ?? "0")]: true }));
                     }}
                   >{tr("أضف", "Add")}</Btn>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-input bg-card px-2 py-2 text-sm">
+                  <select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} className="min-w-0 max-w-full flex-1 rounded-xl border border-input bg-card px-2 py-2 text-sm">
                     <option value="">{tr("انقل الفرع تحت…", "Move this branch under…")}</option>
                     {map
                       ? flatNodes(map)
-                          .filter((n) => n.path !== pick.path && !n.path.startsWith(`${pick.path}.`))
+                          .filter((n) => n.path !== (pickPath ?? "0") && !n.path.startsWith(`${(pickPath ?? "0")}.`))
                           .map((n) => <option key={n.path} value={n.path}>{`${"— ".repeat(n.depth)}${n.title}`}</option>)
                       : null}
                   </select>
-                  <Btn variant="outline" disabled={!moveTo} onClick={() => { editMap((t) => moveNode(t, pick.path, moveTo)); setPick(null); }}>{tr("انقل", "Move")}</Btn>
-                  <Btn variant="outline" disabled={pick.path === "0"} onClick={() => { editMap((t) => removeAt(t, pick.path)); setPick(null); }}>{tr("امسح", "Delete")}</Btn>
+                  <Btn variant="outline" disabled={!moveTo} onClick={() => { editMap((t) => moveNode(t, (pickPath ?? "0"), moveTo)); setPick(null); }}>{tr("انقل", "Move")}</Btn>
+                  <Btn variant="outline" disabled={(pickPath ?? "0") === "0"} onClick={() => { editMap((t) => removeAt(t, (pickPath ?? "0"))); setPick(null); }}>{tr("امسح", "Delete")}</Btn>
                 </div>
               </div>
-              <Btn className="mt-4 w-full" onClick={() => askTutor(pick)}><GraduationCap className="h-4 w-4" /> {tr("اسأل المدرس عن هذا المفهوم", "Ask the tutor about this")}</Btn>
+              <Btn className="mt-4 w-full" onClick={() => askTutor(pick.node)}><GraduationCap className="h-4 w-4" /> {tr("اسأل المدرس عن هذا المفهوم", "Ask the tutor about this")}</Btn>
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">{tr("اضغط أي مفهوم في الخريطة لتظهر تفاصيله هنا.", "Tap a concept on the map to see its details here.")}</p>
