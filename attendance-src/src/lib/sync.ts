@@ -4,11 +4,11 @@
 import { supabase } from "@/integrations/supabase/client";
 import {
   getActivePortal, portalOfStage, STAGE_PORTALS,
-  preloadPortalPasswordsFromCloud, getMasterPassword, type PortalId,
+  preloadPortalPasswordsFromCloud, getMasterPassword, getPortalPassword, type PortalId,
 } from "./portals";
 
 import { getDB } from "./db";
-import { portalDb, masterDb, currentPortalPassword } from "./portal-client";
+import { portalDb, portalDbWith, masterDb, currentPortalPassword } from "./portal-client";
 
 type DataClient = ReturnType<typeof portalDb>;
 
@@ -106,6 +106,29 @@ export function pendingCount(portal?: string | null): number {
   return p ? readOutbox(p).length : 0;
 }
 
+export interface PendingItem { store: string; id: string; label: string; ageMs: number; otherPortal: boolean }
+
+/** What is actually waiting to be sent: the record's own name and how long it
+ *  has been waiting, so a count is never a dead end. */
+export async function pendingItems(portal?: string | null, limit = 5): Promise<PendingItem[]> {
+  const p = portal ?? getActivePortal();
+  if (!p) return [];
+  const out = readOutbox(p);
+  if (!out.length) return [];
+  const db = await getDB();
+  const now = Date.now();
+  const items: PendingItem[] = [];
+  for (const e of out.slice(0, limit)) {
+    let rec: any;
+    try { rec = await db.get(e.store as any, e.id); } catch { rec = undefined; }
+    const label = String(rec?.name || rec?.title || rec?.code || e.id);
+    const at = Number(rec?.updatedAt ?? rec?.createdAt ?? 0);
+    items.push({ store: e.store, id: e.id, label, ageMs: at ? Math.max(0, now - at) : -1,
+      otherPortal: !!rec?.portalId && rec.portalId !== p });
+  }
+  return items;
+}
+
 /** First run after the upgrade: treat everything already on the device as
  * pending once, so nothing written under the old cursor is left behind. */
 async function seedOutboxOnce() {
@@ -161,7 +184,13 @@ async function pushPortal(
       tombMap.delete(key);
     }
     const eff = rec.portalId ?? portalOfStage(rec.stage, rec.level) ?? portal;
-    if (eff !== portal) continue;
+    if (eff !== portal) {
+      // Hand the entry to the queue of the portal it actually belongs to.
+      // Leaving it here meant it was skipped on every push and never cleared.
+      markDirty(entry.store, entry.id, eff);
+      done.push(entry);
+      continue;
+    }
     const payload = { ...rec, portalId: eff };
     rows.push({
       portal_id: portal,
@@ -446,9 +475,13 @@ export async function syncAllNow(): Promise<void> {
   if (typeof navigator !== "undefined" && !navigator.onLine) { setState("offline"); return; }
   setState("syncing");
   try {
+    const master = getMasterPassword();
     for (const p of STAGE_PORTALS) {
-      await pushPortal(p, masterDb(), getMasterPassword);
-      await pullPortals([p], masterDb());
+      const pw = master || getPortalPassword(p);
+      if (!pw) continue;
+      const client = master ? masterDb() : portalDbWith(p, () => getPortalPassword(p));
+      await pushPortal(p, client, () => pw);
+      await pullPortals([p], client);
     }
     setState("online");
     window.dispatchEvent(new Event("sync-applied"));

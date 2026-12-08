@@ -209,6 +209,9 @@ const dict = {
   sync_section: { ar: "المزامنة", en: "Sync" },
   sync_pending: { ar: "في الانتظار للإرسال", en: "Waiting to send" },
   sync_now: { ar: "مزامنة الآن", en: "Sync now" },
+  sync_nothing_waiting: { ar: "لا شيء في الانتظار", en: "nothing waiting" },
+  sync_other_portal: { ar: "بوابة أخرى", en: "other portal" },
+  sync_need_password: { ar: "افتح البوابة بكلمة سرها ليُرسل ما في الانتظار", en: "unlock the portal to send what is waiting" },
 };
 
 type Key = keyof typeof dict;

@@ -39,5 +39,12 @@ let _master: ReturnType<typeof makeClient> | undefined;
 
 /** Sends the active portal's password. */
 export function portalDb() { return (_portal ??= makeClient("portal-db", currentPortalPassword)); }
+/** Sends one named portal's own password, for syncing a portal that is not the open one. */
+const _named = new Map<string, ReturnType<typeof makeClient>>();
+export function portalDbWith(id: string, password: () => string | null) {
+  let c = _named.get(id);
+  if (!c) { c = makeClient(`portal-db-${id}`, password); _named.set(id, c); }
+  return c;
+}
 /** Sends the master (admin) password — for admin screens that touch several portals. */
 export function masterDb() { return (_master ??= makeClient("master-db", getMasterPassword)); }
