@@ -110,10 +110,27 @@ export async function enableReminders(): Promise<string> {
       { device_id: deviceId(), secret: deviceSecret(), endpoint: json.endpoint, p256dh: json.keys?.p256dh, auth: json.keys?.auth, tz: tz(), ua: navigator.userAgent.slice(0, 200), enabled: true },
     ]),
   });
-  if (r.ok || r.status === 409) return "on";
+  if (r.ok || r.status === 409) {
+    // A device that has just turned reminders on gets one greeting, right away.
+    void sendWelcome();
+    return "on";
+  }
   // Say exactly what the server said, so a failure is readable on the phone.
   const why = await r.text().catch(() => "");
   return `save-${r.status}${why ? `: ${why.slice(0, 120)}` : ""}`;
+}
+
+/** Asks the sender for the welcome push for this device. A failure here is never shown. */
+export async function sendWelcome(): Promise<void> {
+  try {
+    await fetch(`${BASE}/functions/v1/send-reminders`, {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({ welcome: true, device_id: deviceId(), secret: deviceSecret() }),
+    });
+  } catch {
+    /* the greeting is a nicety, not a requirement */
+  }
 }
 
 export async function disableReminders(): Promise<void> {

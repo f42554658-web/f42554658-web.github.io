@@ -35,10 +35,45 @@ function minutesAgo(hhmm: string, minutes: number): string {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
+/** The greeting a device gets the moment notifications are turned on. */
+const WELCOME = {
+  title: "\u0623\u0647\u0644\u0627\u064b \u0628\u064a\u0643 \ud83d\udc4b",
+  body: "\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0627\u062a\u0641\u0639\u0644\u062a. \u0647\u0641\u0643\u0651\u0631\u0643 \u0628\u0645\u0647\u0627\u0645\u0643 \u0648\u0628\u062e\u0637\u0629 \u0627\u0644\u0645\u0630\u0627\u0643\u0631\u0629\u060c \u0648\u0647\u0628\u0639\u062a\u0644\u0643 \u062a\u0646\u0628\u064a\u0647 \u0644\u0648 \u0641\u064a\u0647 \u062d\u0627\u062c\u0629 \u0645\u0633\u062a\u0646\u064a\u0627\u0643.",
+  url: "/plan",
+  tag: "welcome",
+};
+
 Deno.serve(async (req) => {
   const cfg = await config();
-  if (req.headers.get("x-cron-secret") !== cfg.cron_secret) return json({ error: "forbidden" }, 403);
   webpush.setVapidDetails("mailto:studley@example.com", cfg.public_key, cfg.private_key);
+
+  // The app asks for its own greeting right after the toggle is turned on. It proves it owns
+  // the device row with the device's own secret, so no key ever leaves the server.
+  const asked = await req.json().catch(() => null);
+  if (asked && (asked as { welcome?: boolean }).welcome) {
+    const { device_id, secret } = asked as { device_id?: string; secret?: string };
+    if (!device_id || !secret) return json({ ok: false, error: "missing device" }, 400);
+    const got = await db
+      .from("push_subscriptions")
+      .select("endpoint, p256dh, auth")
+      .eq("device_id", device_id)
+      .eq("secret", secret)
+      .eq("enabled", true)
+      .maybeSingle();
+    if (got.error) return json({ ok: false, error: got.error.message }, 500);
+    if (!got.data) return json({ ok: false, error: "no device" }, 404);
+    try {
+      await webpush.sendNotification(
+        { endpoint: got.data.endpoint, keys: { p256dh: got.data.p256dh, auth: got.data.auth } },
+        JSON.stringify(WELCOME),
+      );
+      return json({ ok: true, sent: 1, sample: WELCOME });
+    } catch (e) {
+      return json({ ok: false, error: String(e) }, 502);
+    }
+  }
+
+  if (req.headers.get("x-cron-secret") !== cfg.cron_secret) return json({ error: "forbidden" }, 403);
 
   const subs = await db.from("push_subscriptions").select("device_id, secret, endpoint, p256dh, auth, tz").eq("enabled", true);
   if (subs.error) return json({ error: subs.error.message }, 500);
