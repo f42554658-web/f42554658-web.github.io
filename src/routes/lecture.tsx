@@ -114,6 +114,8 @@ ${(r.notComing ?? []).map((x) => `- ${x.point}${pg(x.page)}${x.time ? ` ⏱️ $
 
   const toCards = () => {
     if (!cur) return;
+    // Cards hang off a file; with no file linked they would be saved into a deck nobody can open.
+    if (!cur.docId) { setErr(tr("المحاضرة دي مش مربوطة بملف، فالكروت مش هتلاقيها في أي ديك. اربطها بملف الأول.", "This lecture is not linked to a file, so the cards would not show in any deck. Link it to a file first.")); return; }
     const cards = readLocal<Card[]>(KEYS.cards, []);
     const add = cur.report.notes.map((n) => newCard({ id: uid(), docId: cur.docId, front: tr("ملاحظة الدكتور: ", "Lecturer note: ") + n.note.slice(0, 60) + "…", back: n.note, page: n.page }));
     writeLocal(KEYS.cards, [...cards, ...add]); setMsg(tr(`أُضيفت ${add.length} بطاقة`, `${add.length} cards added`));
@@ -126,11 +128,13 @@ ${(r.notComing ?? []).map((x) => `- ${x.point}${pg(x.page)}${x.time ? ` ⏱️ $
       const r = await geminiJSON<{ questions: { question: string; answer: string; keywords: string[]; page?: number }[] }>({
         contents: `Turn each lecturer exam hint into an essay exam question with a complete model answer (markdown bullets, **bold** key terms) and keywords. Return JSON {"questions":[{"question","answer","keywords":[],"page"}]}. ${langHint(lang)}\nHints: ${JSON.stringify(cur.report.clues)}${d ? `\n\n${docContext(d, 200000)}` : ""}`,
       });
+      const qs = (Array.isArray(r.questions) ? r.questions : []).filter((q) => q && String(q.question ?? "").trim());
+      if (!qs.length) throw new Error(tr("الموديل مرجّعش أسئلة من التلميحات دي — جرّب تاني.", "The model returned no questions from these hints — try again."));
       const key = cur.docId || "lecture";
       const all = readLocal<Record<string, unknown[]>>("studley.essays", {});
-      all[key] = [...r.questions.map((q) => ({ ...q, id: uid(), source: "file" })), ...(all[key] ?? [])];
+      all[key] = [...qs.map((q) => ({ ...q, id: uid(), source: "file" })), ...(all[key] ?? [])];
       writeLocal("studley.essays", all);
-      setMsg(tr(`أُضيف ${r.questions.length} سؤال لبنك المقالي (التدريب الذكي)`, `${r.questions.length} essay questions added`));
+      setMsg(tr(`أُضيف ${qs.length} سؤال لبنك المقالي (التدريب الذكي)`, `${qs.length} essay questions added`));
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
 

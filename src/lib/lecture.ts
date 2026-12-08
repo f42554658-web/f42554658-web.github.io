@@ -224,10 +224,57 @@ const langHintText = (lang: string) =>
     ? "اكتب كل النصوص بالعربي المصري زي ما الدكتور قالها، والمصطلحات الإنجليزية تسيبها إنجليزي."
     : "Write in the language the lecturer spoke, keeping English terms in English.";
 
+const txt = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v : undefined);
+const num = (v: unknown): number | undefined => {
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v.replace(/[^0-9.]/g, "")) : NaN;
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : undefined;
+};
+const rows = (v: unknown): Record<string, unknown>[] =>
+  (Array.isArray(v) ? v : []).filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === "object");
+/** Drops the keys the model left out, so nothing carries an explicit undefined. */
+const compact = <T>(o: Record<string, unknown>): T => {
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(o)) if (o[k] !== undefined) out[k] = o[k];
+  return out as T;
+};
+
+/**
+ * The model is free to leave a whole section out. A missing array used to blank the page with a
+ * TypeError, so every section is normalised here and empty entries are dropped instead.
+ */
+export function normalizeReport(raw: unknown): LectureReport {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const points = (v: unknown): Point[] =>
+    rows(v)
+      .map((x) => compact<Point>({ point: txt(x["point"]) ?? "", time: txt(x["time"]), page: num(x["page"]), why: txt(x["why"]), quote: txt(x["quote"]) }))
+      .filter((x) => x.point);
+  return {
+    summary: txt(o["summary"]) ?? "",
+    emphasis: points(o["emphasis"]),
+    examComing: points(o["examComing"]),
+    notComing: points(o["notComing"]),
+    focus: rows(o["focus"])
+      .map((x) => compact<LectureReport["focus"][number]>({ topic: txt(x["topic"]) ?? "", page: num(x["page"]), time: txt(x["time"]), why: txt(x["why"]) ?? "" }))
+      .filter((x) => x.topic),
+    skipped: rows(o["skipped"])
+      .map((x) => compact<LectureReport["skipped"][number]>({ topic: txt(x["topic"]) ?? "", page: num(x["page"]) }))
+      .filter((x) => x.topic),
+    notes: rows(o["notes"])
+      .map((x) => compact<LectureReport["notes"][number]>({ note: txt(x["note"]) ?? "", page: num(x["page"]), time: txt(x["time"]) }))
+      .filter((x) => x.note),
+    clues: rows(o["clues"])
+      .map((x) => compact<LectureReport["clues"][number]>({ clue: txt(x["clue"]) ?? "", time: txt(x["time"]), page: num(x["page"]) }))
+      .filter((x) => x.clue),
+    timeline: rows(o["timeline"])
+      .map((x) => compact<LectureReport["timeline"][number]>({ time: txt(x["time"]) ?? "", page: num(x["page"]), topic: txt(x["topic"]) ?? "" }))
+      .filter((x) => x.topic),
+  };
+}
+
 /** Second pass, on text only: what he stressed, what he said is coming in the exam, and what is not. */
 export async function buildReport(transcript: Seg[], material: string, lang: string): Promise<LectureReport> {
   const text = transcript.map((s) => `[${s.time}] ${s.text}`).join("\n");
-  return geminiJSON<LectureReport>({
+  const raw = await geminiJSON<LectureReport>({
     contents: `Below is the verbatim transcript of a university lecture, with [mm:ss] timestamps${material ? ", then the course material with [Page N] markers" : ". No course material was provided for this lecture"}.
 
 Read the whole transcript, then return JSON:
@@ -252,4 +299,5 @@ ${langHintText(lang)}
 TRANSCRIPT:
 ${text}${material ? `\n\nMATERIAL:\n${material}` : ""}`,
   });
+  return normalizeReport(raw);
 }
