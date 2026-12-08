@@ -8,6 +8,7 @@ import { runJob } from "@/lib/jobs";
 import { useI18n } from "@/lib/i18n";
 import { logForPrompt, trimmed, turnsForPrompt, useAssistantThread, type Logged } from "@/lib/assistant-thread";
 import { clarifyQuestion, isQuestionAboutWork, resolvedLine, resolveMessage, type Resolution } from "@/lib/resolve";
+import { importYouTube, ytUrlIn } from "@/lib/youtube";
 
 /**
  * The in-app assistant: one button on every page, sees the app's own state, and does the work
@@ -233,7 +234,39 @@ Rules: docId must be one of the ids above or the string "all". Resolve reference
       if (intent === "exam") await makeExam(q);
       else if (intent === "cards") await makeCards(q);
       else if (intent === "summary") await makeSummary(q);
-      else if (intent === "lecture") say(tr("التفريغ لسه مش موصول بالمساعد. افتح صفحة المحاضرة الذكية وارفع التسجيل، وهوصله في المرحلة الجاية.", "Starting a transcription from here is not wired yet. Open the smart lecture page and upload the recording; I will connect it next."));
+      else if (intent === "lecture") {
+        const url = ytUrlIn(q);
+        if (!url) {
+          say(
+            tr(
+              "ابعتلي لينك يوتيوب للمحاضرة وأنا أفرّغها وأضيفها للمكتبة. ولو التسجيل على تليفونك، ارفعه من صفحة المحاضرة الذكية وأنا أكمّل التحليل عليه.",
+              "Send me a YouTube link for the lecture and I will transcribe it into your library. If the recording is on your phone, upload it on the smart lecture page and I will work from it.",
+            ),
+          );
+        } else {
+          setStatus(tr("بيفرّغ الفيديو…", "Transcribing the video…"));
+          const made = await runJob({
+            title: tr("تفريغ محاضرة يوتيوب", "YouTube lecture"),
+            to: "/library",
+            run: async (progress) => {
+              progress(tr("بيقرا الفيديو", "reading the video"));
+              const d = await importYouTube(url, lang, progress);
+              // Saved inside the job, so the lecture lands even if he moves on.
+              writeLocal(KEYS.docs, [d, ...readLocal<Doc[]>(KEYS.docs, [])]);
+              return d;
+            },
+          });
+          logAction({ intent: "lecture", docTitle: made.title, ok: true, count: made.pages.length });
+          say(
+            tr(
+              `فرّغت «${made.title}» وحفظتها في المكتبة (${made.pages.length} مقطع).`,
+              `Transcribed "${made.title}" into your library (${made.pages.length} sections).`,
+            ),
+          );
+          handRoute("/library", made.id);
+          nav({ to: "/library" });
+        }
+      }
       else if (intent === "plan") say(tr("تعديل الخطة من هنا لسه مش موصول. افتح صفحة الخطة وأنا بوصله في المرحلة الجاية.", "Changing the plan from here is not wired yet. Open the plan page; I will connect it next."));
       else {
         // Questions about itself, pure navigation, or nothing it can do: it answers from its own record.

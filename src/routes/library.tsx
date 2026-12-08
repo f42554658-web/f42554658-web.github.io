@@ -9,6 +9,7 @@ import { extractPptxSlides } from "@/lib/pptx";
 import { fileToJpegDataUrl, pdfPageImages } from "@/lib/images";
 import { ocrImages, type OcrImage } from "@/lib/ocr";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
+import { importYouTube } from "@/lib/youtube";
 import { downloadDriveFile, driveReady, driveToken, listDriveFolder, listDriveFolders, pickDriveFiles, pickDriveFolder, preloadDrive, type PickedDriveFile } from "@/lib/drive";
 import { meta } from "@/lib/meta";
 
@@ -337,20 +338,7 @@ function Library() {
     setBusy("yt");
     setErr(null);
     try {
-      const r = await geminiJSON<{ title: string; transcript: string[]; summary: string; questions: string[] }>({
-        contents: [
-          {
-            role: "user",
-            parts: [
-              { file_data: { file_uri: yt.trim() } },
-              {
-                text: `Transcribe this lecture video. Return JSON {"title": string, "transcript": string[] (split into sections of roughly 2-3 minutes each, in the video's language), "summary": string (structured markdown summary), "questions": string[] (8 study questions)}. ${langHint(lang)} for summary and questions.`,
-              },
-            ],
-          },
-        ],
-      });
-      const d: Doc = { id: uid(), title: r.title || "YouTube", type: "youtube", url: yt.trim(), pages: r.transcript, summary: r.summary, questions: r.questions, createdAt: Date.now() };
+      const d = await importYouTube(yt, lang);
       setDocs((p) => [d, ...p]);
       setYt("");
       explain(d.id);
