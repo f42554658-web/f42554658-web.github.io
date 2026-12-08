@@ -9,6 +9,7 @@ import { runJob } from "@/lib/jobs";
 
 import { meta } from "@/lib/meta";
 import { BlueprintPicker, bpPrompt, BP_KEY, DEFAULT_BP, setJob, type Blueprint } from "@/lib/examstyle";
+import { ExamRefBox, examRefPrompt } from "@/lib/examref";
 
 export const Route = createFileRoute("/exam")({
   head: () => meta("محاكي الامتحان — Studley AI", "امتحان كامل حتى 50 سؤالاً مع قسم مقالي يصححه الذكاء الاصطناعي وتقرير نقاط ضعف."),
@@ -107,9 +108,10 @@ function Exam() {
     const style = bpPrompt(readLocal<Blueprint>(BP_KEY, DEFAULT_BP));
     for (let i = 0; i < sel.length; i++) {
       const d = sel[i] as Doc;
+      const ref = examRefPrompt(d.subject || d.id);
       setBusy(`gen:${i + 1}/${sel.length}`); progress(`${i + 1}/${sel.length} — ${d.title}`);
       const r = await geminiJSON<{ questions: Q[] }>({
-        contents: `You are an expert exam writer. Read the material below line by line and write NEW exam questions: exactly ${perObj} objective questions (about 70% "mcq" with 4 plausible options and answer as a 0-based index, 30% "fill" whose question contains "____" and a short answer) and exactly ${perEssay} "essay" questions with a detailed grading rubric. Deep, exam-style, no trivia repeats. ${style} Each question needs "explanation" (for objective) and "page" taken from the [Page N] markers. Return JSON {"questions":[{"type","question","options","answer","explanation","rubric","page"}]}. ${langHint(lang)}\n\n${docContext(d, 140000)}`,
+        contents: `You are an expert exam writer. Read the material below line by line and write NEW exam questions: exactly ${perObj} objective questions (about 70% "mcq" with 4 plausible options and answer as a 0-based index, 30% "fill" whose question contains "____" and a short answer) and exactly ${perEssay} "essay" questions with a detailed grading rubric. Deep, exam-style, no trivia repeats. ${style} Each question needs "explanation" (for objective) and "page" taken from the [Page N] markers. Return JSON {"questions":[{"type","question","options","answer","explanation","rubric","page"}]}. ${langHint(lang)}${ref ? `\n\n${ref}` : ""}\n\n${docContext(d, 140000)}`,
       });
       const fresh = (r.questions ?? []).filter((q) => q && q.type && q.question);
       writeLocal(bankKey(d.id), [...readLocal<Q[]>(bankKey(d.id), []), ...fresh]);
@@ -332,6 +334,7 @@ Write a short markdown report: (1) "## مستواك" / "## Your level" one hones
         <div className="max-w-xl space-y-4 rounded-3xl border border-border bg-card p-6">
           <DocMultiPicker value={ids} onChange={setIds} />
           {sel.length ? <BlueprintPicker /> : null}
+          {sel.length ? <div className="mt-3"><ExamRefBox subject={(sel[0] as Doc).subject || (sel[0] as Doc).id} ar={lang !== "en"} /></div> : null}
           {sel.length ? (
             <div className="rounded-2xl bg-secondary p-3 text-sm text-secondary-foreground">
               {tr("متاح في بنكك:", "Available in your bank:")} {bankObj.filter((q) => q.type === "mcq").length} {tr("اختيار من متعدد", "multiple choice")} · {bankObj.filter((q) => q.type === "fill").length} {tr("ملء فراغ", "fill in the blank")} · {bankEssay.length} {tr("مقالي", "essay")}
