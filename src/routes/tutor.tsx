@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Mic, MicOff, Printer, ScreenShare, Send, Sparkles, Trash2, X } from "lucide-react";
+import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Mic, MicOff, Printer, Send, Sparkles, Trash2, X } from "lucide-react";
 import { Btn, DocMultiPicker, ErrorNote, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, describeSpeechError, speakOut, stopSpeakOut, unlockAudio } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc } from "@/lib/store";
@@ -126,85 +126,10 @@ function Tutor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, sel]);
 
-  // Live screen sharing: one capture session stays open, frames are sampled every couple of seconds,
-  // and every question he asks (typed or by voice) carries the frame from right then.
-  const [live, setLive] = useState(false);
-  const [liveErr, setLiveErr] = useState<string | null>(null);
-  const [preview, setPreview] = useState("");
-  const liveRef = useRef(false);
-  const streamRef = useRef<MediaStream | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const frameRef = useRef("");
-  useEffect(() => { liveRef.current = live; }, [live]);
-
-  const grabFrame = () => {
-    const v = videoRef.current;
-    if (!v || !v.videoWidth) return frameRef.current;
-    const scale = Math.min(1, 1024 / Math.max(v.videoWidth, v.videoHeight));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(v.videoWidth * scale));
-    canvas.height = Math.max(1, Math.round(v.videoHeight * scale));
-    const context = canvas.getContext("2d");
-    if (!context) return frameRef.current;
-    context.drawImage(v, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.62);
-  };
-
-  const stopLive = () => {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    videoRef.current = null;
-    frameRef.current = "";
-    setPreview("");
-    setLive(false);
-    liveRef.current = false;
-  };
-
-  const startLive = async () => {
-    const md = navigator.mediaDevices as MediaDevices & { getDisplayMedia?: (c: DisplayMediaStreamOptions) => Promise<MediaStream> };
-    if (!md?.getDisplayMedia) {
-      setLiveErr(tr("المتصفح ده مش بيسمح بمشاركة الشاشة. استخدم زر إرفاق صورة وصوّر الشاشة بدلها.", "This browser does not allow screen sharing. Use the attach-image button and photograph the screen instead."));
-      return;
-    }
-    setLiveErr(null);
-    try {
-      const stream = await md.getDisplayMedia({ video: { frameRate: 2 }, audio: false });
-      streamRef.current = stream;
-      const video = document.createElement("video");
-      video.srcObject = stream;
-      video.muted = true;
-      video.playsInline = true;
-      await video.play();
-      videoRef.current = video;
-      stream.getVideoTracks()[0]?.addEventListener("ended", () => stopLive());
-      const shot = grabFrame();
-      if (shot) { frameRef.current = shot; setPreview(shot); }
-      setLive(true);
-      liveRef.current = true;
-    } catch (e) {
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-      if ((e as Error).name !== "NotAllowedError") setLiveErr(tr("تعذر بدء مشاركة الشاشة. جرّب تاني.", "Could not start screen sharing. Please try again."));
-    }
-  };
-
-  useEffect(() => {
-    if (!live) return;
-    const id = window.setInterval(() => {
-      const shot = grabFrame();
-      if (shot) { frameRef.current = shot; setPreview(shot); }
-    }, 2000);
-    return () => window.clearInterval(id);
-  }, [live]);
-
-  useEffect(() => () => { streamRef.current?.getTracks().forEach((track) => track.stop()); }, []);
-
   const send = async (override?: string) => {
     const q = (override ?? input).trim();
-    const liveShot = liveRef.current ? grabFrame() : "";
-    if (!q && !images.length && !liveShot) return;
-    if (!sel.length && !images.length && !liveShot) return;
-    const userText = q || (liveShot ? tr("اشرح اللي في الشاشة دي.", "Explain what is on this screen.") : tr("اشرح محتوى الصورة المرفقة.", "Explain the attached image."));
+    if ((!sel.length && !images.length) || (!q && !images.length)) return;
+    const userText = q || tr("اشرح محتوى الصورة المرفقة.", "Explain the attached image.");
     const base = readLocal<ChatMsg[]>(KEYS.chat(key), []);
     const next: ChatMsg[] = [...base, { role: "user", text: userText, ...(images.length ? { images } : {}) }];
     setMsgs(next);
@@ -218,17 +143,12 @@ function Tutor() {
     const body = sel.length ? (many ? multiContext(sel, 300000) : docContext(sel[0]!, 200000)) : tr("لا يوجد ملف مادة مختار. أجب اعتماداً على الصورة المرفقة فقط.", "No course document is selected. Answer using only the attached image.");
     try {
       const reply = await geminiStream({
-        system: `You are Studley, a patient Socratic tutor. Answer ONLY from the provided material and attached images.${liveShot ? " The last attached image is a live screenshot of the screen taken seconds ago: answer about what he is looking at right now, and say plainly if it is too small or unclear to read." : ""} Explain step by step, from simple to deeper. ${many ? 'Several files are provided together: treat them as one syllabus, connect and compare ideas across them, point out overlaps and contradictions, and cite every claim as (file title — p. N).' : sel.length ? `Cite sources as (${sel[0]!.type === "youtube" ? "section" : "p."} N) using the [Page N] markers.` : "If an image is unclear, say so rather than guessing."} If the answer isn't in the material or image, say so. When asked to explain: go through it section by section in order, explain every idea simply with examples, mark the most important terms/definitions/rules in **bold** and critical exam points with ==highlight==, use headings (##) and bullets, use markdown tables for any comparison, and cite pages when available. Always use **bold** for key terms and ==...== for must-remember facts. End with one short check-for-understanding question and invite the student to ask about any part they did not understand. ${langHint(lang)}\n\nMATERIAL:\n${body}`,
+        system: `You are Studley, a patient Socratic tutor. Answer ONLY from the provided material and attached images. Explain step by step, from simple to deeper. ${many ? 'Several files are provided together: treat them as one syllabus, connect and compare ideas across them, point out overlaps and contradictions, and cite every claim as (file title — p. N).' : sel.length ? `Cite sources as (${sel[0]!.type === "youtube" ? "section" : "p."} N) using the [Page N] markers.` : "If an image is unclear, say so rather than guessing."} If the answer isn't in the material or image, say so. When asked to explain: go through it section by section in order, explain every idea simply with examples, mark the most important terms/definitions/rules in **bold** and critical exam points with ==highlight==, use headings (##) and bullets, use markdown tables for any comparison, and cite pages when available. Always use **bold** for key terms and ==...== for must-remember facts. End with one short check-for-understanding question and invite the student to ask about any part they did not understand. ${langHint(lang)}\n\nMATERIAL:\n${body}`,
         contents: next.slice(-8).map((m, i, recent) => ({
           role: m.role,
           parts: [
             { text: m.text },
-            ...(i === recent.length - 1
-              ? [
-                  ...(m.images ?? []).map((image) => ({ inline_data: { mime_type: image.mimeType, data: image.dataUrl.split(",")[1] ?? image.dataUrl } })),
-                  ...(liveShot ? [{ inline_data: { mime_type: "image/jpeg", data: liveShot.split(",")[1] ?? liveShot } }] : []),
-                ]
-              : []),
+            ...(i === recent.length - 1 ? (m.images ?? []).map((image) => ({ inline_data: { mime_type: image.mimeType, data: image.dataUrl.split(",")[1] ?? image.dataUrl } })) : []),
           ],
         })),
       }, (full) => setMsgs([...next, { role: "model", text: full }]));
@@ -256,7 +176,6 @@ function Tutor() {
   useEffect(() => { stateRef.current = voiceState; }, [voiceState]);
 
   const speakingRef = useRef(false);
-  const bargeRef = useRef<any>(null);
   const busyRef = useRef(false);
   useEffect(() => { busyRef.current = busy; }, [busy]);
 
@@ -293,42 +212,6 @@ function Tutor() {
     clearSilence();
     silenceRef.current = window.setTimeout(() => submitHeardRef.current(), 2000);
   };
-
-  const stopBarge = () => {
-    const rec = bargeRef.current;
-    bargeRef.current = null;
-    try { rec?.abort?.(); } catch { try { rec?.stop?.(); } catch { /* ignore */ } }
-  };
-
-  /** While the answer is being spoken, keep an ear open: talking over it cuts it off and asks the new question. */
-  const startBarge = () => {
-    if (bargeRef.current) return;
-    const w = window as any;
-    const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!SR) return;
-    const rec = new SR();
-    bargeRef.current = rec;
-    rec.lang = lang === "ar" ? "ar-EG" : "en-US";
-    rec.interimResults = true;
-    rec.continuous = false;
-    rec.onresult = (e: any) => {
-      const text = Array.from(e.results as ArrayLike<any>).map((r: any) => r[0]?.transcript ?? "").join(" ").trim();
-      if (!text) return;
-      speakingRef.current = false;
-      stopBarge();
-      stopSpeakOut();
-      setVoiceState("thinking");
-      void sendRef.current(text);
-    };
-    rec.onend = () => {
-      bargeRef.current = null;
-      if (speakingRef.current && voiceRef.current) window.setTimeout(() => { if (speakingRef.current && voiceRef.current) startBargeRef.current(); }, 300);
-    };
-    rec.onerror = () => { bargeRef.current = null; };
-    try { rec.start(); } catch { bargeRef.current = null; }
-  };
-  const startBargeRef = useRef(startBarge);
-  startBargeRef.current = startBarge;
 
   const startListen = () => {
     if (recRef.current) return;
@@ -391,7 +274,6 @@ function Tutor() {
       voiceRef.current = false;
       speakingRef.current = false;
       stopListen();
-      stopBarge();
       stopSpeakOut();
       setVoiceState("off");
       return;
@@ -413,16 +295,13 @@ function Tutor() {
       spokenRef.current = last.text;
       setVoiceState("preparing");
       speakingRef.current = true;
-      startBargeRef.current();
       void speakOut(last.text, lang, () => setVoiceState("speaking"))
         .then(() => {
           speakingRef.current = false;
-          stopBarge();
           if (voiceRef.current && !busyRef.current) startListenRef.current();
         })
         .catch((e) => {
           speakingRef.current = false;
-          stopBarge();
           stopListen();
           setVoice(false);
           voiceRef.current = false;
@@ -437,7 +316,7 @@ function Tutor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voice, busy, msgs]);
 
-  useEffect(() => () => { stopListen(); stopBarge(); stopSpeakOut(); }, []);
+  useEffect(() => () => { stopListen(); stopSpeakOut(); }, []);
 
   const addImages = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -678,23 +557,6 @@ function Tutor() {
             ))}
           </div>
         ) : null}
-        {live || liveErr ? (
-          <div className={`mb-2 flex flex-wrap items-center gap-2 rounded-2xl border p-2 ${live ? "border-destructive/50 bg-destructive/10" : "border-border bg-card"}`}>
-            {live ? (
-              <>
-                <span className="flex items-center gap-1.5 text-xs font-semibold text-destructive">
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-destructive" />
-                  {tr("الشاشة بتتبعت لايف", "Screen sharing live")}
-                </span>
-                {preview ? <img src={preview} alt={tr("آخر لقطة من الشاشة", "Latest frame of your screen")} className="h-10 w-16 rounded-md border border-border object-cover" /> : null}
-                <span className="min-w-0 flex-1 text-[11px] text-muted-foreground">{tr("اسأل بصوتك أو بالكتابة في أي لحظة، وهيوصل مع السؤال آخر لقطة من الشاشة.", "Ask by voice or by typing at any moment; the latest frame goes with the question.")}</span>
-                <button type="button" onClick={stopLive} className="rounded-full bg-destructive px-3 py-1 text-xs font-semibold text-destructive-foreground">{tr("إيقاف", "Stop")}</button>
-              </>
-            ) : (
-              <span className="text-xs text-muted-foreground">{liveErr}</span>
-            )}
-          </div>
-        ) : null}
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <Btn type="button" variant={voice ? "primary" : "outline"} onClick={toggleVoice} className="h-auto px-3 py-2">
             {voice ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
@@ -715,13 +577,8 @@ function Tutor() {
                     ? tr("بيفكر…", "Thinking…")
                     : voiceState === "preparing"
                       ? tr("بيحضّر الصوت…", "Preparing the voice…")
-                      : tr("بيتكلم… قول أي حاجة تقطعه", "Speaking… say anything to cut in")}
+                      : tr("بيتكلم…", "Speaking…")}
               </span>
-              {voiceState === "speaking" ? (
-                <button type="button" onClick={() => { stopSpeakOut(); startListenRef.current(); }} className="rounded-full border border-border bg-background px-3 py-1 text-xs hover:bg-muted">
-                  {tr("اسأل دلوقتي", "Ask now")}
-                </button>
-              ) : null}
             </>
           ) : (
             <span className="text-xs text-muted-foreground">{tr("تسأل بصوتك وتسمع الرد، من غير ما تلمس الشاشة.", "Ask with your voice and hear the answer without touching the screen.")}</span>
@@ -745,7 +602,6 @@ function Tutor() {
           className="min-w-0 flex-1 basis-full resize-none rounded-2xl border border-input bg-card px-4 py-3 sm:basis-0"
         />
         <Btn variant="outline" onClick={() => imageInput.current?.click()} disabled={imageBusy || images.length >= 4} className="h-auto shrink-0 px-3" title={tr("إرفاق صورة", "Attach image")}><ImagePlus className="h-5 w-5" /></Btn>
-        <Btn variant="outline" onClick={() => (live ? stopLive() : void startLive())} disabled={imageBusy} className={`h-auto shrink-0 px-3 ${live ? "border-destructive text-destructive" : ""}`} title={live ? tr("إيقاف مشاركة الشاشة", "Stop sharing your screen") : tr("شارك شاشتك لايف", "Share your screen live")}><ScreenShare className="h-5 w-5" /></Btn>
         <MicButton onText={setInput} disabled={busy} />
         <Btn onClick={() => send()} disabled={busy || imageBusy || ((!sel.length && !images.length) || (!input.trim() && !images.length))} className="h-auto shrink-0 px-4"><Send className="h-5 w-5 rtl:-scale-x-100" /></Btn>
         </div>
