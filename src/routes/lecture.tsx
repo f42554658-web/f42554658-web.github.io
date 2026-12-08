@@ -8,7 +8,7 @@ import { geminiJSON, langHint } from "@/lib/gemini";
 import { setJob } from "@/lib/examstyle";
 import { newCard } from "@/lib/srs";
 import { meta } from "@/lib/meta";
-import { buildReport, chunkAudio, transcribeAll, type Seg } from "@/lib/lecture";
+import { buildReport, transcribeAll } from "@/lib/lecture";
 import { getFile, putFile, delFile } from "@/lib/filestore";
 
 export const Route = createFileRoute("/lecture")({
@@ -53,10 +53,9 @@ function Lecture() {
     setBusy(true); setErr(null); setMsg("");
     setJob({ title: tr("تحليل المحاضرة", "Lecture"), prog: "…", to: "/lecture" });
     try {
-      setProg({ done: 0, total: 0, stage: tr("بجهّز التسجيل", "Preparing the recording") });
-      const { chunks } = await chunkAudio(file, (d, t) => setProg({ done: d, total: t, stage: tr("بجهّز التسجيل", "Preparing the recording") }));
-      setProg({ done: 0, total: chunks.length, stage: tr("بيفرّغ كلام الدكتور", "Transcribing") });
-      const transcript = await transcribeAll(chunks, doc, lang, (d, t) => setProg({ done: d, total: t, stage: tr("بيفرّغ كلام الدكتور", "Transcribing") }));
+      const transcript = await transcribeAll(file, doc, lang, (d, t, stage) =>
+        setProg({ done: d, total: t, stage: stage === "preparing" ? tr("بجهّز التسجيل", "Preparing the recording") : tr("بيفرّغ كلام الدكتور", "Transcribing") }),
+      );
       if (!transcript.length) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
       setProg({ done: 0, total: 1, stage: tr("بيقرا المحاضرة ويحدد المهم", "Reading the lecture for what matters") });
       const report = await buildReport(transcript, doc ? docContext(doc, 300000) : "", lang);
@@ -211,9 +210,9 @@ function Transcript({ cur, busy, jump, now, onSave }: { cur: Saved; busy: boolea
     try {
       const b = await getFile(`lecture:${cur.id}`);
       if (!b) throw new Error(tr("التسجيل غير محفوظ على هذا الجهاز", "Recording not stored on this device"));
-      const { chunks } = await chunkAudio(b as File, (d, t) => setProg({ done: d, total: t, stage: tr("بجهّز التسجيل", "Preparing the recording") }));
-      setProg({ done: 0, total: chunks.length, stage: tr("بيفرّغ كلام الدكتور", "Transcribing") });
-      const segs = await transcribeAll(chunks, docs.find((d) => d.id === cur.docId), lang, (d, t) => setProg({ done: d, total: t, stage: tr("بيفرّغ كلام الدكتور", "Transcribing") }));
+      const segs = await transcribeAll(b as File, docs.find((d) => d.id === cur.docId), lang, (d, t, stage) =>
+        setProg({ done: d, total: t, stage: stage === "preparing" ? tr("بجهّز التسجيل", "Preparing the recording") : tr("بيفرّغ كلام الدكتور", "Transcribing") }),
+      );
       if (!segs.length) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
       onSave(segs);
     } catch (e) { setErr((e as Error).message); } finally { setWork(false); setProg(null); }

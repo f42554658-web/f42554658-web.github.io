@@ -13,7 +13,7 @@ export type Chunk = { blob: Blob; start: number; index: number; total: number };
 const CHUNK_SEC = 360;
 /** Two seconds of overlap so a word cut at the boundary is heard whole in one of the two chunks. */
 const OVERLAP_SEC = 2;
-const RATE = 16000;
+const RATE = 8000;
 
 const b64 = (b: Blob) =>
   new Promise<string>((ok, bad) => {
@@ -23,43 +23,46 @@ const b64 = (b: Blob) =>
     r.readAsDataURL(b);
   });
 
-/** Decode the recording once, then cut it into overlapping mono 16 kHz MP3 chunks the model can finish in one go. */
-export async function chunkAudio(file: File, onProgress?: (done: number, total: number) => void): Promise<{ chunks: Chunk[]; duration: number }> {
+export type Prepared = { buf: AudioBuffer; starts: number[]; total: number; duration: number };
+
+/** Decode the recording once. Pieces are encoded one at a time, only when a slot is free. */
+export async function prepareAudio(file: File): Promise<Prepared> {
   const ctx = new AudioContext();
   const buf = await ctx.decodeAudioData(await file.arrayBuffer());
   void ctx.close();
-  const { Mp3Encoder } = await import("@breezystack/lamejs");
+  await import("@breezystack/lamejs");
   const total = Math.max(1, Math.ceil(buf.duration / CHUNK_SEC));
-  const chunks: Chunk[] = [];
-  for (let i = 0; i < total; i += 1) {
-    const start = i * CHUNK_SEC;
-    const end = Math.min(buf.duration, start + CHUNK_SEC + (i < total - 1 ? OVERLAP_SEC : 0));
-    const len = Math.max(1, Math.round((end - start) * RATE));
-    const off = new OfflineAudioContext(1, len, RATE);
-    const src = off.createBufferSource();
-    src.buffer = buf;
-    src.connect(off.destination);
-    src.start(0, start, end - start);
-    const pcm = (await off.startRendering()).getChannelData(0);
-    const enc = new Mp3Encoder(1, RATE, 32);
-    const block = 1152 * 20;
-    const out: BlobPart[] = [];
-    const i16 = new Int16Array(block);
-    for (let k = 0; k < pcm.length; k += block) {
-      const n = Math.min(block, pcm.length - k);
-      for (let j = 0; j < n; j += 1) {
-        const s = Math.max(-1, Math.min(1, pcm[k + j]!));
-        i16[j] = s < 0 ? s * 0x8000 : s * 0x7fff;
-      }
-      const mp3 = enc.encodeBuffer(i16.subarray(0, n));
-      if (mp3.length) out.push(new Uint8Array(mp3));
+  return { buf, starts: Array.from({ length: total }, (_, i) => i * CHUNK_SEC), total, duration: buf.duration };
+}
+
+/** Encode one piece: mono 8 kHz MP3, small enough that four of them travel at once. */
+export async function encodeChunk(prep: Prepared, index: number): Promise<Blob> {
+  const start = index * CHUNK_SEC;
+  const end = Math.min(prep.buf.duration, start + CHUNK_SEC + (index < prep.total - 1 ? OVERLAP_SEC : 0));
+  const len = Math.max(1, Math.round((end - start) * RATE));
+  const off = new OfflineAudioContext(1, len, RATE);
+  const src = off.createBufferSource();
+  src.buffer = prep.buf;
+  src.connect(off.destination);
+  src.start(0, start, end - start);
+  const pcm = (await off.startRendering()).getChannelData(0);
+  const { Mp3Encoder } = await import("@breezystack/lamejs");
+  const enc = new Mp3Encoder(1, RATE, 24);
+  const block = 1152 * 20;
+  const out: BlobPart[] = [];
+  const i16 = new Int16Array(block);
+  for (let k = 0; k < pcm.length; k += block) {
+    const n = Math.min(block, pcm.length - k);
+    for (let j = 0; j < n; j += 1) {
+      const v = Math.max(-1, Math.min(1, pcm[k + j]!));
+      i16[j] = v < 0 ? v * 0x8000 : v * 0x7fff;
     }
-    const tail = enc.flush();
-    if (tail.length) out.push(new Uint8Array(tail));
-    chunks.push({ blob: new Blob(out, { type: "audio/mpeg" }), start, index: i, total });
-    onProgress?.(i + 1, total);
+    const mp3 = enc.encodeBuffer(i16.subarray(0, n));
+    if (mp3.length) out.push(new Uint8Array(mp3));
   }
-  return { chunks, duration: buf.duration };
+  const tail = enc.flush();
+  if (tail.length) out.push(new Uint8Array(tail));
+  return new Blob(out, { type: "audio/mpeg" });
 }
 
 /**
@@ -108,28 +111,34 @@ Return JSON {"segments":[{"time":"mm:ss","text":"..."}]} and nothing else.`,
  * lecture when the key starts answering with a rate-limit or quota error.
  */
 export async function transcribeAll(
-  chunks: Chunk[],
+  file: File,
   doc: Doc | undefined,
   lang: string,
-  onProgress?: (done: number, total: number) => void,
+  onProgress?: (done: number, total: number, stage: "preparing" | "transcribing") => void,
 ): Promise<Seg[]> {
+  const prep = await prepareAudio(file);
   const glossary = glossaryFrom(doc);
-  const results: (Seg[] | null)[] = new Array(chunks.length).fill(null);
-  const queue = [...chunks];
+  const results: (Seg[] | null)[] = new Array(prep.total).fill(null);
+  const queue = prep.starts.map((_, i) => i);
   let running = 0;
   let done = 0;
-  let parallel = Math.max(1, Math.min(MAX_PARALLEL, chunks.length));
+  let parallel = Math.max(1, Math.min(MAX_PARALLEL, prep.total));
+  onProgress?.(0, prep.total, "preparing");
 
-  const one = async (c: Chunk): Promise<Seg[]> => {
+  const one = async (index: number) => {
+    // Encode this piece only when a slot is free, so encoding overlaps with the network instead of blocking it.
+    const blob = await encodeChunk(prep, index);
+    const chunk: Chunk = { blob, start: prep.starts[index]!, index, total: prep.total };
     let attempt = 0;
     for (;;) {
       try {
-        return await transcribeChunk(c, { glossary, lang });
+        return await transcribeChunk(chunk, { glossary, lang });
       } catch (e) {
         attempt += 1;
         const msg = (e as Error).message || "";
         if (attempt > 6) throw e;
         if (isThrottled(msg)) {
+          // The key is being rate-limited: send fewer pieces at once instead of failing the lecture.
           parallel = Math.max(1, parallel - 1);
           await sleep(1500 * attempt);
         } else if (attempt >= 3) {
@@ -148,14 +157,14 @@ export async function transcribeAll(
         return;
       }
       while (running < parallel && queue.length) {
-        const c = queue.shift()!;
+        const index = queue.shift()!;
         running += 1;
-        one(c)
+        one(index)
           .then((segs) => {
-            results[c.index] = segs;
+            results[index] = segs;
             running -= 1;
             done += 1;
-            onProgress?.(done, chunks.length);
+            onProgress?.(done, prep.total, "transcribing");
             pump();
           })
           .catch((e) => reject(e as Error));
@@ -166,7 +175,7 @@ export async function transcribeAll(
 
   const segs: Seg[] = [];
   results.forEach((part, i) => {
-    const start = chunks[i]?.start ?? 0;
+    const start = prep.starts[i] ?? 0;
     for (const s of part ?? []) {
       const t = secOf(s.time);
       segs.push({ time: fmtTime(start + (Number.isNaN(t) ? 0 : t)), text: s.text });

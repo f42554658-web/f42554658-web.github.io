@@ -43,7 +43,8 @@ async function callModels<T>(
   pick: (data: any) => T | null,
 ): Promise<T> {
   let lastErr: Error | null = null;
-  const order = activeModel && models.includes(activeModel) ? [activeModel, ...models.filter((m) => m !== activeModel)] : models;
+  // The remembered model only reorders the default chain; an explicit list (bulk transcription) is used as given.
+  const order = models === GEMINI_MODELS && activeModel && models.includes(activeModel) ? [activeModel, ...models.filter((m) => m !== activeModel)] : models;
   for (const model of order) {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
