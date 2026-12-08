@@ -1,0 +1,56 @@
+name: Deploy to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Prepare site
+        run: |
+          set -e
+          mkdir -p site
+          cp -r .output/public/. site/
+          mv site/_shell.html site/index.html
+          cp dist/client/sw.js site/sw.js
+          cp dist/client/workbox-*.js site/
+          cp site/index.html site/404.html
+          touch site/.nojekyll
+      - name: Deep-link entry points
+        run: |
+          set -e
+          for r in youth youth-admin scan students servants sessions qrcodes coupons activities settings honor; do
+            mkdir -p "site/$r"
+            cp site/index.html "site/$r/index.html"
+          done
+          ls -a site
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
