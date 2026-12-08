@@ -2,7 +2,7 @@
 // - Claims the open page the moment it activates, so a new deploy takes over at once.
 // - Asks the network first for the HTML shell, so a new build is picked up on the first load.
 // - Serves the hashed build assets from cache, which is what makes the app work offline.
-const VERSION = "v4";
+const VERSION = "v5";
 const SHELL = `shell-${VERSION}`;
 const ASSETS = `assets-${VERSION}`;
 
@@ -70,7 +70,16 @@ self.addEventListener("fetch", (event) => {
       (async () => {
         const cache = await caches.open(ASSETS);
         const cached = await cache.match(request);
-        if (cached) return cached;
+        if (cached) {
+          // Serve at once, but refresh in the background: a cached script from an
+          // older build must not stay in use for the rest of the day.
+          void fetch(request)
+            .then((fresh) => {
+              if (fresh && fresh.ok) void cache.put(request, fresh.clone());
+            })
+            .catch(() => undefined);
+          return cached;
+        }
         const fresh = await fetch(request);
         if (fresh && fresh.ok) void cache.put(request, fresh.clone());
         // A script from an older build whose file is gone: answer with a stub that reloads once
