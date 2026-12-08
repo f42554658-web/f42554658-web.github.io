@@ -69,7 +69,8 @@ function Quiz() {
           contents: `You are an expert exam writer. Analyze the following text LINE BY LINE and build an exhaustive question bank: every definition, fact, number, rule, cause/effect, comparison, example and process must be covered by at least one question. Mix recall, understanding, application and analysis levels (deep, exam-style, not superficial). Use types: "mcq" (4 plausible options, answer = 0-based index, tricky distractors), "fill" (question contains "____", answer is a short word/phrase), "essay" (analytical question with a grading rubric). Aim for roughly 60% mcq, 25% fill, 15% essay, and as many questions as the content supports (typically 15-30 for this part). Each question needs a detailed explanation and page (from [Page N]). ${style} Return JSON {"questions":[...]} with fields exactly: type, question, options, answer, explanation, rubric, page. ${langHint(lang)}\n\n${cs[c]!.text}`,
         });
         all.push(...(Array.isArray(r.questions) ? r.questions.filter((q) => q && String((q as Q).question ?? "").trim()) : []));
-        setQs([...all]);
+        // Never blank the on-screen bank with an empty partial result.
+        if (all.length) setQs([...all]);
       }
       // An empty answer must never wipe a bank that already works.
       if (!all.length) throw new Error(tr("الموديل رجّع صفر أسئلة من الملف ده، فالبنك القديم زي ما هو. جرّب تاني.", "The model returned no questions for this file, so the existing bank is untouched. Try again."));
