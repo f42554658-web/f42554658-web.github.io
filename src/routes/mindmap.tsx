@@ -302,6 +302,8 @@ ${docContext(doc, 220000)}`,
 
   const groups = laid?.groups ?? [];
   const pick = map && pickPath ? nodeAt(map, pickPath) : null;
+  // The tapped branch keeps its own colour in the phone sheet.
+  const sheetHue = (laid?.groups.find((g) => g.path === pickPath)?.hue ?? 208) as number;
   const focusPath = docId ? focusMap[docId] ?? null : null;
   const setFocusPath = (p: string | null) => {
     if (!docId) return;
@@ -713,9 +715,6 @@ ${docContext(doc, 220000)}`,
                             if (narrow) {
                               setFocusPath(g.path);
                               setPick(g.path);
-                              // On a phone the card lives under the map, so bring it into view
-                              // instead of leaving him looking at the circle he just tapped.
-                              requestAnimationFrame(() => panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
                             } else setPick(g.path);
                           }}
                           className={`min-w-0 flex-1 text-start font-extrabold ${g.w < 220 ? "px-2 pe-0 text-[13px] leading-[16px]" : "px-3 text-[14.5px] leading-[18px]"}`}
@@ -753,6 +752,50 @@ ${docContext(doc, 220000)}`,
             <p className="grid h-full place-items-center px-6 text-center text-muted-foreground">{tr("ولّد خريطة للمستند المختار.", "Generate a map for the selected document.")}</p>
           )}
         </div>
+
+        {narrow && pick ? (
+          <div
+            className="fixed inset-0 z-50 flex items-end bg-black/45 p-3 pb-24"
+            onClick={() => setPick(null)}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div
+              className="max-h-full w-full overflow-auto rounded-[26px] border-2 p-4 shadow-2xl"
+              style={{ backgroundColor: `hsl(${sheetHue} 78% 96.5%)`, borderColor: `hsl(${sheetHue} 55% 84%)` }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <h3 className="text-lg font-extrabold leading-tight" dir="auto">{pick.node.title}</h3>
+                <button onClick={() => setPick(null)} className="rounded-lg p-1 hover:bg-white/60" aria-label={tr("اقفل", "Close")}>
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="mt-2 space-y-1.5">
+                {(pick.node.children?.length ? pick.node.children : []).map((c, i) => (
+                  <div key={i} className="rounded-xl bg-white/70 px-2.5 py-1.5">
+                    <p className="text-[13px] font-bold leading-snug" dir="auto">{c.title}</p>
+                    {c.note ? <p className="text-[11.5px] leading-snug text-muted-foreground" dir="auto">{c.note}</p> : null}
+                  </div>
+                ))}
+                {!pick.node.children?.length && pick.node.items?.length
+                  ? pick.node.items.map((it, i) => (
+                      <div key={i} className="rounded-xl bg-white/70 px-2.5 py-1.5 text-[13px] leading-snug" dir="auto">{it}</div>
+                    ))
+                  : null}
+                {!pick.node.children?.length && !pick.node.items?.length && pick.node.note ? (
+                  <p className="rounded-xl bg-white/70 px-2.5 py-1.5 text-[13px] leading-snug" dir="auto">{pick.node.note}</p>
+                ) : null}
+              </div>
+              <button
+                onClick={() => { const p = pickPath; setPick(null); if (p) setFocusPath(p); panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
+                className="mt-3 w-full rounded-xl border border-border bg-white/70 px-3 py-2 text-xs font-bold"
+              >
+                {tr("افتح التفاصيل والتعديل", "Open details & edit")}
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         <div ref={panelRef} className="min-w-0 overflow-hidden rounded-3xl border border-border bg-card p-4">
           {pick ? (
