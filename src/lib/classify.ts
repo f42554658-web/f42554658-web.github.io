@@ -1,8 +1,12 @@
 /**
  * Reading a section or lecture marker out of a file's name (or its first page).
  *
- * "Biology Sec 3.pdf", "محاضرة 4 - الأيض.pptx", "lec_07.docx", "2026-03-11 lecture" all carry a
- * marker that separates one sitting of a subject from another. Filing every one of them under
+ * "Biology Sec 3.pdf", "Epidemiology L3.pdf", "محاضرة 4 - الأيض.pptx", "lec_07.docx",
+ * "2026-03-11 lecture" all carry a marker that separates one sitting of a subject from another.
+ *
+ * He writes the short forms himself: L is a lecture and S is a section ("Epidemiology L3",
+ * "Anatomy S2", "Bio L 4"). A single letter only counts as a marker when it stands on its own
+ * and is followed by a number — "Slides 3", "HS 2" and "AS3" are not markers. Filing every one of them under
  * "أحياء" alone merges Sec 3 with Sec 4, and the cards, questions and mistakes of the two mix.
  *
  * Pure functions, no imports: the library, the assistant, the tutor and the migration all use them.
@@ -22,13 +26,13 @@ type Marker = { kind: SectionKind; re: RegExp; ar: string; en: string };
 const MARKERS: Marker[] = [
   {
     kind: "sec",
-    re: /(?:^|[^a-z\u0600-\u06FF])(?:ال)?(sec|sect|section|سكشن|سيكشن|قسم)\s*[#:.\-_]?\s*(\d{1,2})(?!\d)/i,
+    re: /(?:^|[^a-z0-9\u0600-\u06FF])(?:ال)?(section|sect|sec|s|سكشنات|سكشن|سيكشن|قسم)\s*[#:.\-_]?\s*(\d{1,2})(?!\d)/i,
     ar: "سكشن",
     en: "Sec",
   },
   {
     kind: "lec",
-    re: /(?:^|[^a-z\u0600-\u06FF])(?:ال)?(lec|lect|lecture|محاضرة|محاضره|محاضرات|لاكشر|ليكشر)\s*[#:.\-_]?\s*(\d{1,2})(?!\d)/i,
+    re: /(?:^|[^a-z0-9\u0600-\u06FF])(?:ال)?(lecture|lect|lec|l|محاضرات|محاضرة|محاضره|لاكشر|ليكشر)\s*[#:.\-_]?\s*(\d{1,2})(?!\d)/i,
     ar: "محاضرة",
     en: "Lec",
   },
