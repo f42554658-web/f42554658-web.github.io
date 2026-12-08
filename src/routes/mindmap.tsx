@@ -268,7 +268,7 @@ ${docContext(doc, 220000)}`,
       <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
         <div
           ref={boxRef}
-          className="relative h-[34rem] cursor-grab touch-none overflow-hidden rounded-3xl border border-border bg-card active:cursor-grabbing"
+          className="relative h-[62vh] min-h-[24rem] cursor-grab touch-none overflow-hidden rounded-3xl border border-border bg-card active:cursor-grabbing"
           onPointerDown={(e) => {
             pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
             e.currentTarget.setPointerCapture(e.pointerId);
