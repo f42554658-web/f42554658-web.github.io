@@ -192,6 +192,18 @@ export const ASK_KEY = "studley.ask";
 /** Docs pre-selected for a shared multi-file tutor session. */
 export const MULTI_KEY = "studley.multiDocs";
 
+/** One answer, kept so progress can show accuracy per topic over time rather than a snapshot. */
+export type AnswerLog = { at: number; docId: string; subject?: string | undefined; topic: string; page?: number | undefined; ok: boolean };
+export const ANSWERS_KEY = "studley.answers";
+export function logAnswer(a: { docId: string; subject?: string | undefined; topic: string; page?: number | undefined; ok: boolean }) {
+  if (typeof window === "undefined") return;
+  const all = readLocal<AnswerLog[]>(ANSWERS_KEY, []);
+  const topic = a.topic.trim().slice(0, 180);
+  if (!topic) return;
+  all.unshift({ at: Date.now(), docId: a.docId, ...(a.subject ? { subject: a.subject } : {}), topic, ...(a.page ? { page: a.page } : {}), ok: a.ok });
+  writeLocal(ANSWERS_KEY, all.slice(0, 2000));
+}
+
 export type Weakness = { docId: string; docTitle: string; topic: string; page?: number | undefined; date: number };
 export const WEAK_KEY = "studley.weakness";
 export function logWeakness(items: Weakness[]) {

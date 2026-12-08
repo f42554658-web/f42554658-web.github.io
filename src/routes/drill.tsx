@@ -5,7 +5,7 @@ import { Btn, DocPicker, ErrorNote, Md, MicButton, PageTitle, SpeakButton } from
 import { Compare, EssayBank, Reverse, Stylist } from "@/components/drill-tools";
 import { Spotter } from "@/components/spotter";
 import { useI18n } from "@/lib/i18n";
-import { bankKey, docContext, logActivity, logMistake, MISTAKES_KEY, readLocal, saneBank, uid, useDocs, useLocal, type Mistake } from "@/lib/store";
+import { bankKey, docContext, logActivity, logAnswer, logMistake, MISTAKES_KEY, readLocal, saneBank, uid, useDocs, useLocal, type Mistake } from "@/lib/store";
 import { geminiJSON, langHint } from "@/lib/gemini";
 import { meta } from "@/lib/meta";
 
@@ -61,6 +61,7 @@ function Ask({ q, onDone }: { q: QItem; onDone: (ok: boolean, a: string) => void
     if (res !== null) return;
     const ok = isRight(q, v);
     setRes(ok);
+    logAnswer({ docId: q.docId, topic: q.question, page: q.page, ok });
     logActivity("answered");
     if (ok) logActivity("correct");
     onDone(ok, v);

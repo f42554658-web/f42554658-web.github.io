@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, ClipboardList, Sparkles, XCircle } from "lucide-react";
 import { Btn, DocPicker, ErrorNote, Md, PageTitle, SpeakButton } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { bankKey, KEYS, logActivity, logMistake, logWeakness, readLocal, saneBank, takeRouteDoc, uid, useDocs, useLocal, writeLocal, docContext, type Doc, type QuizResult } from "@/lib/store";
+import { bankKey, KEYS, logActivity, logAnswer, logMistake, logWeakness, readLocal, saneBank, takeRouteDoc, uid, useDocs, useLocal, writeLocal, docContext, type Doc, type QuizResult } from "@/lib/store";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 
 import { meta } from "@/lib/meta";
@@ -92,6 +92,7 @@ function Quiz() {
   const record = (ok: boolean, q?: Q, yours?: string) => {
     logActivity("answered");
     if (ok) logActivity("correct");
+    if (q && doc) logAnswer({ docId: doc.id, subject: doc.subject, topic: q.question, page: q.page, ok });
     else if (q && doc) logMistake(q as never, doc, yours);
     if (!ok && q && doc) logWeakness([{ docId: doc.id, docTitle: doc.title, topic: q.question, page: q.page, date: Date.now() }]);
   };

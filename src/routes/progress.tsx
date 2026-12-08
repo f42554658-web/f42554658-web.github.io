@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { AnswersBoard } from "@/components/progress-trends";
 import { Award, Clock, Layers, ListChecks, Timer, TrendingUp } from "lucide-react";
 import { PageTitle } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
-import { ACTIVITY_KEY, KEYS, MISTAKES_KEY, WEAK_KEY, type Mistake, type Weakness, useDocs, useLocal, type Card, type DayActivity, type QuizResult } from "@/lib/store";
+import { ACTIVITY_KEY, ANSWERS_KEY, KEYS, MISTAKES_KEY, WEAK_KEY, type AnswerLog, type Mistake, type Weakness, useDocs, useLocal, type Card, type DayActivity, type QuizResult } from "@/lib/store";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/progress")({
@@ -59,6 +60,7 @@ function Progress() {
   const recent = [...results].sort((a, b) => b.date - a.date).slice(0, 8);
 
   const [mistakes] = useLocal<Mistake[]>(MISTAKES_KEY, []);
+  const [answers] = useLocal<AnswerLog[]>(ANSWERS_KEY, []);
   const [weak] = useLocal<Weakness[]>(WEAK_KEY, []);
   const readiness = docs.map((d) => {
     const dc = cards.filter((c) => c.docId === d.id);
@@ -108,6 +110,8 @@ function Progress() {
   return (
     <div>
       <PageTitle title={t("progress")} sub={tr("نظرة شاملة على رحلة مذاكرتك.", "A full view of your study journey.")} />
+
+      <AnswersBoard docs={docs} answers={answers} results={results} mistakes={mistakes} tr={tr} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat icon={Layers} label={tr("بطاقات أتقنتها", "Cards mastered")} value={`${mastered}/${cards.length}`} sub={cards.length ? `${masteredPct}% · ${due} ${tr("مستحقة للمراجعة", "due for review")}` : tr("لا بطاقات بعد", "No cards yet")} />
