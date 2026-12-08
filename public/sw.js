@@ -1,0 +1,80 @@
+// Offline worker for Studley AI.
+// - Claims the open page the moment it activates, so a new deploy takes over at once.
+// - Asks the network first for the HTML shell, so a new build is picked up on the first load.
+// - Serves the hashed build assets from cache, which is what makes the app work offline.
+const VERSION = "v3";
+const SHELL = `shell-${VERSION}`;
+const ASSETS = `assets-${VERSION}`;
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(SHELL);
+      // A failed fetch here must not block the install: the app may be installed while offline.
+      try {
+        await cache.add(new Request("/index.html", { cache: "reload" }));
+      } catch {
+        /* offline install */
+      }
+      await self.skipWaiting();
+    })(),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      const keep = new Set([SHELL, ASSETS]);
+      const names = await caches.keys();
+      await Promise.all(names.filter((name) => !keep.has(name)).map((name) => caches.delete(name)));
+      await self.clients.claim();
+    })(),
+  );
+});
+
+function isAsset(url) {
+  return url.pathname.startsWith("/assets/") || /\.(?:js|css|woff2|png|svg|ico|webmanifest)$/.test(url.pathname);
+}
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (request.mode === "navigate") {
+    event.respondWith(
+      (async () => {
+        try {
+          const fresh = await fetch(request, { cache: "reload" });
+          if (fresh && fresh.ok) {
+            const cache = await caches.open(SHELL);
+            void cache.put("/index.html", fresh.clone());
+            return fresh;
+          }
+          // GitHub Pages answers deep links with the same app shell under a 404 status.
+          if (fresh && (fresh.headers.get("content-type") ?? "").includes("text/html")) return fresh;
+        } catch {
+          /* offline: fall through to the cached shell */
+        }
+        const cache = await caches.open(SHELL);
+        const cached = (await cache.match("/index.html")) ?? (await cache.match("/_shell.html"));
+        return cached ?? Response.error();
+      })(),
+    );
+    return;
+  }
+
+  if (isAsset(url)) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(ASSETS);
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        const fresh = await fetch(request);
+        if (fresh && fresh.ok) void cache.put(request, fresh.clone());
+        return fresh;
+      })(),
+    );
+  }
+});

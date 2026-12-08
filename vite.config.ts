@@ -5,8 +5,6 @@
 //     React/TanStack dedupe, error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
-import { VitePWA } from "vite-plugin-pwa";
-
 export default defineConfig({
   tanstackStart: {
     // Client-only build: GitHub Pages serves static files only.
@@ -16,49 +14,8 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
-    plugins: [
-      VitePWA({
-        strategies: "generateSW",
-        registerType: "autoUpdate",
-        injectRegister: null,
-        devOptions: { enabled: false },
-        filename: "sw.js",
-        manifest: false,
-        // The deployed site is built into .output/public, so generate the worker
-        // and its precache list from that same directory.
-        outDir: ".output/public",
-        workbox: {
-          globDirectory: ".output/public",
-          globPatterns: ["**/*.{js,css,woff2,svg,ico,png,webmanifest,mjs,html}"],
-          // Offline navigations (including deep routes) get the app shell back.
-          // The shell is written by the prerender step after this plugin runs, so
-          // it is added by hand with a revision that changes on every deploy.
-          navigateFallback: "/_shell.html",
-          additionalManifestEntries: [
-            {
-              url: "/_shell.html",
-              revision: process.env["GITHUB_SHA"] ?? String(Date.now()),
-            },
-          ],
-          skipWaiting: true,
-          clientsClaim: true,
-          cleanupOutdatedCaches: true,
-          inlineWorkboxRuntime: true,
-          maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
-          runtimeCaching: [
-            {
-              urlPattern: ({ url }) => url.origin === self.location.origin && url.pathname.startsWith("/assets/"),
-              handler: "CacheFirst",
-              options: { cacheName: "assets" },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\//,
-              handler: "StaleWhileRevalidate",
-              options: { cacheName: "fonts" },
-            },
-          ],
-        },
-      }),
-    ],
+    // The offline worker is a plain file at public/sw.js so its behaviour is reviewable
+    // instead of being generated: it claims the open page on activation and always asks the
+    // network first for the HTML shell, so a new deploy is picked up on the first load.
   },
 });

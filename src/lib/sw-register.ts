@@ -1,4 +1,6 @@
 // Single place that registers the offline service worker (published app only).
+let reloaded = false;
+
 export async function registerOffline() {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
   const h = location.hostname;
@@ -19,7 +21,17 @@ export async function registerOffline() {
   try {
     // updateViaCache none: GitHub Pages caches sw.js for ten minutes, and a
     // cached copy would delay the next deploy from taking over.
-    await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
+    const reg = await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
+    void reg.update().catch(() => { /* ignore */ });
+    // When a new worker takes over a page that was already controlled, that page is
+    // still running the old build: reload once so he lands on the new one.
+    if (navigator.serviceWorker.controller) {
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (reloaded) return;
+        reloaded = true;
+        location.reload();
+      });
+    }
   } catch {
     /* ignore */
   }
