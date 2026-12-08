@@ -124,14 +124,15 @@ function MindMap() {
 
   useEffect(() => { setPick(null); setOpenSet({}); }, [docId]);
   useEffect(() => { apply(); }, [map, openSet]);
-  // A new map opens fitted; resizing the window keeps the same view.
+  // A map opens fitted. Folding a branch keeps the view where it is — the map must not jump
+  // under his thumb — so the fit runs once per file, not on every layout change.
   const fittedFor = useRef<string>("");
   useEffect(() => {
     if (!laid || !docId) return;
-    const key = `${docId}:${laid.width}x${laid.height}`;
-    if (fittedFor.current === key) return;
-    fittedFor.current = key;
-    fit();
+    if (fittedFor.current === docId) return;
+    fittedFor.current = docId;
+    const id = requestAnimationFrame(() => fit());
+    return () => cancelAnimationFrame(id);
   }, [laid, docId]);
 
   const gen = async () => {
