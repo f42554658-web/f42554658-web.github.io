@@ -349,7 +349,7 @@ export function flatNodes(root: MapNode, path = "0", depth = 0, out: { path: str
 
 /* ---------- Poster look: a cloud in the middle, thick coloured branches, pastel cards ---------- */
 
-export const POSTER = { rootW: 268, rootH: 208, cardW: 300, headerH: 46, colGap: 92, gapY: 30, pad: 26 };
+export const POSTER = { rootW: 288, rootH: 224, cardW: 300, headerH: 48, colGap: 96, gapY: 32, pad: 26 };
 
 export type PEntry =
   | { type: "row"; path: string; title: string; kind: NodeKind; page?: number; h: number; lines: number }
@@ -388,8 +388,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 export const hueFor = (i: number) => hueAt(i);
 
-const ROW_CHARS = Math.max(14, Math.floor((POSTER.cardW - 46) / 7.2));
-const ITEM_CHARS = Math.max(16, Math.floor((POSTER.cardW - 64) / 6.9));
+const ROW_CHARS = Math.max(14, Math.floor((POSTER.cardW - 56) / 7.6));
+const ITEM_CHARS = Math.max(16, Math.floor((POSTER.cardW - 72) / 7.2));
 const linesOf = (s: string, per: number, max = 4) => Math.min(max, Math.max(1, Math.ceil(s.length / per)));
 
 /**
@@ -410,14 +410,14 @@ export function layoutPoster(root: MapNode, openSet: Record<string, boolean>, op
     for (const [j, c] of (b.children ?? []).entries()) {
       const cp = `${path}.${j}`;
       const lines = linesOf(c.title, ROW_CHARS, 3);
-      entries.push({ type: "row", path: cp, title: c.title, kind: c.kind ?? "concept", ...(c.page ? { page: c.page } : {}), h: lines * 19 + 15, lines });
+      entries.push({ type: "row", path: cp, title: c.title, kind: c.kind ?? "concept", ...(c.page ? { page: c.page } : {}), h: lines * 20 + 16, lines });
       for (const it of c.items ?? []) {
         const l = linesOf(it, ITEM_CHARS, 3);
-        entries.push({ type: "item", text: it, h: l * 17 + 4 });
+        entries.push({ type: "item", text: it, h: l * 18 + 6 });
       }
       for (const [k, g] of (c.children ?? []).entries()) {
         const l = linesOf(g.title, ITEM_CHARS, 3);
-        entries.push({ type: "sub", path: `${cp}.${k}`, title: g.title, h: l * 17 + 4 });
+        entries.push({ type: "sub", path: `${cp}.${k}`, title: g.title, h: l * 18 + 6 });
       }
     }
     return entries;
