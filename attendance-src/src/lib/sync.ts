@@ -413,6 +413,7 @@ async function tick() {
 
 
 let timer: number | null = null;
+let started = false;
 let realtimeDebounce: number | null = null;
 let realtimeChannel: ReturnType<typeof supabase.channel> | null = null;
 
@@ -438,39 +439,54 @@ function setupRealtime(portal: PortalId) {
   } catch (e) { console.warn("[sync] realtime setup failed", e); }
 }
 
+/** A cycle is worth running often only while something is waiting. With an
+ *  empty queue the app checks once a minute, which keeps a phone that sits open
+ *  for two hours from waking the radio every twelve seconds. */
+function cadenceMs() { return pendingCount() > 0 ? 5000 : 60000; }
+
 export function startSync() {
   if (typeof window === "undefined") return;
-  if (timer != null) return;
+  if (started) return;
+  started = true;
   // Preload portal passwords from the cloud into localStorage immediately
   // so the PIN prompt / passwords panel never falls back to the default
   // just because this device hasn't cached the latest value yet.
   void preloadPortalPasswordsFromCloud();
-  const run = () => { void tick(); };
+  const run = () => tick();
   const onPortal = () => {
     const p = getActivePortal();
     if (p) setupRealtime(p);
-    run();
+    void run().then(schedule, schedule);
   };
   void seedOutboxOnce().then(run).catch(() => run());
   onPortal();
-  // Realtime events may not arrive under row-level security, so also pull
-  // every 12s while online and the page is visible.
-  timer = window.setInterval(() => {
-    if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-    if (typeof navigator !== "undefined" && !navigator.onLine) return;
-    run();
-  }, 12000);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") run(); });
-  window.addEventListener("online", () => { void preloadPortalPasswordsFromCloud(); run(); });
+  // Realtime events may not arrive under row-level security, so also poll on a
+  // cadence that depends on whether anything is waiting.
+  function schedule() {
+    if (timer != null) window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") { schedule(); return; }
+      if (typeof navigator !== "undefined" && !navigator.onLine) { schedule(); return; }
+      run().then(schedule, schedule);
+    }, cadenceMs());
+  }
+  schedule();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void run().then(schedule, schedule); });
+  window.addEventListener("online", () => { void preloadPortalPasswordsFromCloud(); void run().then(schedule, schedule); });
   window.addEventListener("offline", () => setState("offline"));
   window.addEventListener("portal-change", onPortal);
   // Refresh passwords + data whenever the tab regains focus
-  window.addEventListener("focus", () => { void preloadPortalPasswordsFromCloud(); run(); });
+  window.addEventListener("focus", () => { void preloadPortalPasswordsFromCloud(); void run().then(schedule, schedule); });
   // Near-instant push when local data changes
   let debounce: number | null = null;
   window.addEventListener("local-data-changed", () => {
     if (debounce != null) window.clearTimeout(debounce);
-    debounce = window.setTimeout(() => { void tick().then(() => { if (dirtyDuringTick) { dirtyDuringTick = false; void tick(); } }); }, 400);
+    debounce = window.setTimeout(() => {
+      void tick().then(() => {
+        if (dirtyDuringTick) { dirtyDuringTick = false; void tick().then(schedule, schedule); return; }
+        schedule();
+      }, schedule);
+    }, 400);
   });
 }
 
