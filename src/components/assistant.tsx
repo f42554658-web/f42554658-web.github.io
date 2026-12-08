@@ -6,20 +6,22 @@ import { geminiJSON, langHint } from "@/lib/gemini";
 import { newCard } from "@/lib/srs";
 import { runJob } from "@/lib/jobs";
 import { useI18n } from "@/lib/i18n";
+import { logForPrompt, trimmed, turnsForPrompt, useAssistantThread, type Logged } from "@/lib/assistant-thread";
 
 /**
  * The in-app assistant: one button on every page, sees the app's own state, and does the work
  * instead of describing it. The intent is decided here, in code, so "اعملي امتحان" can never
  * turn into "open the exam page": the artifact is built first, and only then does he get moved
- * to it. If the work fails, it says why and stays where he is.
+ * to it. The whole conversation and a record of what it actually did are kept, so it can answer
+ * "ليه ماعملتش الكروت" from that record and never claim work it did not do.
  */
-type Turn = { role: "user" | "assistant"; text: string };
-type Intent = "exam" | "cards" | "summary" | "lecture" | "plan" | "open" | "none";
+type Intent = "exam" | "cards" | "summary" | "lecture" | "plan" | "open" | "none" | "continue";
 
 type Q = { type: "mcq" | "fill" | "essay"; question: string; options?: string[]; answer: string | number; explanation?: string; rubric?: string; page?: number };
 
 const detect = (q: string): Intent => {
   const t = q.toLowerCase();
+  if (/كمّل|كمل|اللي بدأته|اللي بدأنا|continue|finish what/.test(t)) return "continue";
   if (/امتحان|امتحانات|كويز|اختبار|quiz|exam/.test(t)) return "exam";
   if (/فلاش|كارت|كروت|بطاق|flash/.test(t)) return "cards";
   if (/لخص|ملخص|تلخيص|summary/.test(t)) return "summary";
@@ -33,8 +35,8 @@ export function Assistant() {
   const { tr, lang } = useI18n();
   const nav = useNavigate();
   const [docs] = useDocs();
+  const [thread, setThread] = useAssistantThread();
   const [open, setOpen] = useState(false);
-  const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -52,24 +54,34 @@ export function Assistant() {
     };
   }, [docs]);
 
-  const say = (text: string) => setTurns((p) => [...p, { role: "assistant", text }]);
+  const say = (text: string) => setThread((p) => trimmed({ ...p, turns: [...p.turns, { role: "assistant", text, at: Date.now() }] }));
+  const hear = (text: string) => setThread((p) => trimmed({ ...p, turns: [...p.turns, { role: "user", text, at: Date.now() }] }));
+  const logAction = (entry: Omit<Logged, "at">) => setThread((p) => trimmed({ ...p, log: [...p.log, { ...entry, at: Date.now() }] }));
 
-  /** Ask the model only for the parameters of an intent we already decided on. */
+  /** The model only phrases and picks parameters; it is told exactly what it has already done. */
   const params = async (q: string, intent: Intent) => {
     const r = await geminiJSON<{ say: string; docId?: string; count?: number }>({
-      contents: `The student asked: "${q}". The app will run this action: ${intent}.
+      contents: `You are the assistant inside the student's study app. This is one continuous conversation.
+CONVERSATION SO FAR:
+${turnsForPrompt(thread)}
+
+WHAT YOU HAVE ACTUALLY DONE IN THIS CONVERSATION:
+${logForPrompt(thread)}
+
+The student now said: "${q}". The app will run this action: ${intent}.
 His files: ${JSON.stringify(inventory.files)}
 Subjects: ${JSON.stringify(inventory.subjects)}
 Return JSON {"say":"one short line in Egyptian Arabic describing what will be done","docId":"<one id from the files list, or \\"all\\" for every file>","count":<number of items, 10 if unsure>}.
-Rules: docId must be one of the ids above or the string "all". If he named a subject, pick the files of that subject by matching titles/subjects. Never invent an id. ${langHint(lang)}`,
+Rules: docId must be one of the ids above or the string "all". Resolve references like "الملف اللي فوق" from the conversation and from what you already did. Never claim something was done unless it is in the record above. Never invent an id. ${langHint(lang)}`,
     });
     const wanted = r.docId && r.docId !== "all" ? docs.find((d) => d.id === r.docId) : undefined;
     const chosen = wanted ? [wanted] : docs;
     return { say: r.say || "", chosen, count: Math.min(30, Math.max(5, r.count ?? 10)) };
   };
 
-  const makeCards = async (q: string) => {
-    const { say: line, chosen, count } = await params(q, "cards");
+  const makeCards = async (q: string, only?: Doc) => {
+    const p = only ? { say: "", chosen: [only], count: 10 } : await params(q, "cards");
+    const { say: line, chosen, count } = p;
     if (!chosen.length) throw new Error(tr("مفيش ملفات في المكتبة لسه، ارفع ملف الأول.", "No files in the library yet — add one first."));
     const per = Math.max(4, Math.round(count / chosen.length));
     let made = 0;
@@ -86,9 +98,13 @@ Rules: docId must be one of the ids above or the string "all". If he named a sub
         },
       });
       const fresh = (r.cards ?? []).filter((c) => c && c.front && c.back);
-      if (!fresh.length) throw new Error(tr(`مقدرتش أطلع كروت من «${d.title}».`, `Could not build cards from "${d.title}".`));
+      if (!fresh.length) {
+        logAction({ intent: "cards", docTitle: d.title, ok: false, error: "no cards returned" });
+        throw new Error(tr(`مقدرتش أطلع كروت من «${d.title}».`, `Could not build cards from "${d.title}".`));
+      }
       const all = readLocal<Card[]>(KEYS.cards, []);
       writeLocal(KEYS.cards, [...all, ...fresh.map((c) => newCard({ id: uid(), docId: d.id, front: c.front, back: c.back, page: c.page }))]);
+      logAction({ intent: "cards", docTitle: d.title, ok: true, count: fresh.length });
       made += fresh.length;
     }
     handRoute("/flashcards", chosen[0]!.id);
@@ -96,8 +112,9 @@ Rules: docId must be one of the ids above or the string "all". If he named a sub
     nav({ to: "/flashcards" });
   };
 
-  const makeExam = async (q: string) => {
-    const { say: line, chosen, count } = await params(q, "exam");
+  const makeExam = async (q: string, only?: Doc) => {
+    const p = only ? { say: "", chosen: [only], count: 20 } : await params(q, "exam");
+    const { say: line, chosen, count } = p;
     if (!chosen.length) throw new Error(tr("مفيش ملفات في المكتبة لسه، ارفع ملف الأول.", "No files in the library yet — add one first."));
     const perDoc = Math.max(10, Math.round(count / chosen.length));
     let made = 0;
@@ -114,18 +131,22 @@ Rules: docId must be one of the ids above or the string "all". If he named a sub
         },
       });
       const fresh = (r.questions ?? []).filter((x) => x && x.type && x.question);
-      if (!fresh.length) throw new Error(tr(`مقدرتش أطلع أسئلة من «${d.title}».`, `Could not write questions from "${d.title}".`));
+      if (!fresh.length) {
+        logAction({ intent: "exam", docTitle: d.title, ok: false, error: "no questions returned" });
+        throw new Error(tr(`مقدرتش أطلع أسئلة من «${d.title}».`, `Could not write questions from "${d.title}".`));
+      }
       writeLocal(bankKey(d.id), [...readLocal<Q[]>(bankKey(d.id), []), ...fresh]);
+      logAction({ intent: "exam", docTitle: d.title, ok: true, count: fresh.length });
       made += fresh.length;
     }
-    // The bank exists now; hand the first file to the exam page and only then move him there.
     handRoute("/exam", chosen[0]!.id);
     say(`${line}\n\n${tr(`جهزت ${made} سؤال. فتحتلك صفحة الامتحان عليهم.`, `Wrote ${made} questions. Opening the exam page with them.`)}`);
     nav({ to: "/exam" });
   };
 
-  const makeSummary = async (q: string) => {
-    const { say: line, chosen } = await params(q, "summary");
+  const makeSummary = async (q: string, only?: Doc) => {
+    const p = only ? { say: "", chosen: [only] } : await params(q, "summary");
+    const { say: line, chosen } = p;
     if (!chosen.length) throw new Error(tr("مفيش ملفات في المكتبة لسه، ارفع ملف الأول.", "No files in the library yet — add one first."));
     const d = chosen[0]!;
     const r = await runJob({
@@ -139,10 +160,14 @@ Rules: docId must be one of the ids above or the string "all". If he named a sub
         });
       },
     });
-    if (!r.summary) throw new Error(tr("مقدرتش ألخص الملف ده.", "Could not summarise that file."));
+    if (!r.summary) {
+      logAction({ intent: "summary", docTitle: d.title, ok: false, error: "no summary returned" });
+      throw new Error(tr("مقدرتش ألخص الملف ده.", "Could not summarise that file."));
+    }
     const all = readLocal<Doc[]>(KEYS.docs, []);
     writeLocal(KEYS.docs, all.map((x) => (x.id === d.id ? { ...x, summary: r.summary } : x)));
     writeLocal("studley.multiDocs", [d.id]);
+    logAction({ intent: "summary", docTitle: d.title, ok: true });
     say(`${line}\n\n${tr(`الملخص اتحفظ على «${d.title}». فتحتلك المدرّس عليه.`, `Summary saved on "${d.title}". Opening the tutor with it.`)}`);
     nav({ to: "/tutor" });
   };
@@ -152,21 +177,46 @@ Rules: docId must be one of the ids above or the string "all". If he named a sub
     if (!q || busy) return;
     setBusy(true);
     setErr(null);
-    setTurns((p) => [...p, { role: "user", text: q }]);
+    hear(q);
     setInput("");
-    const intent = detect(q);
+    let intent = detect(q);
     try {
       setStatus(tr("بيفكر…", "Thinking…"));
+      if (intent === "continue") {
+        // "كمّل اللي بدأته": pick up the last thing that failed, or the last thing it did not finish.
+        const last = [...thread.log].reverse().find((l) => !l.ok);
+        const doc = last ? docs.find((d) => d.title === last.docTitle) : undefined;
+        if (!last || !doc) {
+          say(tr("مفيش حاجة ناقصة من شغلي في المحادثة دي. قولي تعمل إيه وأنا أعمله.", "Nothing of mine is unfinished in this conversation. Tell me what to make and I will."));
+          return;
+        }
+        intent = last.intent;
+        say(tr(`ماشي، هكمّل اللي وقف: ${last.intent} من «${doc.title}».`, `Continuing what stopped: ${last.intent} on "${doc.title}".`));
+        if (last.intent === "exam") await makeExam(q, doc);
+        else if (last.intent === "cards") await makeCards(q, doc);
+        else if (last.intent === "summary") await makeSummary(q, doc);
+        return;
+      }
       if (intent === "exam") await makeExam(q);
       else if (intent === "cards") await makeCards(q);
       else if (intent === "summary") await makeSummary(q);
       else if (intent === "lecture") say(tr("التفريغ لسه مش موصول بالمساعد. افتح صفحة المحاضرة الذكية وارفع التسجيل، وهوصله في المرحلة الجاية.", "Starting a transcription from here is not wired yet. Open the smart lecture page and upload the recording; I will connect it next."));
       else if (intent === "plan") say(tr("تعديل الخطة من هنا لسه مش موصول. افتح صفحة الخطة وأنا بوصله في المرحلة الجاية.", "Changing the plan from here is not wired yet. Open the plan page; I will connect it next."));
       else {
-        // Pure navigation, or nothing we can do: the model only phrases the answer.
+        // Questions about itself, pure navigation, or nothing it can do: it answers from its own record.
         const r = await geminiJSON<{ say: string; page?: string }>({
-          contents: `The student said: "${q}". Available pages: / (home), /library, /tutor, /exam, /flashcards, /lecture, /plan, /progress, /drill, /mindmap, /quiz. His files: ${JSON.stringify(inventory.files)}.
-If he is asking to open a page, return {"say":"short line in Egyptian Arabic","page":"<page>"}. Otherwise return {"say":"one short honest line saying you cannot do that from here and what he can do himself"} with no page. ${langHint(lang)}`,
+          contents: `You are the assistant inside the student's study app. This is one continuous conversation.
+CONVERSATION SO FAR:
+${turnsForPrompt(thread)}
+
+WHAT YOU HAVE ACTUALLY DONE:
+${logForPrompt(thread)}
+
+His files: ${JSON.stringify(inventory.files)}. Pages: / (home), /library, /tutor, /exam, /flashcards, /lecture, /plan, /progress, /drill, /mindmap, /quiz.
+The student now said: "${q}".
+If he is asking about what you did or did not do ("ليه ماعملتش الكروت", "عملت إيه"), answer from the record above in one or two lines of Egyptian Arabic, honestly: say what you made, for which file, and what failed and why. Never claim work that is not in the record.
+If he is asking to open a page, return {"say":"short line","page":"<page>"}.
+Otherwise return {"say":"one short honest line saying you cannot do that from here and what he can do himself"} with no page. ${langHint(lang)}`,
         });
         if (r.page) {
           say(r.say || "");
@@ -182,6 +232,8 @@ If he is asking to open a page, return {"say":"short line in Egyptian Arabic","p
       setStatus("");
     }
   };
+
+  const recentLog = thread.log.slice(-2);
 
   return (
     <>
@@ -199,21 +251,37 @@ If he is asking to open a page, return {"say":"short line in Egyptian Arabic","p
           <div className="flex items-center gap-2 border-b border-border px-3 py-2">
             <Sparkles className="h-4 w-4 text-primary" />
             <span className="text-sm font-bold">{tr("مساعد ستادي", "Studley assistant")}</span>
-            <span className="ms-auto text-[11px] text-muted-foreground">{tr("بيعمل الحاجة وينقلك عليها", "Does it, then takes you there")}</span>
+            <button
+              type="button"
+              onClick={() => setThread({ turns: [], log: [] })}
+              className="ms-auto text-[11px] text-muted-foreground underline"
+            >
+              {tr("محادثة جديدة", "New chat")}
+            </button>
           </div>
           <div className="max-h-[42vh] space-y-2 overflow-y-auto px-3 py-2 text-sm">
-            {!turns.length ? (
+            {!thread.turns.length ? (
               <p className="text-muted-foreground">
                 {tr("قولي عايز إيه: «اعملي امتحان من محاضرة ٣»، «اعملي فلاش كاردز»، «لخص الملف ده».", 'Say what you want: "make an exam from lecture 3", "make flashcards", "summarise this file".')}
               </p>
             ) : null}
-            {turns.map((t, i) => (
+            {thread.turns.map((t, i) => (
               <div key={i} className={t.role === "user" ? "text-end" : ""}>
                 <div className={`inline-block max-w-[92%] whitespace-pre-wrap rounded-xl px-3 py-2 ${t.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted"}`}>{t.text}</div>
               </div>
             ))}
             {status ? <p className="text-xs text-primary">{status}</p> : null}
           </div>
+          {recentLog.length ? (
+            <div className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">
+              {recentLog.map((l, i) => (
+                <span key={i} className="me-2">
+                  {l.ok ? "✅" : "⚠️"} {l.intent} — {l.docTitle}
+                  {l.count ? ` (${l.count})` : ""}
+                </span>
+              ))}
+            </div>
+          ) : null}
           <form
             onSubmit={(e) => {
               e.preventDefault();

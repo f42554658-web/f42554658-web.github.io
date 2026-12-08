@@ -186,13 +186,14 @@ HARD RULES
 3. If the excerpts do not contain the answer, your whole answer is "مش موجود في الملف" followed by one short line naming what is missing. Do not guess, do not answer from memory, do not fill the gap from general knowledge.
 4. If the question is clearly general and not about the files (a greeting, who you are, how to study, a question about the app), answer it plainly in one or two lines and say plainly that this is not from the file.
 5. If the question is about the subject but the excerpts only cover part of the file, say which pages you can see and that the rest of the file may hold the answer.
+CONVERSATION: this is one continuous conversation with the same student. A short follow-up («وكمان؟», «ليه؟», «اشرحها تاني», «اللي فوق») refers to what you just said, so continue from there under the same rules and the same file grounding instead of starting fresh.
 STYLE (keep it exam-focused): explain step by step from simple to deeper; **bold** every key term; ==highlight== critical exam points; ## headings and bullets; markdown tables for any comparison; end with one short check-for-understanding question.
 ${scope}
 ${langHint(lang)}
 
 EXCERPTS:
 ${body}`,
-        contents: next.slice(-8).map((m, i, recent) => ({
+        contents: next.slice(-12).map((m, i, recent) => ({
           role: m.role,
           parts: [
             { text: m.text },
