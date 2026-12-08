@@ -45,6 +45,7 @@ Deno.serve(async (req) => {
 
   let sent = 0;
   let skipped = 0;
+  let last: { title: string; body: string } | null = null;
   for (const sub of subs.data ?? []) {
     const tz = sub.tz || "Africa/Cairo";
     const now = nowIn(tz);
@@ -69,11 +70,17 @@ Deno.serve(async (req) => {
         skipped += 1;
         continue;
       }
-      const body = r.minutes ? `وقت المهمة الآن · ${r.minutes} دقيقة` : "وقت المهمة الآن";
+      // Arabic as escapes: the dashboard editor has mangled non-ASCII source
+      // before, and the title comes from the database anyway.
+      const body = r.minutes
+        ? "\u0648\u0642\u062a \u0627\u0644\u0645\u0647\u0645\u0629 \u0627\u0644\u0622\u0646 - " + r.minutes + " \u062f\u0642\u064a\u0642\u0629"
+        : "\u0648\u0642\u062a \u0627\u0644\u0645\u0647\u0645\u0629 \u0627\u0644\u0622\u0646";
+      const payload = { title: r.text, body, url: "/plan", tag: `reminder-${r.id}` };
+      last = payload;
       try {
         await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          JSON.stringify({ title: r.text, body, url: "/plan", tag: `reminder-${r.id}` }),
+          JSON.stringify(payload),
         );
         await db.from("push_reminders").update({ sent: true, sent_at: new Date().toISOString() }).eq("id", r.id);
         sent += 1;
@@ -84,5 +91,6 @@ Deno.serve(async (req) => {
       }
     }
   }
-  return json({ ok: true, sent, skipped });
+  // The payload comes back so the Arabic can be checked exactly as it was sent.
+  return json({ ok: true, sent, skipped, sample: last });
 });
