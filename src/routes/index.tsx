@@ -64,7 +64,7 @@ function Home() {
         ) : null}
       </section>
 
-      <section className="rounded-3xl border border-border bg-card p-6 shadow-sm md:p-8">
+      <section className="rounded-3xl border border-border bg-card p-6 shadow-sm md:p-8" data-tour="key">
         <div className="mb-5 flex items-center gap-3">
           <span className="grid h-11 w-11 place-items-center rounded-2xl bg-secondary text-secondary-foreground"><KeyRound className="h-5 w-5" /></span>
           <div>

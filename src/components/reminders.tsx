@@ -57,7 +57,7 @@ export function Reminders({ plan }: { plan: Plan }) {
   const count = plan.reduce((n, d) => n + (Array.isArray(d.tasks) ? d.tasks.filter((t) => !t.done && /^\d{1,2}:\d{2}$/.test(t.start ?? "")).length : 0), 0);
 
   return (
-    <div className="mb-4 rounded-3xl border border-border bg-card p-4">
+    <div className="mb-4 rounded-3xl border border-border bg-card p-4" data-tour="reminders">
       <div className="mb-1 flex items-center gap-2 font-semibold">
         {on ? <BellRing className="h-4 w-4 text-primary" /> : <Smartphone className="h-4 w-4 text-primary" />}
         {tr("تذكير على الموبايل والتطبيق مقفول", "A reminder on your phone, with the app closed")}
