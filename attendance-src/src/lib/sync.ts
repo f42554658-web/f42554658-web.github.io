@@ -33,7 +33,7 @@ export function subscribeSync(fn: (s: SyncStatus) => void) {
 }
 export function getSyncStatus() { return { ...status }; }
 
-const STORES = ["students", "servants", "sessions", "scans", "activities", "activityScans", "visitLog", "rewardsCycles"] as const;
+const STORES = ["students", "servants", "sessions", "scans", "activities", "activityScans", "visitLog", "rewardsCycles", "archives"] as const;
 type StoreName = (typeof STORES)[number];
 
 const TOMB_KEY = (p: string) => `sync_tomb_${p}`;
@@ -87,6 +87,10 @@ function writeOutbox(portal: string, items: OutboxEntry[]) {
 /** Mark one record as pending for the cloud. Called from every local write. */
 export function markDirty(store: string, id: string, portalId?: string | null) {
   if (typeof localStorage === "undefined" || !id) return;
+  // A row written here because the cloud sent it is not a local change. Without
+  // this guard every pulled row queued itself straight back for push, so the
+  // pending count could never reach zero.
+  if (applyingRemote) return;
   const portal = portalId || getActivePortal();
   if (!portal) return;
   const items = readOutbox(portal);
@@ -360,7 +364,9 @@ async function pullPortals(portals: PortalId[], client: DataClient = portalDb())
           const p3: any = row.payload ?? {};
           const closeFix = store === "sessions" && Number(p3.endedAt ?? 0) !== Number(local?.endedAt ?? 0);
           if (local && localUpd === Number(row.updated_at) && !closeFix) { total++; continue; }
-          await db.put(store as any, { ...p3, portalId: portal });
+          applyingRemote = true;
+          try { await db.put(store as any, { ...p3, portalId: portal }); }
+          finally { applyingRemote = false; }
         }
         total++;
       } catch (e) {
