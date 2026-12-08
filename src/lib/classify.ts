@@ -100,3 +100,38 @@ export function docsForSection<T extends { section?: Section | undefined }>(text
   if (!want) return [];
   return docs.filter((d) => d.section && d.section.kind === want.kind && d.section.n === want.n);
 }
+
+export type DocGroup<T> = { key: string; subject: string; kind: SectionKind | "none"; label: string; items: T[] };
+
+/**
+ * Files grouped the way he thinks about them: every subject split into its sections, its lectures,
+ * and the files that carry no marker. Order is stable — subject, then sections, lectures, unmarked —
+ * so the same file never jumps between groups between renders.
+ */
+export function groupDocs<T extends { subject?: string | undefined; section?: Section | undefined }>(
+  docs: T[],
+  tr: (ar: string, en: string) => string,
+): DocGroup<T>[] {
+  const bySubject = new Map<string, T[]>();
+  for (const d of docs) {
+    const k = (d.subject ?? "").trim();
+    bySubject.set(k, [...(bySubject.get(k) ?? []), d]);
+  }
+  const kindOf = (d: T): SectionKind | "none" => (d.section?.kind === "sec" ? "sec" : d.section?.kind === "lec" ? "lec" : "none");
+  const order: (SectionKind | "none")[] = ["sec", "lec", "none"];
+  const name = (k: SectionKind | "none") =>
+    k === "sec" ? tr("سكشنات", "Sections") : k === "lec" ? tr("محاضرات", "Lectures") : tr("غير محدد", "Not marked");
+  return [...bySubject.entries()]
+    .sort((a, b) => (a[0] || "\uffff").localeCompare(b[0] || "\uffff"))
+    .flatMap(([subject, list]) =>
+      order
+        .map((kind) => ({
+          key: `${subject || "none"}::${kind}`,
+          subject: subject || tr("بدون مادة", "No subject"),
+          kind,
+          label: name(kind),
+          items: list.filter((d) => kindOf(d) === kind),
+        }))
+        .filter((g) => g.items.length),
+    );
+}

@@ -1,9 +1,9 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Brain, CalendarClock, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, Play, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Target, Languages, KeyRound, Menu, Moon, Sun } from "lucide-react";
+import { BookOpen, Brain, CalendarClock, ChevronRight, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, Play, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Target, Languages, KeyRound, Menu, Moon, Sun } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, logActivity, readLocal, SUBJECTS_KEY, useDocs, useLocal, writeLocal, type Doc } from "@/lib/store";
-import { docLabel } from "@/lib/classify";
+import { docLabel, groupDocs } from "@/lib/classify";
 import { geminiSpeech, speechChunks, speechText } from "@/lib/gemini";
 import { mmss, usePomodoro } from "@/lib/pomodoro";
 import { downloadBackup, restoreBackup } from "@/lib/backup";
@@ -255,8 +255,13 @@ export function DocPicker({ value, onChange, allowNone }: { value: string; onCha
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} className="w-full min-w-0 max-w-full truncate rounded-xl border border-input bg-card px-3 py-2.5 md:w-80">
       {allowNone ? <option value="">{tr("بدون ملف — من التسجيل لوحده", "No file — from the recording alone")}</option> : null}
-      {docs.map((d) => (
-        <option key={d.id} value={d.id}>{docLabel(d)}</option>
+      {/* One group per subject and kind: "أحياء — سكشنات (2)". The subject name is never shortened. */}
+      {groupDocs(docs, tr).map((g) => (
+        <optgroup key={g.key} label={`${g.subject} — ${g.label} (${g.items.length})`}>
+          {g.items.map((d) => (
+            <option key={d.id} value={d.id}>{d.section ? `${d.section.label} — ${d.title}` : d.title}</option>
+          ))}
+        </optgroup>
       ))}
     </select>
   );
@@ -277,9 +282,12 @@ export function useSubjects() {
 export function DocMultiPicker({ value, onChange, noDoc, onNoDoc }: { value: string[]; onChange: (ids: string[]) => void; noDoc?: boolean; onNoDoc?: (v: boolean) => void }) {
   const [docs] = useDocs();
   const { t, tr } = useI18n();
-  const [subjects] = useSubjects();
   const [sub, setSub] = useState("*");
-  const list = useMemo(() => docs.filter((d) => sub === "*" || (d.subject ?? "") === sub), [docs, sub]);
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const groups = useMemo(() => groupDocs(docs, tr), [docs, tr]);
+  // A chip picks one subject plus its type ("أحياء — سكشنات"), the same split the list shows.
+  const list = useMemo(() => (sub === "*" ? docs : groups.find((g) => g.key === sub)?.items ?? []), [docs, groups, sub]);
+  const shownGroups = useMemo(() => (sub === "*" ? groups : groups.filter((g) => g.key === sub)), [groups, sub]);
 
   if (!docs.length && !onNoDoc)
     return (
@@ -296,11 +304,14 @@ export function DocMultiPicker({ value, onChange, noDoc, onNoDoc }: { value: str
         <FolderOpen className="h-4 w-4 shrink-0 text-primary" /> <span className="min-w-0 truncate">{tr("اختر ملفاتك", "Choose your files")}</span>
         <span className="ms-auto shrink-0 text-xs font-normal text-muted-foreground">{noDoc && !value.length ? tr("بدون ملف", "No file") : `${value.length} ${tr("محدد", "selected")}`}</span>
       </div>
-      {subjects.length ? (
+      {groups.length ? (
         <div className="mb-2 flex flex-wrap gap-1.5">
-          {["*", ...subjects].map((s) => (
-            <button key={s} onClick={() => setSub(s)} className={`max-w-full break-words rounded-full border px-2.5 py-0.5 text-start text-xs ${sub === s ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>
-              {s === "*" ? tr("كل المواد", "All subjects") : s}
+          <button onClick={() => setSub("*")} className={`max-w-full break-words rounded-full border px-2.5 py-0.5 text-start text-xs ${sub === "*" ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>
+            {tr("كل المواد", "All subjects")}
+          </button>
+          {groups.map((g) => (
+            <button key={g.key} onClick={() => setSub(g.key)} className={`max-w-full break-words rounded-full border px-2.5 py-0.5 text-start text-xs ${sub === g.key ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>
+              {g.subject} — {g.label} ({g.items.length})
             </button>
           ))}
         </div>
@@ -322,14 +333,31 @@ export function DocMultiPicker({ value, onChange, noDoc, onNoDoc }: { value: str
             <span className="max-w-[45%] shrink-0 truncate rounded-full bg-secondary px-2 text-[10px] text-secondary-foreground">{tr("إجابة عامة", "general answer")}</span>
           </label>
         ) : null}
-        {list.map((d) => (
-          <label key={d.id} className="flex min-w-0 cursor-pointer items-center gap-2 overflow-hidden rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
-            <input type="checkbox" checked={value.includes(d.id)} onChange={() => toggle(d.id)} className="h-4 w-4 shrink-0 accent-[var(--primary)]" />
-            <span className="min-w-0 flex-1 truncate">{d.title}</span>
-            {d.section ? <span className="max-w-[30%] shrink-0 truncate rounded-full bg-primary/10 px-2 text-[10px] text-primary">{d.section.label}</span> : null}
-            {d.subject ? <span className="max-w-[30%] shrink-0 truncate rounded-full bg-secondary px-2 text-[10px] text-secondary-foreground">{d.subject}</span> : null}
-          </label>
-        ))}
+        {shownGroups.map((g) => {
+          const open = !closed[g.key];
+          return (
+            <div key={g.key} className="min-w-0">
+              <button
+                type="button"
+                onClick={() => setClosed((p) => ({ ...p, [g.key]: !p[g.key] }))}
+                className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-start text-xs font-semibold text-muted-foreground hover:bg-muted"
+              >
+                <ChevronRight className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-90" : ""}`} />
+                <span className="min-w-0 flex-1 break-words">{g.subject} — {g.label}</span>
+                <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px]">{g.items.length}</span>
+              </button>
+              {open
+                ? g.items.map((d) => (
+                    <label key={d.id} className="flex min-w-0 cursor-pointer items-center gap-2 overflow-hidden rounded-lg px-2 py-1.5 ps-6 text-sm hover:bg-muted">
+                      <input type="checkbox" checked={value.includes(d.id)} onChange={() => toggle(d.id)} className="h-4 w-4 shrink-0 accent-[var(--primary)]" />
+                      <span className="min-w-0 flex-1 truncate">{d.title}</span>
+                      {d.section ? <span className="max-w-[35%] shrink-0 truncate rounded-full bg-primary/10 px-2 text-[10px] text-primary">{d.section.label}</span> : null}
+                    </label>
+                  ))
+                : null}
+            </div>
+          );
+        })}
       </div>
       <div className="mt-2 flex gap-2 text-xs">
         <button className="rounded-lg border border-border px-2 py-1 hover:bg-muted" onClick={() => onChange(list.map((d) => d.id))}>{tr("اختر الكل", "Select all")}</button>
