@@ -57,7 +57,9 @@ create policy push_rem_insert on public.push_reminders for insert to anon with c
 
 -- The app writes with the publishable key, as the anon role. Tables made by hand in
 -- SQL have no grants, so without these the phone's save fails silently.
-grant insert, update on public.push_subscriptions to anon, authenticated;
+-- Insert only, never select or update: an upsert would make PostgREST ask for
+-- SELECT on the table, which would expose every device endpoint.
+grant insert on public.push_subscriptions to anon, authenticated;
 grant insert on public.push_reminders to anon, authenticated;
 grant usage, select on sequence public.push_reminders_id_seq to anon, authenticated;
 
