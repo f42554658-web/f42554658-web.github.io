@@ -10,7 +10,7 @@ import { logForPrompt, trimmed, turnsForPrompt, useAssistantThread, type Logged 
 import { clarifyQuestion, isQuestionAboutWork, resolvedLine, resolveMessage, type Resolution } from "@/lib/resolve";
 import { importYouTube, ytUrlIn } from "@/lib/youtube";
 import { humanFail } from "@/lib/fail";
-import { docsForSection } from "@/lib/classify";
+import { docLabel, docsForSection, groupDocs } from "@/lib/classify";
 import { editPlan, type PlanDay } from "@/lib/plan-edit";
 
 /**
@@ -66,13 +66,21 @@ export function Assistant() {
     const cards = readLocal<Card[]>(KEYS.cards, []);
     const plan = readLocal<unknown[]>(KEYS.plan, []);
     const subjects = [...new Set(docs.map((d) => d.subject ?? "").filter(Boolean))];
+    // The same split he sees in the pickers, so a subject's sections and lectures never read as one pile.
+    const groups = groupDocs(docs, tr).map((g) => ({
+      subject: g.subject,
+      type: g.label,
+      count: g.items.length,
+      files: g.items.map((d) => d.title),
+    }));
     return {
       files: docs.map((d) => ({ id: d.id, title: d.title, subject: d.subject ?? "", section: d.section?.label ?? "", pages: d.pages.length, hasSummary: Boolean(d.summary) })),
+      groups,
       cards: cards.length,
       planDays: plan.length,
       subjects,
     };
-  }, [docs]);
+  }, [docs, tr]);
 
   const say = (text: string) => setThread((p) => trimmed({ ...p, turns: [...p.turns, { role: "assistant", text, at: Date.now() }] }));
   const hear = (text: string) => setThread((p) => trimmed({ ...p, turns: [...p.turns, { role: "user", text, at: Date.now() }] }));
@@ -90,6 +98,7 @@ ${logForPrompt(thread)}
 
 ${resolvedLine(refRef.current) ? `WHAT HE IS REFERRING TO (worked out from the saved conversation — use it, never mention it): ${resolvedLine(refRef.current)}\n` : ""}The student now said: "${q}". The app will run this action: ${intent}.
 His files (subject and section are how he tells one sitting of a subject from another): ${JSON.stringify(inventory.files)}
+The same files grouped the way he sees them, one group per subject and type (sections, lectures, not marked): ${JSON.stringify(inventory.groups)}
 Subjects: ${JSON.stringify(inventory.subjects)}
 Return JSON {"say":"one short line in Egyptian Arabic describing what will be done","docId":"<one id from the files list, or \\"all\\" for every file>","count":<number of items, 10 if unsure>}.
 Rules: docId must be one of the ids above or the string "all". Resolve references like "الملف اللي فوق" from the conversation and from what you already did. Never claim something was done unless it is in the record above. Never invent an id. ${langHint(lang)}`,
@@ -373,7 +382,7 @@ Otherwise return {"say":"one short honest line saying you cannot do that from he
             <div className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground break-words">
               {recentLog.map((l, i) => (
                 <span key={i} className="me-2 inline-block max-w-full">
-                  {l.ok ? "✅" : "⚠️"} {intentLabel(l.intent, tr)} — {l.docTitle}
+                  {l.ok ? "✅" : "⚠️"} {intentLabel(l.intent, tr)} — {(() => { const d = docs.find((x) => x.title === l.docTitle); return d ? docLabel(d) : l.docTitle; })()}
                   {l.count ? ` (${l.count})` : ""}
                 </span>
               ))}
