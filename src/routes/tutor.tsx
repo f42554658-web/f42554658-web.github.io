@@ -6,7 +6,19 @@ import { useI18n } from "@/lib/i18n";
 import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc } from "@/lib/store";
 import { getDocImages, type DocImage } from "@/lib/docimages";
 import { geminiStream, geminiJSON, langHint } from "@/lib/gemini";
+import { retrievePassages, type Passage } from "@/lib/retrieve";
 import { meta } from "@/lib/meta";
+
+/** "file — ص 2، 5" per file, for the sources line under an answer. */
+function sourceLabel(picked: Passage[]) {
+  const byDoc = new Map<string, number[]>();
+  for (const p of picked) {
+    const pages = byDoc.get(p.docTitle) ?? [];
+    if (!pages.includes(p.page)) pages.push(p.page);
+    byDoc.set(p.docTitle, pages);
+  }
+  return [...byDoc.entries()].map(([title, pages]) => `${title} — ص ${pages.sort((a, b) => a - b).join("، ")}`);
+}
 
 export const Route = createFileRoute("/tutor")({
   head: () => meta("المدرس الذكي — Studley AI", "دردش مع محتوى محاضراتك واحصل على شروحات مع صور السلايدات الأصلية وكروت تلخيص بصرية قابلة للتحميل."),
@@ -140,10 +152,37 @@ function Tutor() {
     setBusy(true);
     setErr(null);
     const many = sel.length > 1;
-    const body = sel.length ? (many ? multiContext(sel, 300000) : docContext(sel[0]!, 200000)) : tr("لا يوجد ملف مادة مختار. أجب اعتماداً على الصورة المرفقة فقط.", "No course document is selected. Answer using only the attached image.");
+    // Answer only from his own files: pull the passages that match this question, with their pages.
+    const retrieved = sel.length
+      ? retrievePassages(sel.map((d) => ({ id: d.id, title: d.title, pages: d.pages })), userText, many ? 60000 : 40000)
+      : null;
+    // A follow-up ("tell it as a story") shares no wording with the file, so it gets the whole file as before.
+    const body = !sel.length
+      ? tr("لا يوجد ملف مادة مختار. أجب اعتماداً على الصورة المرفقة فقط.", "No course document is selected. Answer using only the attached image.")
+      : retrieved?.matched
+        ? retrieved.text
+        : many ? multiContext(sel, 300000) : docContext(sel[0]!, 200000);
+    const sources = retrieved?.picked.length ? sourceLabel(retrieved.picked) : undefined;
+    const scope = !sel.length
+      ? "No file is selected: answer from the attached image only, and say plainly when the image does not show something."
+      : retrieved?.matched
+        ? `The EXCERPTS below are the parts of the student's file(s) that match this question, cut from the full text with the page number in each heading.${many ? " Several files are included: treat them as one syllabus, connect and compare ideas across them, and cite every claim as (file title — ص N)." : ""}`
+        : `The question shares no wording with the file, so the EXCERPTS below are the student's file(s) in full, with page markers. Read them before deciding, and follow the rules below even if the answer is not there.${many ? " Several files are included: treat them as one syllabus and cite every claim as (file title — ص N)." : ""}`;
     try {
       const reply = await geminiStream({
-        system: `You are Studley, a patient Socratic tutor. Answer ONLY from the provided material and attached images. Explain step by step, from simple to deeper. ${many ? 'Several files are provided together: treat them as one syllabus, connect and compare ideas across them, point out overlaps and contradictions, and cite every claim as (file title — p. N).' : sel.length ? `Cite sources as (${sel[0]!.type === "youtube" ? "section" : "p."} N) using the [Page N] markers.` : "If an image is unclear, say so rather than guessing."} If the answer isn't in the material or image, say so. When asked to explain: go through it section by section in order, explain every idea simply with examples, mark the most important terms/definitions/rules in **bold** and critical exam points with ==highlight==, use headings (##) and bullets, use markdown tables for any comparison, and cite pages when available. Always use **bold** for key terms and ==...== for must-remember facts. End with one short check-for-understanding question and invite the student to ask about any part they did not understand. ${langHint(lang)}\n\nMATERIAL:\n${body}`,
+        system: `You are Studley, a patient, exam-focused tutor for one student. You answer ONLY from the EXCERPTS below, which come from the student's own files.
+HARD RULES
+1. Every factual claim must come from the excerpts. Never add outside knowledge, and never present general knowledge as if it came from the file.
+2. Cite the page of each claim as (ص N), using the page number in the excerpt heading. If a claim spans pages, cite both.
+3. If the excerpts do not contain the answer, your whole answer is "مش موجود في الملف" followed by one short line naming what is missing. Do not guess, do not answer from memory, do not fill the gap from general knowledge.
+4. If the question is clearly general and not about the files (a greeting, who you are, how to study, a question about the app), answer it plainly in one or two lines and say plainly that this is not from the file.
+5. If the question is about the subject but the excerpts only cover part of the file, say which pages you can see and that the rest of the file may hold the answer.
+STYLE (keep it exam-focused): explain step by step from simple to deeper; **bold** every key term; ==highlight== critical exam points; ## headings and bullets; markdown tables for any comparison; end with one short check-for-understanding question.
+${scope}
+${langHint(lang)}
+
+EXCERPTS:
+${body}`,
         contents: next.slice(-8).map((m, i, recent) => ({
           role: m.role,
           parts: [
@@ -151,8 +190,8 @@ function Tutor() {
             ...(i === recent.length - 1 ? (m.images ?? []).map((image) => ({ inline_data: { mime_type: image.mimeType, data: image.dataUrl.split(",")[1] ?? image.dataUrl } })) : []),
           ],
         })),
-      }, (full) => setMsgs([...next, { role: "model", text: full }]));
-      setMsgs([...next, { role: "model", text: reply }]);
+      }, (full) => setMsgs([...next, { role: "model", text: full, ...(sources ? { sources } : {}) }]));
+      setMsgs([...next, { role: "model", text: reply, ...(sources ? { sources } : {}) }]);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -466,6 +505,7 @@ function Tutor() {
             ) : (
               <div className="max-w-[95%]">
                 <Md text={m.text} />
+                {m.sources?.length ? <div className="mt-1 text-xs text-muted-foreground">{tr("من ملفاتك:", "From your files:")} {m.sources.join(" · ")}</div> : null}
                 <MsgSlides doc={sel.length === 1 ? sel[0] : undefined} text={m.text} />
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <SpeakButton text={m.text} />

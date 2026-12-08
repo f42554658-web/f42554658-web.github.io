@@ -82,7 +82,7 @@ export type Card = {
 
 
 export type ChatImage = { dataUrl: string; mimeType: string };
-export type ChatMsg = { role: "user" | "model"; text: string; images?: ChatImage[] };
+export type ChatMsg = { role: "user" | "model"; text: string; images?: ChatImage[]; sources?: string[] };
 
 export type QuizResult = { id: string; docId: string; docTitle: string; date: number; right: number; total: number };
 
