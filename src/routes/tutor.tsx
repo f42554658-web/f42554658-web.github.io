@@ -147,7 +147,6 @@ function Tutor() {
   const switching = useRef(false);
   const send = async (override?: string) => {
     const q = (override ?? input).trim();
-    if ((!sel.length && !noDoc && !images.length) || (!q && !images.length)) return;
     const userText = q || tr("اشرح محتوى الصورة المرفقة.", "Explain the attached image.");
     // "سكشن 4" / "محاضرة 4" names one sitting of a subject. Pick it the way the assistant does:
     // one match switches the file, two ask which, none says so and leaves his choice alone.
@@ -202,6 +201,8 @@ function Tutor() {
         }
       }
     }
+    // Nothing selected and no section named: there is nothing to answer from yet.
+    if ((!sel.length && !noDoc && !images.length) || (!q && !images.length)) return;
     const base = readLocal<ChatMsg[]>(KEYS.chat(key), []);
     const next: ChatMsg[] = [...base, { role: "user", text: userText, ...(images.length ? { images } : {}) }];
     setMsgs(next);
