@@ -26,7 +26,7 @@ create table if not exists public.push_subscriptions (
   auth text not null,
   tz text not null default 'Africa/Cairo',
   ua text,
-  on boolean not null default true,
+  enabled boolean not null default true,
   created_at timestamptz not null default now()
 );
 alter table public.push_subscriptions enable row level security;

@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
   if (req.headers.get("x-cron-secret") !== cfg.cron_secret) return json({ error: "forbidden" }, 403);
   webpush.setVapidDetails("mailto:studley@example.com", cfg.public_key, cfg.private_key);
 
-  const subs = await db.from("push_subscriptions").select("device_id, secret, endpoint, p256dh, auth, tz").eq("on", true);
+  const subs = await db.from("push_subscriptions").select("device_id, secret, endpoint, p256dh, auth, tz").eq("enabled", true);
   if (subs.error) return json({ error: subs.error.message }, 500);
 
   let sent = 0;
@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
         sent += 1;
       } catch (e) {
         const code = (e as { statusCode?: number }).statusCode ?? 0;
-        if (code === 404 || code === 410) await db.from("push_subscriptions").update({ on: false }).eq("device_id", sub.device_id);
+        if (code === 404 || code === 410) await db.from("push_subscriptions").update({ enabled: false }).eq("device_id", sub.device_id);
         else skipped += 1;
       }
     }

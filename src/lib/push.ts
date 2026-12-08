@@ -104,7 +104,7 @@ export async function enableReminders(): Promise<string> {
     method: "POST",
     headers: headers({ Prefer: "resolution=merge-duplicates,return=minimal" }),
     body: JSON.stringify([
-      { device_id: deviceId(), secret: deviceSecret(), endpoint: json.endpoint, p256dh: json.keys?.p256dh, auth: json.keys?.auth, tz: tz(), ua: navigator.userAgent.slice(0, 200), on: true },
+      { device_id: deviceId(), secret: deviceSecret(), endpoint: json.endpoint, p256dh: json.keys?.p256dh, auth: json.keys?.auth, tz: tz(), ua: navigator.userAgent.slice(0, 200), enabled: true },
     ]),
   });
   return r.ok ? "on" : `save-${r.status}`;
