@@ -389,7 +389,16 @@ export async function deleteSession(id: string) {
   for await (const cursor of idx.iterate(id)) { scanIds.push(cursor.value.id); await cursor.delete(); }
   await tx.done;
   void tomb("sessions", id, ses?.portalId);
+  void tomb("sessionCloses", id, ses?.portalId);
   scanIds.forEach((sid) => void tomb("scans", sid, ses?.portalId));
+  try {
+    const portal = getActivePortal();
+    if (portal) {
+      const key = `session_closes_${portal}`;
+      const map = JSON.parse(localStorage.getItem(key) || "{}");
+      if (map[id]) { delete map[id]; localStorage.setItem(key, JSON.stringify(map)); }
+    }
+  } catch { /* ignore */ }
 }
 export async function listSessions(): Promise<Session[]> {
   const db = await getDB();
@@ -405,6 +414,8 @@ export async function listSessions(): Promise<Session[]> {
       return all.map((s) => {
         const at = Number(map[s.id] ?? 0);
         if (!at) return s;
+        // A reopen touches the session after the close, and wins over it.
+        if (Number(s.updatedAt ?? 0) > at) return s;
         return { ...s, endedAt: s.endedAt ? Math.min(Number(s.endedAt), at) : at };
       });
     }

@@ -238,6 +238,9 @@ function ReportsPage() {
           )}
           {monthSessions.map((s) => {
             const count = allScans.filter((sc) => sc.sessionId === s.id).length;
+            const late = s.endedAt
+              ? allScans.filter((sc) => sc.sessionId === s.id && Number(sc.scannedAt) > Number(s.endedAt)).length
+              : 0;
             return (
               <li key={s.id} className="flex items-start justify-between gap-2 p-3">
                 <div className="min-w-0 flex-1">
@@ -248,6 +251,9 @@ function ReportsPage() {
                     )}
                     {!s.exceptional && s.weekOfMonth && (
                       <span className="ms-2 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">جمعة {s.weekOfMonth}</span>
+                    )}
+                    {late > 0 && (
+                      <span className="ms-2 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300" title="مسحات سُجّلت بعد إغلاق الجلسة على جهاز آخر">{late} متأخر</span>
                     )}
                     {s.kind === "servants" && (
                       <span className="ms-2 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">خدام</span>

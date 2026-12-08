@@ -19,6 +19,7 @@ import { ThemeProvider, ThemeToggle } from "@/lib/theme";
 import { PortalGate } from "@/components/PortalGate";
 import { BroadcastMessages } from "@/components/BroadcastMessages";
 import { InstallPrompt } from "@/components/InstallPrompt";
+import { UpdateBanner } from "@/components/UpdateBanner";
 
 function NotFoundComponent() {
   return (
@@ -153,8 +154,8 @@ function RootComponent() {
         console.warn("[sync] failed to start", e);
       }
       try {
-        const { registerPWA } = await import("@/lib/pwa");
-        if (!cancelled) await registerPWA();
+        const { registerPWA, watchForUpdates } = await import("@/lib/pwa");
+        if (!cancelled) { await registerPWA(); watchForUpdates(); }
       } catch (e) { console.warn("[pwa] failed", e); }
       try {
         const { autoDismissBadge } = await import("@/lib/auto-dismiss-badge");
@@ -183,6 +184,7 @@ function RootComponent() {
             </PortalGate>}
             <Toaster position="top-center" richColors closeButton />
             <InstallPrompt />
+            <UpdateBanner />
           </div>
         </I18nProvider>
       </ThemeProvider>

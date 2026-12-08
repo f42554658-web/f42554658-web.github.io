@@ -39,6 +39,12 @@ export function downloadSessionExcel(
   const fridays = fridaySessions(allSessions, kind);
   const sbs = scansBySessionMap(allScans);
   const presentSet = new Set(scans.map((s) => s.studentId));
+  // A scan recorded after the session was closed on some device is still real
+  // attendance, so it counts; it is flagged so nobody has to guess.
+  const closedAt = Number(session.endedAt ?? 0);
+  const lateIds = new Set(
+    scans.filter((s) => closedAt && Number(s.scannedAt) > closedAt).map((s) => s.studentId),
+  );
 
   const stageRoster = session.stage
     ? roster.filter((r) => ("stage" in r ? r.stage : "") === session.stage)
@@ -72,6 +78,7 @@ export function downloadSessionExcel(
       { "الحقل": "الحاضرون", "القيمة": present.length },
       { "الحقل": "الغائبون", "القيمة": absent.length },
       { "الحقل": "نسبة الحضور", "القيمة": pct },
+      { "الحقل": "سُجّل بعد إغلاق الجلسة", "القيمة": lateIds.size },
     ];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summary), "ملخص");
   }
@@ -92,6 +99,7 @@ export function downloadSessionExcel(
         "الاسم": r.name,
         "المرحلة": ("stage" in r ? r.stage : "") || "—",
         "الحالة": status,
+        "تسجيل متأخر": lateIds.has(r.id) ? "نعم" : "",
         "حضور متواصل": stats.consecutivePresent,
         "غياب متواصل": stats.consecutiveAbsent,
       };

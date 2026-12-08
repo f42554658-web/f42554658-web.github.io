@@ -183,7 +183,9 @@ async function pushPortal(
   for (const r of rows.slice()) {
     if (r.store !== "sessions") continue;
     const sid = r.record_id;
-    const closedAt = Number(r.payload?.endedAt ?? 0) || Number(closes[sid] ?? 0);
+    const mapped = Number(closes[sid] ?? 0);
+    const touchedAfter = mapped && Number(r.payload?.updatedAt ?? 0) > mapped;
+    const closedAt = Number(r.payload?.endedAt ?? 0) || (touchedAfter ? 0 : mapped);
     if (!closedAt) continue;
     recordSessionClose(portal, sid, closedAt);
     r.payload.endedAt = r.payload.endedAt ?? closedAt;
@@ -303,8 +305,9 @@ async function pullPortals(portals: PortalId[], client: DataClient = portalDb())
           // A recorded close outranks any open copy of the session.
           if (store === "sessions") {
             const closedAt = Number(readCloses(portal)[row.record_id] ?? 0);
-            if (closedAt) {
-              const p2: any = row.payload ?? {};
+            const p2: any = row.payload ?? {};
+            // A reopen carries a newer updatedAt than the close and wins over it.
+            if (closedAt && Number(p2.updatedAt ?? 0) <= closedAt) {
               row.payload = { ...p2, endedAt: Math.min(Number(p2.endedAt ?? closedAt), closedAt) };
             }
           }
