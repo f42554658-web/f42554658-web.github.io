@@ -262,10 +262,13 @@ async function pushPortal(
     lastPushAt = Date.now();
     const { error } = await client.from("portal_data").upsert(rows, { onConflict: "portal_id,store,record_id" });
     if (error) throw new Error(error.message);
+    // A tombstone that was accepted is finished. Keeping it meant every cycle
+    // re-sent every delete this device ever made, which kept the cloud row
+    // changing, which fed the sync loop once a second for ever.
+    const sent = new Set(rows.filter((r) => r.deleted).map((r) => `${r.store}|${r.record_id}`));
+    const keep = [...tombMap.values()].filter((t) => !sent.has(`${t.store}|${t.id}`));
+    localStorage.setItem(TOMB_KEY(portal), JSON.stringify(keep));
   }
-  clearDirty(portal, done);
-  // Keep any tombstone that could not be sent yet.
-  localStorage.setItem(TOMB_KEY(portal), JSON.stringify([...tombMap.values()]));
   return rows.length;
 }
 
