@@ -2,7 +2,7 @@
 // - Claims the open page the moment it activates, so a new deploy takes over at once.
 // - Asks the network first for the HTML shell, so a new build is picked up on the first load.
 // - Serves the hashed build assets from cache, which is what makes the app work offline.
-const VERSION = "v5";
+const VERSION = "v6";
 const SHELL = `shell-${VERSION}`;
 const ASSETS = `assets-${VERSION}`;
 
@@ -110,8 +110,10 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || "",
+      // The app's own mark: the icon is the coloured app icon, the badge is the
+      // white brain glyph Android tints (a full-colour badge shows as a blank square).
       icon: "/icon-192.png",
-      badge: "/icon-192.png",
+      badge: "/badge.png",
       tag: data.tag || "studley-reminder",
       dir: "rtl",
       lang: "ar",
