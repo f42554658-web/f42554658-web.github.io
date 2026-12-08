@@ -8,7 +8,7 @@ import { geminiJSON, langHint } from "@/lib/gemini";
 import { setJob } from "@/lib/examstyle";
 import { newCard } from "@/lib/srs";
 import { meta } from "@/lib/meta";
-import { buildReport, chunkAudio, cleanSegments, fmtTime, glossaryFrom, secOf, transcribeChunk, type Chunk, type Seg } from "@/lib/lecture";
+import { buildReport, chunkAudio, transcribeAll, type Seg } from "@/lib/lecture";
 import { getFile, putFile, delFile } from "@/lib/filestore";
 
 export const Route = createFileRoute("/lecture")({
@@ -34,21 +34,6 @@ const LECT_KEY = "studley.lectures";
 const MAX = 300 * 1024 * 1024;
 const toSec = (t?: string) => { if (!t) return NaN; const p = t.split(":").map(Number); return p.reduce((a, b) => a * 60 + b, 0); };
 
-/**
- * Transcribe the recording chunk by chunk, then stitch it back into one timeline.
- * Each chunk is a few minutes, so the model finishes every stretch of audio once, in order.
- */
-async function transcribeAll(chunks: Chunk[], doc: Doc | undefined, lang: string, onPart: (i: number, total: number) => void): Promise<Seg[]> {
-  const glossary = glossaryFrom(doc);
-  const segs: Seg[] = [];
-  for (const c of chunks) {
-    onPart(c.index + 1, c.total);
-    const part = await transcribeChunk(c, { glossary, lang });
-    for (const s of part) segs.push({ time: fmtTime(c.start + (Number.isNaN(secOf(s.time)) ? 0 : secOf(s.time))), text: s.text });
-  }
-  return cleanSegments(segs);
-}
-
 function Lecture() {
   const { lang, tr, t } = useI18n();
   const [docs] = useDocs();
@@ -57,6 +42,7 @@ function Lecture() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
+  const [prog, setProg] = useState<{ done: number; total: number; stage: string } | null>(null);
   const [saved, setSaved] = useState<Saved[]>(() => readLocal(LECT_KEY, []));
   const [cur, setCur] = useState<Saved | null>(saved[0] ?? null);
   const doc = docs.find((d) => d.id === docId);
@@ -67,13 +53,12 @@ function Lecture() {
     setBusy(true); setErr(null); setMsg("");
     setJob({ title: tr("تحليل المحاضرة", "Lecture"), prog: "…", to: "/lecture" });
     try {
-      setMsg(tr("بجهّز التسجيل…", "Preparing the recording…"));
-      const { chunks } = await chunkAudio(file, (d, t) => setMsg(tr(`بجهّز التسجيل… ${d}/${t}`, `Preparing the recording… ${d}/${t}`)));
-      const transcript = await transcribeAll(chunks, doc, lang, (i, t) =>
-        setMsg(tr(`بيفرّغ الجزء ${i} من ${t}…`, `Transcribing part ${i} of ${t}…`)),
-      );
+      setProg({ done: 0, total: 0, stage: tr("بجهّز التسجيل", "Preparing the recording") });
+      const { chunks } = await chunkAudio(file, (d, t) => setProg({ done: d, total: t, stage: tr("بجهّز التسجيل", "Preparing the recording") }));
+      setProg({ done: 0, total: chunks.length, stage: tr("بيفرّغ كلام الدكتور", "Transcribing") });
+      const transcript = await transcribeAll(chunks, doc, lang, (d, t) => setProg({ done: d, total: t, stage: tr("بيفرّغ كلام الدكتور", "Transcribing") }));
       if (!transcript.length) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
-      setMsg(tr("بيقرا المحاضرة ويحدد المهم…", "Reading the lecture for what matters…"));
+      setProg({ done: 0, total: 1, stage: tr("بيقرا المحاضرة ويحدد المهم", "Reading the lecture for what matters") });
       const report = await buildReport(transcript, doc ? docContext(doc, 300000) : "", lang);
       if (!report.summary) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
       const s: Saved = { id: uid(), title: file.name.replace(/[-_ ]\(?1\)?(?=\.[^.]+$)/, ""), docId, createdAt: Date.now(), report, transcript };
@@ -81,7 +66,7 @@ function Lecture() {
       writeLocal(LECT_KEY, all); setSaved(all); setCur(s); logActivity("msgs");
       await putFile(`lecture:${s.id}`, file).catch(() => {}); setMsg("");
       setJob({ title: tr("المحاضرة جاهزة", "Lecture ready"), prog: "", to: "/lecture", done: true });
-    } catch (e) { setErr((e as Error).message); setJob({ title: tr("فشل تحليل المحاضرة", "Lecture failed"), prog: "", to: "/lecture", error: (e as Error).message }); } finally { setBusy(false); }
+    } catch (e) { setErr((e as Error).message); setJob({ title: tr("فشل تحليل المحاضرة", "Lecture failed"), prog: "", to: "/lecture", error: (e as Error).message }); } finally { setBusy(false); setProg(null); }
   };
 
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -149,7 +134,8 @@ ${(r.notComing ?? []).map((x) => `- ${x.point}${pg(x.page)}${x.time ? ` ⏱️ $
         </label>
         <p className="text-sm text-muted-foreground">{tr("ملف المادة المقابل (اختياري لكن مهم للربط بأرقام الصفحات):", "Matching material (recommended):")}</p>
         <DocPicker value={docId} onChange={setDocId} />
-        <Btn onClick={analyse} disabled={!file || busy}>{busy ? tr("جارٍ تحليل المحاضرة… (قد يأخذ دقيقة)", "Analysing…") : tr("حلّل المحاضرة", "Analyse lecture")}</Btn>
+        <Btn onClick={analyse} disabled={!file || busy}>{busy ? tr("جارٍ تحليل المحاضرة…", "Analysing…") : tr("حلّل المحاضرة", "Analyse lecture")}</Btn>
+        {prog ? <Progress done={prog.done} total={prog.total} stage={prog.stage} /> : null}
         <ErrorNote error={err} />
         {msg && <p className="text-sm text-primary">{msg}</p>}
       </div>
@@ -219,17 +205,18 @@ function Transcript({ cur, busy, jump, now, onSave }: { cur: Saved; busy: boolea
   const [q, setQ] = useState("");
   const tx = cur.transcript;
   const [docs] = useDocs();
-  const [prog, setProg] = useState("");
+  const [prog, setProg] = useState<{ done: number; total: number; stage: string } | null>(null);
   const run = async () => {
-    setWork(true); setErr(null); setProg("");
+    setWork(true); setErr(null); setProg({ done: 0, total: 0, stage: tr("بجهّز التسجيل", "Preparing the recording") });
     try {
       const b = await getFile(`lecture:${cur.id}`);
       if (!b) throw new Error(tr("التسجيل غير محفوظ على هذا الجهاز", "Recording not stored on this device"));
-      const { chunks } = await chunkAudio(b as File, (d, t) => setProg(`${d}/${t}`));
-      const segs = await transcribeAll(chunks, docs.find((d) => d.id === cur.docId), lang, (i, t) => setProg(`${i}/${t}`));
+      const { chunks } = await chunkAudio(b as File, (d, t) => setProg({ done: d, total: t, stage: tr("بجهّز التسجيل", "Preparing the recording") }));
+      setProg({ done: 0, total: chunks.length, stage: tr("بيفرّغ كلام الدكتور", "Transcribing") });
+      const segs = await transcribeAll(chunks, docs.find((d) => d.id === cur.docId), lang, (d, t) => setProg({ done: d, total: t, stage: tr("بيفرّغ كلام الدكتور", "Transcribing") }));
       if (!segs.length) throw new Error(tr("لم يتم اكتشاف كلام في هذا التسجيل", "No speech detected in this recording"));
       onSave(segs);
-    } catch (e) { setErr((e as Error).message); } finally { setWork(false); setProg(""); }
+    } catch (e) { setErr((e as Error).message); } finally { setWork(false); setProg(null); }
   };
   const all = tx?.map((s) => `[${s.time}] ${s.text}`).join("\n\n") ?? "";
   const download = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([all], { type: "text/plain" })); a.download = `${cur.title}-transcript.txt`; a.click(); };
@@ -239,9 +226,10 @@ function Transcript({ cur, busy, jump, now, onSave }: { cur: Saved; busy: boolea
     <div className="rounded-2xl border border-border bg-card p-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h3 className="font-bold">🎙️ {tr("التفريغ الحرفي الكامل", "Full transcript")}</h3>
-        <Btn variant="outline" onClick={run} disabled={work || busy}>{work ? <LiveTimer active stage={`${tr("بيفرّغ كلام الدكتور…", "Transcribing…")} ${prog}`} /> : tx ? tr("إعادة التفريغ", "Re-transcribe") : tr("فرّغ المحاضرة كلمة بكلمة", "Transcribe verbatim")}</Btn>
+        <Btn variant="outline" onClick={run} disabled={work || busy}>{work ? <LiveTimer active stage={tr("بيفرّغ كلام الدكتور…", "Transcribing…")} /> : tx ? tr("إعادة التفريغ", "Re-transcribe") : tr("فرّغ المحاضرة كلمة بكلمة", "Transcribe verbatim")}</Btn>
         {tx && <><Btn variant="ghost" onClick={() => void navigator.clipboard.writeText(all)}>{tr("نسخ", "Copy")}</Btn><Btn variant="ghost" onClick={download}>{tr("تحميل .txt", "Download .txt")}</Btn></>}
       </div>
+      {prog ? <Progress done={prog.done} total={prog.total} stage={prog.stage} /> : null}
       <ErrorNote error={err} />
       {tx && (
         <>
@@ -255,6 +243,20 @@ function Transcript({ cur, busy, jump, now, onSave }: { cur: Saved; busy: boolea
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+function Progress({ done, total, stage }: { done: number; total: number; stage: string }) {
+  const pct = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  return (
+    <div className="space-y-1">
+      <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+        <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {stage} {total ? `— ${done}/${total} (${pct}%)` : ""}
+      </p>
     </div>
   );
 }

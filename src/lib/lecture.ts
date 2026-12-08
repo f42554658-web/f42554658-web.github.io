@@ -1,6 +1,6 @@
 import { geminiJSON } from "@/lib/gemini";
 import type { Doc } from "@/lib/store";
-import { fmtTime, secOf, type Seg } from "@/lib/dedupe";
+import { cleanSegments, fmtTime, secOf, type Seg } from "@/lib/dedupe";
 
 export { cleanSegments, fmtTime, secOf, type Seg } from "@/lib/dedupe";
 
@@ -62,10 +62,23 @@ export async function chunkAudio(file: File, onProgress?: (done: number, total: 
   return { chunks, duration: buf.duration };
 }
 
+/**
+ * Cheaper, faster models for the bulk transcription. The final analysis pass keeps the default
+ * (heavier) chain, because that is the one that has to understand the lecture.
+ */
+const FAST_MODELS = ["gemini-3.5-flash-lite", "gemini-2.0-flash", "gemini-3.8-flash"];
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const isThrottled = (msg: string) => /429|quota|rate.?limit|resource.?exhausted|too many requests/i.test(msg);
+
+/** How many pieces are transcribed at the same time before the key complains. */
+export const MAX_PARALLEL = 4;
+
 /** Transcribe one chunk. Times come back counted from the start of the chunk. */
 export async function transcribeChunk(chunk: Chunk, opts: { glossary?: string; lang: string }): Promise<Seg[]> {
   const data = await b64(chunk.blob);
   const r = await geminiJSON<{ segments: Seg[] }>({
+    models: FAST_MODELS,
     contents: [
       {
         role: "user",
@@ -87,6 +100,79 @@ Return JSON {"segments":[{"time":"mm:ss","text":"..."}]} and nothing else.`,
     ],
   });
   return (r.segments ?? []).filter((s) => s && typeof s.text === "string" && s.text.trim().length > 0);
+}
+
+/**
+ * Transcribe every piece at the same time (four at a time to start), keep the order by piece index
+ * whatever order they finish in, retry a piece that fails, and slow down rather than fail the whole
+ * lecture when the key starts answering with a rate-limit or quota error.
+ */
+export async function transcribeAll(
+  chunks: Chunk[],
+  doc: Doc | undefined,
+  lang: string,
+  onProgress?: (done: number, total: number) => void,
+): Promise<Seg[]> {
+  const glossary = glossaryFrom(doc);
+  const results: (Seg[] | null)[] = new Array(chunks.length).fill(null);
+  const queue = [...chunks];
+  let running = 0;
+  let done = 0;
+  let parallel = Math.max(1, Math.min(MAX_PARALLEL, chunks.length));
+
+  const one = async (c: Chunk): Promise<Seg[]> => {
+    let attempt = 0;
+    for (;;) {
+      try {
+        return await transcribeChunk(c, { glossary, lang });
+      } catch (e) {
+        attempt += 1;
+        const msg = (e as Error).message || "";
+        if (attempt > 6) throw e;
+        if (isThrottled(msg)) {
+          parallel = Math.max(1, parallel - 1);
+          await sleep(1500 * attempt);
+        } else if (attempt >= 3) {
+          throw e;
+        } else {
+          await sleep(700 * attempt);
+        }
+      }
+    }
+  };
+
+  await new Promise<void>((resolve, reject) => {
+    const pump = () => {
+      if (!queue.length && running === 0) {
+        resolve();
+        return;
+      }
+      while (running < parallel && queue.length) {
+        const c = queue.shift()!;
+        running += 1;
+        one(c)
+          .then((segs) => {
+            results[c.index] = segs;
+            running -= 1;
+            done += 1;
+            onProgress?.(done, chunks.length);
+            pump();
+          })
+          .catch((e) => reject(e as Error));
+      }
+    };
+    pump();
+  });
+
+  const segs: Seg[] = [];
+  results.forEach((part, i) => {
+    const start = chunks[i]?.start ?? 0;
+    for (const s of part ?? []) {
+      const t = secOf(s.time);
+      segs.push({ time: fmtTime(start + (Number.isNaN(t) ? 0 : t)), text: s.text });
+    }
+  });
+  return cleanSegments(segs);
 }
 
 /** Terms the material itself spells, so mis-heard medical words and drug names land on the right spelling. */

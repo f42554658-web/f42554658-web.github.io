@@ -132,6 +132,8 @@ export async function gemini(opts: {
   system?: string;
   json?: boolean;
   key?: string;
+  /** Preferred model order for this call (e.g. a cheaper model for bulk transcription). */
+  models?: string[];
 }): Promise<string> {
   const key = apiKey(opts.key);
   const contents: Content[] =
@@ -139,7 +141,7 @@ export async function gemini(opts: {
   const body: Record<string, unknown> = { contents };
   if (opts.system) body["systemInstruction"] = { parts: [{ text: opts.system }] };
   if (opts.json) body["generationConfig"] = { responseMimeType: "application/json" };
-  return callModels(GEMINI_MODELS, body, key, (data) => {
+  return callModels(opts.models ?? GEMINI_MODELS, body, key, (data) => {
     const text: string =
       data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
     return text ? text : null;
