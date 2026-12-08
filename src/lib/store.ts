@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { detectSection, type Section } from "./classify";
 
 const EVT = "studley-store";
 
@@ -67,6 +68,8 @@ export type Doc = {
   summary?: string;
   questions?: string[];
   subject?: string | undefined;
+  /** Which sitting of the subject this file is: "Sec 3", "محاضرة 4", "2026-03-11". Empty when the name carries no marker. */
+  section?: Section | undefined;
   createdAt: number;
   /** Drive file id, so re-importing the same folder never duplicates a file. */
   driveId?: string;
@@ -118,13 +121,20 @@ export function saneDocs(v: unknown): Doc[] {
   if (!Array.isArray(v)) return [];
   return v
     .filter((d): d is Record<string, unknown> => Boolean(d) && typeof d === "object")
-    .map((d) => ({
-      ...(d as unknown as Doc),
-      id: String(d["id"] ?? ""),
-      title: String(d["title"] ?? ""),
-      pages: Array.isArray(d["pages"]) ? (d["pages"] as string[]).map((x) => String(x ?? "")) : [],
-      questions: Array.isArray(d["questions"]) ? (d["questions"] as string[]).map((x) => String(x ?? "")) : [],
-    }))
+    .map((d) => {
+      const pages = Array.isArray(d["pages"]) ? (d["pages"] as string[]).map((x) => String(x ?? "")) : [];
+      const title = String(d["title"] ?? "");
+      const stored = d["section"] as Section | undefined;
+      const section = stored && stored.kind && stored.label ? stored : detectSection(title, pages[0] ?? "");
+      return {
+        ...(d as unknown as Doc),
+        id: String(d["id"] ?? ""),
+        title,
+        pages,
+        questions: Array.isArray(d["questions"]) ? (d["questions"] as string[]).map((x) => String(x ?? "")) : [],
+        ...(section ? { section } : {}),
+      };
+    })
     .filter((d) => d.id);
 }
 

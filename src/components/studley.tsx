@@ -2,7 +2,8 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Brain, CalendarClock, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, Play, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Target, Languages, KeyRound, Menu, Moon, Sun } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { KEYS, logActivity, SUBJECTS_KEY, useDocs, useLocal } from "@/lib/store";
+import { KEYS, logActivity, readLocal, SUBJECTS_KEY, useDocs, useLocal, writeLocal, type Doc } from "@/lib/store";
+import { docLabel } from "@/lib/classify";
 import { geminiSpeech, speechChunks, speechText } from "@/lib/gemini";
 import { mmss, usePomodoro } from "@/lib/pomodoro";
 import { downloadBackup, restoreBackup } from "@/lib/backup";
@@ -62,11 +63,41 @@ function systemTheme() {
   }
 }
 
+/**
+ * Files imported before sections existed carry no marker in storage. The section is read from the
+ * name (and the first page) on every read anyway; this writes that reading back once, so the field
+ * is really stored and nothing is lost when the name is later edited.
+ */
+function useSectionMigration() {
+  const [docs] = useDocs();
+  useEffect(() => {
+    if (!docs.length) return;
+    const raw = readLocal<Doc[]>(KEYS.docs, []);
+    let changed = false;
+    const next = raw.map((r) => {
+      if (!r || typeof r !== "object") return r;
+      const sane = docs.find((d) => d.id === r.id);
+      if (sane?.section && !(r as Doc).section) {
+        changed = true;
+        return { ...r, section: sane.section };
+      }
+      return r;
+    });
+    if (!changed) return;
+    try {
+      writeLocal(KEYS.docs, next);
+    } catch {
+      // Storage full: the derived section still shows, it just is not persisted.
+    }
+  }, [docs]);
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useI18n();
   const [key, , ready] = useLocal<string>(KEYS.apiKey, "");
   const [theme, setTheme] = useLocal<string>("studley.theme", systemTheme());
   useReadingSize();
+  useSectionMigration();
   const loc = useLocation();
   const onHome = loc.pathname === "/";
   useEffect(() => {
@@ -225,7 +256,7 @@ export function DocPicker({ value, onChange, allowNone }: { value: string; onCha
     <select value={value} onChange={(e) => onChange(e.target.value)} className="w-full min-w-0 max-w-full truncate rounded-xl border border-input bg-card px-3 py-2.5 md:w-80">
       {allowNone ? <option value="">{tr("بدون ملف — من التسجيل لوحده", "No file — from the recording alone")}</option> : null}
       {docs.map((d) => (
-        <option key={d.id} value={d.id}>{d.title}</option>
+        <option key={d.id} value={d.id}>{docLabel(d)}</option>
       ))}
     </select>
   );
@@ -295,7 +326,8 @@ export function DocMultiPicker({ value, onChange, noDoc, onNoDoc }: { value: str
           <label key={d.id} className="flex min-w-0 cursor-pointer items-center gap-2 overflow-hidden rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
             <input type="checkbox" checked={value.includes(d.id)} onChange={() => toggle(d.id)} className="h-4 w-4 shrink-0 accent-[var(--primary)]" />
             <span className="min-w-0 flex-1 truncate">{d.title}</span>
-            {d.subject ? <span className="max-w-[40%] shrink-0 truncate rounded-full bg-secondary px-2 text-[10px] text-secondary-foreground">{d.subject}</span> : null}
+            {d.section ? <span className="max-w-[30%] shrink-0 truncate rounded-full bg-primary/10 px-2 text-[10px] text-primary">{d.section.label}</span> : null}
+            {d.subject ? <span className="max-w-[30%] shrink-0 truncate rounded-full bg-secondary px-2 text-[10px] text-secondary-foreground">{d.subject}</span> : null}
           </label>
         ))}
       </div>

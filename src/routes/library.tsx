@@ -568,9 +568,12 @@ function Library() {
             <div className="flex flex-wrap items-center gap-3 p-4">
               <button className="flex flex-1 items-center gap-3 text-start" onClick={() => setOpen(open === d.id ? null : d.id)}>
                 {d.type === "youtube" ? <Youtube className="h-5 w-5 text-destructive" /> : d.type === "pptx" ? <Presentation className="h-5 w-5 text-accent-foreground" /> : d.type === "images" ? <ImageIcon className="h-5 w-5 text-amber-500" /> : <FileText className="h-5 w-5 text-primary" />}
-                <div>
-                  <div className="font-semibold">{d.title}</div>
-                  <div className="text-xs text-muted-foreground">{d.pages.length} {d.type === "youtube" ? tr("مقطع", "sections") : d.type === "pptx" ? tr("شريحة · PPTX", "slides · PPTX") : d.type === "images" ? tr("صورة", "images") : tr("صفحة", "pages")}</div>
+                <div className="min-w-0">
+                  <div className="break-words font-semibold">{d.title}</div>
+                  <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                    <span>{d.pages.length} {d.type === "youtube" ? tr("مقطع", "sections") : d.type === "pptx" ? tr("شريحة · PPTX", "slides · PPTX") : d.type === "images" ? tr("صورة", "images") : tr("صفحة", "pages")}</span>
+                    {d.section ? <span className="rounded-full bg-secondary px-2 py-0.5 text-secondary-foreground">{d.section.label}</span> : null}
+                  </div>
                 </div>
               </button>
               <select value={d.subject ?? ""} onChange={(e) => setSubject(d.id, e.target.value)} className="rounded-xl border border-input bg-background px-2 py-2 text-sm">

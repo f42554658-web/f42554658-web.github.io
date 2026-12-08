@@ -77,7 +77,8 @@ function Progress() {
   const bySubject = (() => {
     const map = new Map<string, { name: string; docs: number; pages: number; cards: number; mastered: number; quiz: number[]; miss: number; ready: number[] }>();
     for (const r of readiness) {
-      const name = (r.d.subject ?? "").trim() || tr("بدون مادة", "No subject");
+      // A section is its own bucket: Sec 3 and Sec 4 of one subject must not average into each other.
+      const name = [(r.d.subject ?? "").trim(), r.d.section?.label].filter(Boolean).join(" · ") || tr("بدون مادة", "No subject");
       const row = map.get(name) ?? { name, docs: 0, pages: 0, cards: 0, mastered: 0, quiz: [], miss: 0, ready: [] };
       const dc = cards.filter((c) => c.docId === r.d.id);
       row.docs += 1;
@@ -162,7 +163,7 @@ function Progress() {
             {readiness.map(({ d, pct, miss, pages, has }) => (
               <div key={d.id} className="min-w-0 rounded-2xl border border-border p-4">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="min-w-0 truncate font-semibold">{d.title}</span>
+                  <span className="min-w-0 truncate font-semibold">{d.title}{d.section ? <span className="ms-2 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-normal text-secondary-foreground">{d.section.label}</span> : null}</span>
                   <span className={`font-display text-2xl font-bold ${pct >= 75 ? "text-success" : pct >= 45 ? "text-accent-strong" : "text-destructive"}`}>{has ? `${pct}%` : "—"}</span>
                 </div>
                 <div className="h-2.5 w-full max-w-full overflow-hidden rounded-full bg-muted"><div className={`h-full max-w-full rounded-full ${pct >= 75 ? "bg-success" : pct >= 45 ? "bg-accent-strong" : "bg-destructive"}`} style={{ width: `${pct}%` }} /></div>

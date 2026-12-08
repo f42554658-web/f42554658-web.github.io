@@ -10,6 +10,7 @@ import { logForPrompt, trimmed, turnsForPrompt, useAssistantThread, type Logged 
 import { clarifyQuestion, isQuestionAboutWork, resolvedLine, resolveMessage, type Resolution } from "@/lib/resolve";
 import { importYouTube, ytUrlIn } from "@/lib/youtube";
 import { humanFail } from "@/lib/fail";
+import { docsForSection } from "@/lib/classify";
 import { editPlan, type PlanDay } from "@/lib/plan-edit";
 
 /**
@@ -66,7 +67,7 @@ export function Assistant() {
     const plan = readLocal<unknown[]>(KEYS.plan, []);
     const subjects = [...new Set(docs.map((d) => d.subject ?? "").filter(Boolean))];
     return {
-      files: docs.map((d) => ({ id: d.id, title: d.title, subject: d.subject ?? "", pages: d.pages.length, hasSummary: Boolean(d.summary) })),
+      files: docs.map((d) => ({ id: d.id, title: d.title, subject: d.subject ?? "", section: d.section?.label ?? "", pages: d.pages.length, hasSummary: Boolean(d.summary) })),
       cards: cards.length,
       planDays: plan.length,
       subjects,
@@ -88,7 +89,7 @@ WHAT YOU HAVE ACTUALLY DONE IN THIS CONVERSATION:
 ${logForPrompt(thread)}
 
 ${resolvedLine(refRef.current) ? `WHAT HE IS REFERRING TO (worked out from the saved conversation — use it, never mention it): ${resolvedLine(refRef.current)}\n` : ""}The student now said: "${q}". The app will run this action: ${intent}.
-His files: ${JSON.stringify(inventory.files)}
+His files (subject and section are how he tells one sitting of a subject from another): ${JSON.stringify(inventory.files)}
 Subjects: ${JSON.stringify(inventory.subjects)}
 Return JSON {"say":"one short line in Egyptian Arabic describing what will be done","docId":"<one id from the files list, or \\"all\\" for every file>","count":<number of items, 10 if unsure>}.
 Rules: docId must be one of the ids above or the string "all". Resolve references like "الملف اللي فوق" from the conversation and from what you already did. Never claim something was done unless it is in the record above. Never invent an id. ${langHint(lang)}`,
@@ -98,7 +99,9 @@ Rules: docId must be one of the ids above or the string "all". Resolve reference
     const ref = refRef.current;
     const pinnedTitle = ref.kind === "artifact" || ref.kind === "file" ? ref.docTitle : "";
     const pinned = pinnedTitle ? docs.find((d) => d.title === pinnedTitle) : undefined;
-    const chosen = pinned ? [pinned] : wanted ? [wanted] : docs;
+    // "من سكشن 3" names one sitting of a subject; picking by it beats the model's guess.
+    const bySection = docsForSection(q, docs);
+    const chosen = pinned ? [pinned] : bySection.length ? bySection : wanted ? [wanted] : docs;
     return { say: r.say || "", chosen, count: Math.min(30, Math.max(5, r.count ?? 10)) };
   };
 
