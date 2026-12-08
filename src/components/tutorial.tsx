@@ -244,8 +244,9 @@ export function Tutorial() {
         return;
       }
       if (tries <= 0) {
+        // The element is not on this page: show the step without a spotlight and let him read
+        // it. It never moves on by itself — only his tap changes the step.
         setRect(null);
-        next(true);
         return;
       }
       window.setTimeout(() => find(tries - 1), 150);
