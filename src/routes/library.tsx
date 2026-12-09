@@ -437,7 +437,7 @@ function Library() {
   const rowOf = (d: Doc) => (
           <div key={d.id} className="rounded-2xl border border-border bg-card">
             <div className="flex flex-wrap items-center gap-3 p-4">
-              <button className="flex flex-1 items-center gap-3 text-start" onClick={() => setOpen(open === d.id ? null : d.id)}>
+              <button className="flex w-full items-center gap-3 text-start sm:w-auto sm:flex-1" onClick={() => setOpen(open === d.id ? null : d.id)}>
                 {d.type === "youtube" ? <Youtube className="h-5 w-5 text-destructive" /> : d.type === "pptx" ? <Presentation className="h-5 w-5 text-accent-foreground" /> : d.type === "images" ? <ImageIcon className="h-5 w-5 text-amber-500" /> : <FileText className="h-5 w-5 text-primary" />}
                 <div className="min-w-0">
                   <div className="break-words font-semibold">{d.title}</div>
