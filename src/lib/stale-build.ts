@@ -6,18 +6,30 @@
  * new build is broken too.
  */
 const KEY = "studley.reloadedForStaleBuild";
-const COOLDOWN_MS = 60_000;
+// No cooldown between reloads: a deploy must be picked up at once, even when two
+// deploys land a minute apart. The loop guard is per page load (one reload each)
+// plus a hard cap across reloads, so a build that is genuinely broken still stops.
+const WINDOW_MS = 60_000;
+const MAX_RELOADS = 3;
+let reloadedThisLoad = false;
 
 const looksStale = (message: string) =>
   /dynamically imported module|Importing a module script failed|Loading chunk .* failed|Unable to preload CSS/i.test(message);
 
 function reloadOnce(reason: string) {
+  if (reloadedThisLoad) return;
+  reloadedThisLoad = true;
   try {
-    const last = Number(sessionStorage.getItem(KEY) ?? "0");
-    if (Date.now() - last < COOLDOWN_MS) return;
-    sessionStorage.setItem(KEY, String(Date.now()));
+    const now = Date.now();
+    const raw = JSON.parse(sessionStorage.getItem(KEY) ?? "[]") as unknown;
+    const stamps = (Array.isArray(raw) ? raw : []).filter(
+      (at): at is number => typeof at === "number" && now - at < WINDOW_MS,
+    );
+    if (stamps.length >= MAX_RELOADS) return;
+    stamps.push(now);
+    sessionStorage.setItem(KEY, JSON.stringify(stamps));
   } catch {
-    return;
+    /* storage blocked: the per-load guard alone still stops a loop */
   }
   console.warn("[studley] stale build, reloading:", reason);
   location.reload();
