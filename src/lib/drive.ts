@@ -203,10 +203,20 @@ export async function driveToken(): Promise<string> {
 
 export type PickedDriveFile = { id: string; name: string; mimeType: string; resourceKey?: string };
 
-/** Files the app knows how to read. Google Docs/Slides/Sheets are exported as PDF. */
-const SELECTABLE = [
+/**
+ * Files the app knows how to read. Google Docs/Slides are exported as PDF.
+ * Every PowerPoint flavour Drive can hand back is listed: the modern zip formats
+ * and the old binary .ppt, which the app reads itself.
+ */
+const SELECTABLE_TYPES = [
   "application/pdf",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation", // .pptx
+  "application/vnd.openxmlformats-officedocument.presentationml.slideshow", // .ppsx
+  "application/vnd.openxmlformats-officedocument.presentationml.template", // .potx
+  "application/vnd.ms-powerpoint", // .ppt / .pps / .pot
+  "application/vnd.ms-powerpoint.presentation.macroEnabled.12", // .pptm
+  "application/vnd.ms-powerpoint.slideshow.macroEnabled.12", // .ppsm
+  "application/vnd.ms-powerpoint.template.macroEnabled.12", // .potm
   "application/vnd.google-apps.document",
   "application/vnd.google-apps.presentation",
   "application/vnd.google-apps.plaintext",
@@ -216,7 +226,8 @@ const SELECTABLE = [
   "image/jpeg",
   "image/webp",
   "image/heic",
-].join(",");
+];
+const SELECTABLE = SELECTABLE_TYPES.join(",");
 
 /** Opens the Picker and resolves with the chosen files (empty when the user cancels). */
 export async function pickDriveFiles(token: string, locale: string): Promise<PickedDriveFile[]> {
@@ -426,7 +437,7 @@ export async function listDriveFolder(
       for (const f of j?.files ?? []) {
         if (f.mimeType === FOLDER_MIME) {
           if (depth + 1 < maxDepth) await walk(String(f.id), depth + 1);
-        } else if (SELECTABLE.includes(String(f.mimeType))) {
+        } else if (SELECTABLE_TYPES.includes(String(f.mimeType))) {
           files.push({ id: String(f.id), name: String(f.name ?? "file"), mimeType: String(f.mimeType) });
           if (files.length >= limit) break;
         }
