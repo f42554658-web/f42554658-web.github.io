@@ -37,7 +37,7 @@ export function FocusBar() {
   if (idle) return null;
   const pct = 1 - p.left / p.total;
   return (
-    <div className="sticky top-[57px] z-20 border-b border-border bg-secondary/95 backdrop-blur print:hidden">
+    <div className="border-b border-border bg-secondary/95 backdrop-blur print:hidden">
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2 text-secondary-foreground">
         <Timer className="h-4 w-4 shrink-0" />
         <span className="text-xs font-semibold">{p.mode === "focus" ? tr("تركيز", "Focus") : tr("استراحة", "Break")}</span>
@@ -137,19 +137,14 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [onHome]);
   return (
     <div className="min-h-screen overflow-x-clip bg-background text-foreground">
-      <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur print:hidden">
+      {/* The header and the focus timer ride together, so the timer stays put however tall the header gets. */}
+      <div className="sticky top-0 z-40 print:hidden">
+      <header className="border-b border-border bg-background/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl flex-nowrap items-center gap-2 px-3 sm:gap-3 sm:px-4">
           <Link to="/" className="flex shrink-0 items-center gap-2">
             <img src="/icon-192.png" alt="Studley AI" className="h-9 w-9 rounded-full" />
             <span className="hidden font-display text-xl font-bold tracking-tight sm:inline">Studley<span className="text-accent-strong"> AI</span></span>
           </Link>
-          <nav className="ms-4 hidden flex-1 items-center gap-1 lg:flex">
-            {NAV.map((n) => (
-              <Link key={n.to} to={n.to} className="rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground" activeProps={{ className: "bg-muted !text-foreground font-semibold" }}>
-                {t(n.k)}
-              </Link>
-            ))}
-          </nav>
           {online ? null : (
             <span
               className="ms-1 flex shrink-0 items-center gap-1 rounded-full bg-secondary px-1.5 py-1 text-[11px] font-bold text-secondary-foreground sm:ms-2 sm:px-2"
@@ -189,8 +184,17 @@ export function Shell({ children }: { children: ReactNode }) {
             </button>
           </div>
         </div>
+        {/* Links get their own row on wide screens: ten Arabic names never fit beside the logo and the tools. */}
+        <nav className="mx-auto hidden max-w-6xl flex-wrap items-center justify-center gap-1 border-t border-border/70 px-3 pb-2 pt-1 sm:px-4 lg:flex">
+          {NAV.map((n) => (
+            <Link key={n.to} to={n.to} className="shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground" activeProps={{ className: "bg-muted !text-foreground font-semibold" }}>
+              {t(n.k)}
+            </Link>
+          ))}
+        </nav>
       </header>
       <FocusBar />
+      </div>
       <RestoreBar />
 
       <main className="mx-auto w-full max-w-6xl overflow-x-hidden px-4 pb-28 pt-6 sm:px-6 md:max-w-3xl lg:max-w-6xl lg:px-8 lg:pb-10">
