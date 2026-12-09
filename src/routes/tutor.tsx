@@ -925,16 +925,16 @@ ${body}`,
           )}
         </div>
         {sel.length || supSel.length ? (
-          <div className="mb-2 flex flex-wrap gap-2">
+          <div className="mb-2 flex flex-wrap items-center gap-2">
             {sel.map((d) => (
-              <span key={d.id} className="flex max-w-full items-center gap-1 rounded-full border border-border bg-muted px-2 py-1 text-xs">
+              <span key={d.id} className="flex min-w-0 max-w-full items-center gap-1 rounded-full border border-border bg-muted px-2 py-1 text-xs">
                 <FileText className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">{d.title}</span>
                 <button type="button" onClick={() => setIds((p) => p.filter((x) => x !== d.id))} className="shrink-0 text-muted-foreground" title={tr("شيل الملف الأصلي", "Remove original file")}><X className="h-3.5 w-3.5" /></button>
               </span>
             ))}
             {supSel.map((d) => (
-              <span key={d.id} className="flex max-w-full items-center gap-1 rounded-full border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-xs">
+              <span key={d.id} className="flex min-w-0 max-w-full items-center gap-1 rounded-full border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-xs">
                 <FileText className="h-3.5 w-3.5 shrink-0" />
                 <span className="shrink-0 font-semibold text-amber-600 dark:text-amber-400">{tr("مكمل", "Supplement")}:</span>
                 <span className="truncate">{d.title}</span>
