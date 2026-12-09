@@ -11,6 +11,7 @@ import { JobPill } from "@/lib/examstyle";
 import { RestoreBar } from "@/components/restore-bar";
 import { startTour } from "@/components/tutorial";
 import { InstallButton } from "@/components/install";
+import { stripFigureMarkers, type Figure } from "@/lib/wikimedia";
 
 
 
@@ -635,6 +636,33 @@ export function Lightbox({ src, onClose }: { src: string; onClose: () => void })
   );
 }
 
+/** A real picture found for an explanation, with the page and licence it came from. */
+export function FigureCard({ fig }: { fig: Figure }) {
+  const { tr } = useI18n();
+  const [zoom, setZoom] = useState(false);
+  const [broken, setBroken] = useState(false);
+  if (broken) return null;
+  return (
+    <figure className="mt-3 overflow-hidden rounded-2xl border border-border bg-card">
+      <button type="button" onClick={() => setZoom(true)} className="block w-full" title={tr("اضغط للتكبير", "Tap to enlarge")}>
+        <img src={fig.url} alt={fig.title} loading="lazy" onError={() => setBroken(true)} className="max-h-80 w-full bg-muted object-contain" />
+      </button>
+      <figcaption className="space-y-0.5 px-3 py-2 text-xs text-muted-foreground">
+        {fig.title ? <div className="font-semibold text-foreground">{fig.title}</div> : null}
+        <div>
+          {tr("المصدر:", "Source:")}{" "}
+          <a href={fig.page} target="_blank" rel="noreferrer noopener" className="text-primary underline">
+            {fig.sourceName}
+          </a>
+          {fig.author ? <> · {fig.author}</> : null}
+          {fig.license ? <> · {fig.licenseUrl ? <a href={fig.licenseUrl} target="_blank" rel="noreferrer noopener" className="text-primary underline">{fig.license}</a> : fig.license}</> : null}
+        </div>
+      </figcaption>
+      {zoom ? <Lightbox src={fig.url} onClose={() => setZoom(false)} /> : null}
+    </figure>
+  );
+}
+
 export function MicButton({ onText, disabled }: { onText: (t: string) => void; disabled?: boolean }) {
   const { tr, lang } = useI18n();
   const [on, setOn] = useState(false);
@@ -815,7 +843,7 @@ export function texToText(m: string): string {
 }
 /** Normalise AI text: unify page citations and turn LaTeX into readable text. */
 export function cleanAi(t: string): string {
-  return t
+  return stripFigureMarkers(t)
     .replace(/\[\s*(?:Page|page|p\.?|P|ص|صفحة)\s*(\d+)\s*\]/g, "(p. $1)")
     .replace(/\$\$([\s\S]+?)\$\$/g, (_, m: string) => texToText(m))
     .replace(/\\\[([\s\S]+?)\\\]/g, (_, m: string) => texToText(m))

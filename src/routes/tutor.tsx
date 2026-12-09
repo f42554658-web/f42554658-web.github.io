@@ -1,12 +1,13 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Mic, MicOff, Printer, Send, Sparkles, Trash2, X } from "lucide-react";
-import { Btn, DocMultiPicker, ErrorNote, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, describeSpeechError, speakOut, stopSpeakOut, unlockAudio } from "@/components/studley";
+import { Btn, DocMultiPicker, ErrorNote, FigureCard, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, describeSpeechError, speakOut, stopSpeakOut, unlockAudio } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { clarifyQuestion, resolvedLine, resolveMessage } from "@/lib/resolve";
 import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc } from "@/lib/store";
 import { getDocImages, type DocImage } from "@/lib/docimages";
 import { geminiStream, geminiJSON, langHint } from "@/lib/gemini";
+import { findFigure, parseFigure } from "@/lib/wikimedia";
 import { retrievePassages, type Passage } from "@/lib/retrieve";
 import { docLabel, docsForSection, sectionInText } from "@/lib/classify";
 import { meta } from "@/lib/meta";
@@ -258,6 +259,12 @@ HARD RULES
 5. If the question is about the subject but the excerpts only cover part of the file, say which pages you can see and that the rest of the file may hold the answer.
 ${resolvedLine(ref) ? `WHAT HIS MESSAGE REFERS TO (worked out from this chat — use it, never mention it): ${resolvedLine(ref)}\n` : ""}CONVERSATION: this is one continuous conversation with the same student. A short follow-up («وكمان؟», «ليه؟», «اشرحها تاني», «اللي فوق») refers to what you just said, so continue from there under the same rules and the same file grounding instead of starting fresh.
 STYLE (keep it exam-focused): explain step by step from simple to deeper; **bold** every key term; ==highlight== critical exam points; ## headings and bullets; markdown tables for any comparison; end with one short check-for-understanding question.
+PICTURES: a real picture from Wikipedia or Wikimedia Commons is added under your answer for you, so you never describe a picture you cannot see. Add it only when seeing the thing is what makes the explanation land: anatomy, a structure, a specimen, a process with steps, a shape comparison. When that is the case, end your whole answer with exactly one line, on its own:
+[[صورة: وصف قصير بالعربي | standard English scientific name]]
+- The part after | is the search term, so use the standard scientific name a textbook index would use (liver lobule histology, rumen stomach cow, nephron diagram), not a whole sentence.
+- Never add it for a definition, a rule, a calculation, a list, or anything the words already settle. At most one line per answer.
+- Never mention the line, the picture or the search in your text, and never claim a picture is shown.
+- If no picture is needed, add nothing.
 ${scope}
 ${langHint(lang)}
 
@@ -271,7 +278,22 @@ ${body}`,
           ],
         })),
       }, (full) => setMsgs([...next, { role: "model", text: full, ...(sources ? { sources } : {}) }]));
+      const asked = parseFigure(reply);
       setMsgs([...next, { role: "model", text: reply, ...(sources ? { sources } : {}) }]);
+      if (asked) {
+        // A real picture from an open source, when one clearly matches this explanation.
+        // Nothing is shown when nothing matches: words only, never a random picture.
+        void findFigure(asked)
+          .then((figure) => {
+            if (!figure) return;
+            setMsgs((cur) => {
+              const last = cur[cur.length - 1];
+              if (!last || last.role !== "model" || last.text !== reply) return cur;
+              return [...cur.slice(0, -1), { ...last, figure }];
+            });
+          })
+          .catch(() => {});
+      }
     } catch (e) {
       setErr((e as Error).message);
       // Put the question back so one tap retries it, instead of retyping from memory.
@@ -596,6 +618,7 @@ ${body}`,
                 <Md text={m.text} />
                 {m.sources?.length ? <div className="mt-1 text-xs text-muted-foreground">{tr("من ملفاتك:", "From your files:")} {m.sources.join(" · ")}</div> : null}
                 <MsgSlides doc={sel.length === 1 ? sel[0] : undefined} text={m.text} />
+                {m.figure ? <FigureCard fig={m.figure} /> : null}
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <SpeakButton text={m.text} />
                   <ReadingSize />

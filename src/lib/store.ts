@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { detectSection, type Section } from "./classify";
+import type { Figure } from "./wikimedia";
 
 const EVT = "studley-store";
 
@@ -95,7 +96,7 @@ export type Card = {
 
 
 export type ChatImage = { dataUrl: string; mimeType: string };
-export type ChatMsg = { role: "user" | "model"; text: string; images?: ChatImage[]; sources?: string[] };
+export type ChatMsg = { role: "user" | "model"; text: string; images?: ChatImage[]; sources?: string[]; figure?: Figure };
 
 export type QuizResult = { id: string; docId: string; docTitle: string; date: number; right: number; total: number };
 
