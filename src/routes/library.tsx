@@ -122,7 +122,8 @@ function Library() {
       pages = await ocrImages(imgs, lang, (i, n) => setProg(tr(`قراءة الصفحات ${i}/${n}…`, `Reading pages ${i}/${n}…`)));
     }
     if (!pages.join("").trim()) throw new Error(tr("لم أستطع قراءة أي نص من الملف.", "Couldn't read any text from the file."));
-    return { id: uid(), title: name, type: deck ? "pptx" : "pdf", pages, createdAt: Date.now() };
+    const ext = f.name.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase();
+    return { id: uid(), title: name, type: deck ? "pptx" : "pdf", pages, createdAt: Date.now(), ...(ext ? { ext } : {}) };
   };
 
   /**
@@ -441,7 +442,7 @@ function Library() {
                 <div className="min-w-0">
                   <div className="break-words font-semibold">{d.title}</div>
                   <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                    <span>{d.pages.length} {d.type === "youtube" ? tr("مقطع", "sections") : d.type === "pptx" ? tr("شريحة · PowerPoint", "slides · PowerPoint") : d.type === "images" ? tr("صورة", "images") : tr("صفحة", "pages")}</span>
+                    <span>{d.pages.length} {d.type === "youtube" ? tr("مقطع", "sections") : d.type === "pptx" ? `${tr("شريحة", "slides")} · ${(d.ext ?? "pptx").toUpperCase()}` : d.type === "images" ? tr("صورة", "images") : tr("صفحة", "pages")}</span>
                     {d.section ? <span className="rounded-full bg-secondary px-2 py-0.5 text-secondary-foreground">{d.section.label}</span> : null}
                   </div>
                 </div>

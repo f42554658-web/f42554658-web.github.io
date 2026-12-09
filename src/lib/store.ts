@@ -74,6 +74,8 @@ export type Doc = {
   createdAt: number;
   /** Drive file id, so re-importing the same folder never duplicates a file. */
   driveId?: string;
+  /** The extension the file came in as (ppt, pptx, pdf…), so a row can say which format it is. */
+  ext?: string;
 };
 
 
