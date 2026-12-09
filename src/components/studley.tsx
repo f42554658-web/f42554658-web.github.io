@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Brain, CalendarClock, ChevronRight, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, Play, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Target, Languages, KeyRound, Menu, Moon, Sun, HelpCircle } from "lucide-react";
+import { BookOpen, Brain, CalendarClock, ChevronRight, Download, FolderOpen, GraduationCap, Layers, ListChecks, Loader2, Mic, MicOff, Network, Pause, Play, RotateCcw, Save, Timer, TrendingUp, Upload, Volume2, Target, Languages, KeyRound, Menu, Moon, Sun, HelpCircle, WifiOff } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, logActivity, readLocal, SUBJECTS_KEY, useDocs, useLocal, writeLocal, type Doc } from "@/lib/store";
 import { docLabel, groupDocs } from "@/lib/classify";
@@ -136,7 +136,7 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => clearInterval(id);
   }, [onHome]);
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen overflow-x-clip bg-background text-foreground">
       <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur print:hidden">
         <div className="mx-auto flex h-14 max-w-6xl flex-nowrap items-center gap-2 px-3 sm:gap-3 sm:px-4">
           <Link to="/" className="flex shrink-0 items-center gap-2">
@@ -152,10 +152,12 @@ export function Shell({ children }: { children: ReactNode }) {
           </nav>
           {online ? null : (
             <span
-              className="ms-2 shrink-0 rounded-full bg-secondary px-2 py-1 text-[11px] font-bold text-secondary-foreground"
+              className="ms-1 flex shrink-0 items-center gap-1 rounded-full bg-secondary px-1.5 py-1 text-[11px] font-bold text-secondary-foreground sm:ms-2 sm:px-2"
               title={lang === "ar" ? "محاضراتك المحفوظة تفتح من غير نت" : "Your saved lectures open without a network"}
+              aria-label={lang === "ar" ? "أوفلاين" : "Offline"}
             >
-              {lang === "ar" ? "أوفلاين" : "Offline"}
+              <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{lang === "ar" ? "أوفلاين" : "Offline"}</span>
             </span>
           )}
           <div className="ms-auto flex min-w-0 flex-nowrap items-center gap-2">
@@ -182,8 +184,8 @@ export function Shell({ children }: { children: ReactNode }) {
             >
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
-            <button onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-muted">
-              <Languages className="h-4 w-4" /> {lang === "ar" ? "EN" : "عربي"}
+            <button onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="flex shrink-0 items-center gap-1 rounded-lg border border-border px-2 py-1.5 text-sm hover:bg-muted sm:px-3">
+              <Languages className="hidden h-4 w-4 sm:block" /> {lang === "ar" ? "EN" : "عربي"}
             </button>
           </div>
         </div>
@@ -219,7 +221,7 @@ function PalettePick() {
     document.documentElement.dataset["palette"] = p;
   }, [p]);
   return (
-    <select value={p} onChange={(e) => setP(e.target.value)} title={lang === "ar" ? "نظام ألوان الشرح" : "Text color scheme"} className="w-[5.5rem] rounded-lg border border-border bg-background px-1 py-1.5 text-xs text-emph font-bold">
+    <select value={p} onChange={(e) => setP(e.target.value)} title={lang === "ar" ? "نظام ألوان الشرح" : "Text color scheme"} className="w-9 shrink-0 rounded-lg border border-border bg-background px-0 py-1.5 text-center text-xs text-emph font-bold sm:w-[5.5rem] sm:px-1">
       {PALETTES.map(([id, ar, en]) => (
         <option key={id} value={id}>{lang === "ar" ? ar : en}</option>
       ))}

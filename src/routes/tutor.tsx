@@ -1,13 +1,14 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Mic, MicOff, Printer, Send, Sparkles, Trash2, X } from "lucide-react";
+import { useOnline } from "@/lib/use-online";
 import { Btn, DocMultiPicker, ErrorNote, FigureCard, FileFigureCard, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, describeSpeechError, speakOut, stopSpeakOut, unlockAudio } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { clarifyQuestion, resolvedLine, resolveMessage } from "@/lib/resolve";
 import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc, type Picture } from "@/lib/store";
 import { getDocImages, type DocImage } from "@/lib/docimages";
 import { geminiStream, geminiJSON, langHint } from "@/lib/gemini";
-import { findFigure, splitAnswer, type Figure } from "@/lib/wikimedia";
+import { addCitationPictures, findFigure, markerPage, splitAnswer, type Figure } from "@/lib/wikimedia";
 import { retrievePassages, type Passage } from "@/lib/retrieve";
 import { docLabel, docsForSection, sectionInText } from "@/lib/classify";
 import { meta } from "@/lib/meta";
@@ -107,18 +108,21 @@ function pageNear(text: string, at: number): number | undefined {
 }
 
 /**
- * The pictures that go inside an answer, one per marker, in order. His own file
- * wins when the answer cites a page that has a picture: that is what the exam
- * asks about. An open-source picture stands in only when his file has nothing.
- * No marker, no picture; nothing found, nothing shown.
+ * The pictures that go inside an answer. His own file wins: every page the answer cites gets
+ * that page's picture right after the paragraph that cites it, so several pictures can appear
+ * in one explanation. An open-source picture stands in only where the tutor asked for one and
+ * his file has nothing for it. Never the same picture twice, and nothing when nothing matches.
  */
-async function resolvePictures(answer: string, docs: Doc[]): Promise<(Picture | null)[]> {
-  const { markers } = splitAnswer(answer);
-  if (!markers.length) return [];
+async function resolvePictures(answer: string, docs: Doc[]): Promise<{ text: string; pictures: (Picture | null)[] }> {
+  const text = docs.length ? addCitationPictures(answer) : answer;
+  const { markers } = splitAnswer(text);
+  if (!markers.length) return { text: answer, pictures: [] };
   const used = new Set<string>();
   const out: (Picture | null)[] = [];
   for (const mk of markers) {
-    const page = pageNear(answer, mk.at);
+    // A marker the app wrote for one page of his file: only that page will do.
+    const asked = markerPage(mk);
+    const page = asked ?? pageNear(text, mk.at);
     let pic: Picture | null = null;
     if (docs.length && page) {
       for (const d of docs) {
@@ -131,7 +135,7 @@ async function resolvePictures(answer: string, docs: Doc[]): Promise<(Picture | 
         }
       }
     }
-    if (!pic) {
+    if (!pic && !asked) {
       const fig = await findFigure(mk).catch(() => null);
       if (fig && !used.has(fig.url)) {
         used.add(fig.url);
@@ -140,7 +144,7 @@ async function resolvePictures(answer: string, docs: Doc[]): Promise<(Picture | 
     }
     out.push(pic);
   }
-  return out;
+  return { text, pictures: out };
 }
 
 function Tutor() {
@@ -159,6 +163,7 @@ function Tutor() {
   const imageInput = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const online = useOnline();
   const [intent, setIntent] = useState<(typeof INTENTS)[number] | null>(null);
   const [cards, setCards] = useState<SummaryCards | null>(null);
   const [cardsBusy, setCardsBusy] = useState(false);
@@ -201,6 +206,16 @@ function Tutor() {
 
   const switching = useRef(false);
   const send = async (override?: string) => {
+    // Everything already on the device keeps working; an answer needs the network.
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setErr(
+        tr(
+          "مفيش نت — المدرس الذكي محتاج اتصال عشان يجاوب. باقي التطبيق شغال باللي محمّل عندك.",
+          "No internet — the tutor needs a connection to answer. The rest of the app works with what is already loaded.",
+        ),
+      );
+      return;
+    }
     const q = (override ?? input).trim();
     const userText = q || tr("اشرح محتوى الصورة المرفقة.", "Explain the attached image.");
     // "سكشن 4" / "محاضرة 4" names one sitting of a subject. Pick it the way the assistant does:
@@ -337,12 +352,12 @@ ${body}`,
       // Pictures inside the answer, each where the tutor asked for it: the page he is
       // studying first, an open source second. Nothing is shown when nothing matches.
       void resolvePictures(reply, sel)
-        .then((pictures) => {
+        .then(({ text, pictures }) => {
           if (!pictures.some(Boolean)) return;
           setMsgs((cur) => {
             const last = cur[cur.length - 1];
             if (!last || last.role !== "model" || last.text !== reply) return cur;
-            return [...cur.slice(0, -1), { ...last, pictures }];
+            return [...cur.slice(0, -1), { ...last, text, pictures }];
           });
         })
         .catch(() => {});
@@ -812,6 +827,14 @@ ${body}`,
             <span className="text-xs text-muted-foreground">{tr("تسأل بصوتك وتسمع الرد، من غير ما تلمس الشاشة.", "Ask with your voice and hear the answer without touching the screen.")}</span>
           )}
         </div>
+        {!online ? (
+          <p className="mb-2 rounded-xl bg-accent px-3 py-1.5 text-xs font-semibold text-accent-foreground">
+            {tr(
+              "مفيش نت — المدرس الذكي محتاج اتصال عشان يجاوب. الشرح المحفوظ فوق شغال عادي.",
+              "No internet — the tutor needs a connection to answer. The explanations above still work.",
+            )}
+          </p>
+        ) : null}
         <div className="flex min-w-0 flex-wrap items-end gap-2">
         <input ref={imageInput} type="file" accept="image/*" multiple className="sr-only" onChange={(event) => void addImages(event.currentTarget.files)} />
         <textarea
@@ -831,7 +854,7 @@ ${body}`,
         />
         <Btn variant="outline" onClick={() => imageInput.current?.click()} disabled={imageBusy || images.length >= 4} className="h-auto shrink-0 px-3" title={tr("إرفاق صورة", "Attach image")}><ImagePlus className="h-5 w-5" /></Btn>
         <MicButton onText={setInput} disabled={busy} />
-        <Btn onClick={() => send()} disabled={busy || imageBusy || ((!sel.length && !noDoc && !images.length) || (!input.trim() && !images.length))} className="h-auto shrink-0 px-4"><Send className="h-5 w-5 rtl:-scale-x-100" /></Btn>
+        <Btn onClick={() => send()} disabled={busy || imageBusy || !online || ((!sel.length && !noDoc && !images.length) || (!input.trim() && !images.length))} className="h-auto shrink-0 px-4"><Send className="h-5 w-5 rtl:-scale-x-100" /></Btn>
         </div>
         {imageBusy ? <p className="mt-1 text-xs text-muted-foreground">{tr("يتم تجهيز الصور على جهازك…", "Preparing images on your device…")}</p> : null}
       </div>

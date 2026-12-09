@@ -188,3 +188,13 @@
 /* While the Drive folder sheet is open it owns the whole screen, so the bottom
    tab bar must not cover its import button. */
 body.folder-sheet-open [data-bottom-nav] { display: none !important; }
+
+/* A phone must never slide sideways: one wide row inside the header used to make the whole
+   page scroll horizontally in RTL, which cut the right edge and left an empty strip on the left. */
+@layer base {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+}

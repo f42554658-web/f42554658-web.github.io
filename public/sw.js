@@ -2,7 +2,7 @@
 // - Claims the open page the moment it activates, so a new deploy takes over at once.
 // - Asks the network first for the HTML shell, so a new build is picked up on the first load.
 // - Serves the hashed build assets from cache, which is what makes the app work offline.
-const VERSION = "v8";
+const VERSION = "v9";
 const SHELL = `shell-${VERSION}`;
 const ASSETS = `assets-${VERSION}`;
 
@@ -13,6 +13,16 @@ self.addEventListener("install", (event) => {
       // A failed fetch here must not block the install: the app may be installed while offline.
       try {
         await cache.add(new Request("/index.html", { cache: "reload" }));
+      } catch {
+        /* offline install */
+      }
+      // Every file the build produced, listed by the deploy: the whole app then opens with
+      // no network, not just the page he happened to visit.
+      try {
+        const res = await fetch("/asset-manifest.json", { cache: "reload" });
+        const list = res.ok ? await res.json() : [];
+        const assets = await caches.open(ASSETS);
+        await Promise.all(list.map((url) => assets.add(url).catch(() => undefined)));
       } catch {
         /* offline install */
       }

@@ -42,6 +42,26 @@ jobs:
           cp site/index.html site/404.html
           touch site/.nojekyll
 
+      - name: List the built files for offline use
+        run: |
+          cd site
+          node -e '
+          const fs = require("fs"), path = require("path");
+          const out = [];
+          (function walk(dir) {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const file = path.join(dir, entry.name);
+              if (entry.isDirectory()) walk(file);
+              else out.push("/" + file.split(path.sep).join("/"));
+            }
+          })("assets");
+          for (const name of ["icon-192.png", "icon-512.png", "apple-touch-icon.png", "favicon.png", "badge.png", "manifest.webmanifest"]) {
+            if (fs.existsSync(name)) out.push("/" + name);
+          }
+          fs.writeFileSync("asset-manifest.json", JSON.stringify(out));
+          console.log("offline manifest:", out.length, "files");
+          '
+
       - uses: actions/configure-pages@v5
         with:
           enablement: true

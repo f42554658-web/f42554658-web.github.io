@@ -43,6 +43,57 @@ export function parseFigure(text: string): { ar?: string; en?: string } | null {
   return { ...(ar ? { ar } : {}), ...(en ? { en } : {}) };
 }
 
+const PAGE_ONLY = /^(?:صفحة|ص)\s*(\d{1,3})$/;
+
+/** A marker the app itself wrote to point at one page of his own file. */
+export function markerPage(mk: { ar?: string; en?: string }): number | undefined {
+  const m = PAGE_ONLY.exec((mk.ar ?? "").trim());
+  return m ? Number(m[1] ?? "") : undefined;
+}
+
+const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+const toNumber = (raw: string) => Number([...raw].map((d) => (AR_DIGITS.includes(d) ? String(AR_DIGITS.indexOf(d)) : d)).join(""));
+
+/** Pages the answer cites, in order of first mention. «شخص 3» is not a page citation. */
+export function citedPages(text: string): { page: number; at: number }[] {
+  const out: { page: number; at: number }[] = [];
+  const seen = new Set<number>();
+  const re = /(?:صفحة|ص)\s*\(?\s*([0-9٠-٩]{1,3})/g;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    if (/[\u0621-\u064A]/.test(text[m.index - 1] ?? "")) continue;
+    const page = toNumber(m[1] ?? "");
+    if (!page || seen.has(page)) continue;
+    seen.add(page);
+    out.push({ page, at: m.index });
+  }
+  return out;
+}
+
+/**
+ * His own file's pages get their pictures even when the tutor asked for none: every page the
+ * answer cites earns a picture right after the paragraph that cites it, up to `limit` in all.
+ * A marker the model already wrote nearby is left alone, so nothing is shown twice.
+ */
+export function addCitationPictures(text: string, limit = 3): string {
+  const existing = splitAnswer(text).markers;
+  const room = limit - existing.length;
+  if (room <= 0) return text;
+  const taken = existing.map((mk) => mk.at);
+  const picks = citedPages(text)
+    .filter((c) => !taken.some((at) => at >= c.at && at <= c.at + 400))
+    .slice(0, room);
+  if (!picks.length) return text;
+  const inserts = picks
+    .map(({ page, at }) => {
+      const para = text.indexOf("\n\n", at);
+      return { pos: para === -1 ? text.length : para, marker: `\n\n[[صورة: صفحة ${page}]]\n\n` };
+    })
+    .sort((a, b) => b.pos - a.pos);
+  let out = text;
+  for (const ins of inserts) out = out.slice(0, ins.pos) + ins.marker + out.slice(ins.pos);
+  return out;
+}
+
 /** Where each picture marker sits in the answer, so a picture can go right there. */
 export function splitAnswer(text: string): { texts: string[]; markers: { ar?: string; en?: string; at: number }[] } {
   const re = new RegExp(MARK_ALL.source, "gi");

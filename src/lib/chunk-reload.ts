@@ -5,18 +5,29 @@
  * genuinely broken build cannot put the app in a reload loop.
  */
 const KEY = "studley.chunkReloadAt";
+// No cooldown: a deploy must be picked up at once, even when two deploys land a minute apart.
+// The loop guard is one reload per page load plus a hard cap across reloads.
 const WINDOW_MS = 60_000;
+const MAX_RELOADS = 3;
+let reloadedThisLoad = false;
 
 const isChunkError = (text: string) =>
   /dynamically imported module|Importing a module script failed|Loading chunk|ChunkLoadError|Failed to fetch/i.test(text);
 
 function reloadOnce(): boolean {
+  if (reloadedThisLoad) return false;
+  reloadedThisLoad = true;
   try {
-    const last = Number(sessionStorage.getItem(KEY) ?? "0");
-    if (Number.isFinite(last) && last && Date.now() - last < WINDOW_MS) return false;
-    sessionStorage.setItem(KEY, String(Date.now()));
+    const now = Date.now();
+    const prev = JSON.parse(sessionStorage.getItem(KEY) ?? "[]") as unknown;
+    const stamps = (Array.isArray(prev) ? prev : []).filter(
+      (at): at is number => typeof at === "number" && now - at < WINDOW_MS,
+    );
+    if (stamps.length >= MAX_RELOADS) return false;
+    stamps.push(now);
+    sessionStorage.setItem(KEY, JSON.stringify(stamps));
   } catch {
-    return false;
+    /* private mode: the per-load guard alone still stops a loop */
   }
   location.reload();
   return true;
@@ -37,12 +48,4 @@ export function installChunkReload() {
   window.addEventListener("error", (e) => {
     if (isChunkError(String((e as ErrorEvent).message ?? ""))) reloadOnce();
   });
-  // A page that loaded cleanly clears the flag, so the next deploy can reload it again.
-  window.setTimeout(() => {
-    try {
-      sessionStorage.removeItem(KEY);
-    } catch {
-      /* private mode */
-    }
-  }, 10_000);
 }
