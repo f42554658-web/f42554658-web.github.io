@@ -13,8 +13,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { I18nProvider, useI18n } from "../lib/i18n";
-import { useOnline } from "../lib/use-online";
+import { I18nProvider } from "../lib/i18n";
 import { Shell } from "../components/studley";
 import { Assistant } from "../components/assistant";
 import { registerOffline } from "../lib/sw-register";
@@ -138,24 +137,6 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
-/** Says what still works with no connection, instead of leaving a half-drawn page. */
-function OfflineBar() {
-  const online = useOnline();
-  const { tr } = useI18n();
-  if (online) return null;
-  return (
-    <div
-      role="status"
-      className="sticky top-0 z-40 border-b border-border bg-accent px-3 py-1.5 text-center text-[11px] font-semibold leading-snug text-accent-foreground"
-    >
-      {tr(
-        "مفيش نت: المكتبة والبطاقات والأسئلة والشرح المحفوظ شغالين من جهازك. المدرس الذكي والتوليد محتاجين اتصال.",
-        "No internet: your library, cards, quizzes and saved explanations work from your device. The tutor and anything generated need a connection.",
-      )}
-    </div>
-  );
-}
-
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const pathname = useRouterState({ select: (st) => st.location.pathname });
@@ -171,7 +152,6 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <I18nProvider>
         <Shell>
-          <OfflineBar />
           <Assistant />
           <PanelBoundary key="tour">
             <Tutorial />
