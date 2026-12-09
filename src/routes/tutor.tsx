@@ -15,6 +15,8 @@ import { meta } from "@/lib/meta";
 import { buildDoc, keepOriginal } from "@/lib/ingest";
 
 const NO_DOC_KEY = "studley.noDoc";
+/** Which extra files each chat thread carries, by chat key. */
+const SUPP_KEY = "studley.supplements";
 
 /** "file — ص 2، 5" per file, for the sources line under an answer. */
 function sourceLabel(picked: Passage[]) {
@@ -152,10 +154,14 @@ function Tutor() {
   const { t, tr, lang } = useI18n();
   const nav = useNavigate();
   const [ids, setIds] = useState<string[]>([]);
+  /** ملف مكمل: extra material attached to this conversation, never a replacement for the original. */
+  const [sup, setSup] = useState<string[]>([]);
   // "بدون ملف": he chose to ask without a file, so answers are general knowledge and say so.
   const [noDoc, setNoDoc] = useLocal<boolean>(NO_DOC_KEY, false);
   const [docs, setDocs] = useDocs();
   const sel = useMemo(() => docs.filter((d) => ids.includes(d.id)), [docs, ids]);
+  /** The supplementary files: linked to this chat, kept apart from the original file(s) above. */
+  const supSel = useMemo(() => docs.filter((d) => sup.includes(d.id) && !ids.includes(d.id)), [docs, sup, ids]);
   const key = useMemo(() => [...ids].sort().join("+") || "none", [ids]);
   const [msgs, setMsgs] = useLocal<ChatMsg[]>(KEYS.chat(key), []);
   const [input, setInput] = useState("");
@@ -166,6 +172,16 @@ function Tutor() {
   /** A lecture dropped into the chat: read with the library's own reader, then asked about here. */
   const [docBusy, setDocBusy] = useState<string | null>(null);
   const [docErr, setDocErr] = useState<string | null>(null);
+  useEffect(() => {
+    const all = readLocal<Record<string, string[]>>(SUPP_KEY, {});
+    setSup(all[key] ?? []);
+  }, [key]);
+  const saveSup = (next: string[]) => {
+    const clean = [...new Set(next)];
+    setSup(clean);
+    const all = readLocal<Record<string, string[]>>(SUPP_KEY, {});
+    writeLocal(SUPP_KEY, { ...all, [key]: clean });
+  };
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [intent, setIntent] = useState<(typeof INTENTS)[number] | null>(null);
@@ -311,7 +327,19 @@ function Tutor() {
       : retrieved?.matched
         ? retrieved.text
         : many ? multiContext(sel, 300000) : docContext(sel[0]!, 200000);
-    const sources = retrieved?.picked.length ? sourceLabel(retrieved.picked) : undefined;
+    // The supplement is read the same way, but every file in it is titled «مكمل: …» so each page it
+    // contributes keeps that marker in the heading, in the citation and in the sources line.
+    const supDocs = supSel.map((d) => ({ ...d, title: `${tr("مكمل", "Supplement")}: ${d.title}` }));
+    const supRetrieved = supDocs.length ? retrievePassages(supDocs.map((d) => ({ id: d.id, title: d.title, pages: d.pages })), userText, 30000) : null;
+    const supBody = !supDocs.length
+      ? ""
+      : supRetrieved?.matched
+        ? supRetrieved.text
+        : multiContext(supDocs, 60000);
+    const sources = [
+      ...(retrieved?.picked.length ? sourceLabel(retrieved.picked) : []),
+      ...(supRetrieved?.picked.length ? sourceLabel(supRetrieved.picked) : []),
+    ];
     const scope = general
       ? `NO COURSE FILE IS SELECTED for this chat. Answer as a normal tutor, from general knowledge. Open every answer with one short line saying plainly that this is general knowledge and not from his files (Arabic: «ده كلام عام، مش من ملفاتك»). In this mode: never cite a page, never invent a page number, never say a claim came from his lecture, and never use «مش موجود في الملف» — that sentence belongs to file mode only. If he wants an answer tied to his own material, tell him in one line to pick the file in the picker above.`
       : !sel.length
@@ -366,6 +394,14 @@ Put a picture where it belongs: on its own line, immediately after the paragraph
 - Never write the same picture twice, and never mention the line, the picture or the search in your text.
 - If no picture is needed, add nothing.
 ${scope}
+${supBody ? `SUPPLEMENT FILE (ملف مكمل): the material below is NOT the student's original file. It is extra material he attached to this same conversation to fill gaps. Rules for it:
+- The original excerpts above are the base of the answer: explain them first, in their own words, and cite them as (ص N) exactly as usual.
+- Use the supplement only to complete what the original leaves out. When it holds a fact the original does not, say plainly that the original file does not cover it and the supplement does.
+- Every claim taken from the supplement must carry its own citation, written exactly as (مكمل · ص N), with the page number from its heading. Never drop that marker, and never present supplement material as if it came from the original file.
+- When the original and the supplement disagree, say so plainly instead of blending them.
+
+SUPPLEMENT EXCERPTS:
+${supBody}` : ""}
 ${langHint(lang)}
 
 EXCERPTS:
@@ -415,8 +451,17 @@ ${body}`,
       const d = await buildDoc(f, { lang, tr, setProg: setDocBusy });
       setDocs((p) => [d, ...p]);
       void keepOriginal(d.id, f);
-      setIds((p) => [...new Set([...p, d.id])]);
-      setNoDoc(false);
+      if (ids.length) {
+        // This chat already stands on its own file: the new one is a supplement beside it, and the
+        // thread — its messages and its link to the original — stays exactly as it is.
+        saveSup([...sup, d.id]);
+      } else {
+        // No original yet, so this file is the base. What was already written here comes along.
+        const carry = readLocal<ChatMsg[]>(KEYS.chat("none"), []);
+        if (carry.length && !readLocal<ChatMsg[]>(KEYS.chat(d.id), []).length) writeLocal(KEYS.chat(d.id), carry);
+        setIds([d.id]);
+        setNoDoc(false);
+      }
     } catch (e) {
       setDocErr((e as Error).message);
     } finally {
@@ -879,13 +924,21 @@ ${body}`,
             <span className="text-xs text-muted-foreground">{tr("تسأل بصوتك وتسمع الرد، من غير ما تلمس الشاشة.", "Ask with your voice and hear the answer without touching the screen.")}</span>
           )}
         </div>
-        {sel.length ? (
+        {sel.length || supSel.length ? (
           <div className="mb-2 flex flex-wrap gap-2">
             {sel.map((d) => (
               <span key={d.id} className="flex max-w-full items-center gap-1 rounded-full border border-border bg-muted px-2 py-1 text-xs">
                 <FileText className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">{d.title}</span>
-                <button type="button" onClick={() => setIds((p) => p.filter((x) => x !== d.id))} className="shrink-0 text-muted-foreground" title={tr("شيل الملف", "Remove file")}><X className="h-3.5 w-3.5" /></button>
+                <button type="button" onClick={() => setIds((p) => p.filter((x) => x !== d.id))} className="shrink-0 text-muted-foreground" title={tr("شيل الملف الأصلي", "Remove original file")}><X className="h-3.5 w-3.5" /></button>
+              </span>
+            ))}
+            {supSel.map((d) => (
+              <span key={d.id} className="flex max-w-full items-center gap-1 rounded-full border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-xs">
+                <FileText className="h-3.5 w-3.5 shrink-0" />
+                <span className="shrink-0 font-semibold text-amber-600 dark:text-amber-400">{tr("مكمل", "Supplement")}:</span>
+                <span className="truncate">{d.title}</span>
+                <button type="button" onClick={() => saveSup(sup.filter((x) => x !== d.id))} className="shrink-0 text-muted-foreground" title={tr("شيل الملف المكمل", "Remove supplement")}><X className="h-3.5 w-3.5" /></button>
               </span>
             ))}
           </div>
