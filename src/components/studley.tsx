@@ -187,7 +187,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {/* Links get their own row on wide screens: ten Arabic names never fit beside the logo and the tools. */}
         <nav className="mx-auto hidden max-w-6xl flex-wrap items-center justify-center gap-1 border-t border-border/70 px-3 pb-2 pt-1 sm:px-4 lg:flex">
           {NAV.map((n) => (
-            <Link key={n.to} to={n.to} className="shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground" activeProps={{ className: "bg-muted !text-foreground font-semibold" }}>
+            <Link key={n.to} to={n.to} className="shrink-0 whitespace-nowrap rounded-lg px-2 py-2 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground xl:px-3 xl:text-sm" activeProps={{ className: "bg-muted !text-foreground font-semibold" }}>
               {t(n.k)}
             </Link>
           ))}
