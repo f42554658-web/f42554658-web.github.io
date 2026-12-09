@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Mic, MicOff, Printer, Send, Sparkles, Trash2, X } from "lucide-react";
+import { Download, FileText, GraduationCap, Image as ImageIcon, ImagePlus, Mic, MicOff, Paperclip, Printer, Send, Sparkles, Trash2, X } from "lucide-react";
 import { Btn, DocMultiPicker, ErrorNote, FigureCard, FileFigureCard, Lightbox, LiveTimer, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, describeSpeechError, speakOut, stopSpeakOut, unlockAudio } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { clarifyQuestion, resolvedLine, resolveMessage } from "@/lib/resolve";
@@ -12,6 +12,7 @@ import { retrievePassages, type Passage } from "@/lib/retrieve";
 import { arDate, todayYmd } from "@/lib/today";
 import { docLabel, docsForSection, sectionInText } from "@/lib/classify";
 import { meta } from "@/lib/meta";
+import { buildDoc, keepOriginal } from "@/lib/ingest";
 
 const NO_DOC_KEY = "studley.noDoc";
 
@@ -153,7 +154,7 @@ function Tutor() {
   const [ids, setIds] = useState<string[]>([]);
   // "بدون ملف": he chose to ask without a file, so answers are general knowledge and say so.
   const [noDoc, setNoDoc] = useLocal<boolean>(NO_DOC_KEY, false);
-  const [docs] = useDocs();
+  const [docs, setDocs] = useDocs();
   const sel = useMemo(() => docs.filter((d) => ids.includes(d.id)), [docs, ids]);
   const key = useMemo(() => [...ids].sort().join("+") || "none", [ids]);
   const [msgs, setMsgs] = useLocal<ChatMsg[]>(KEYS.chat(key), []);
@@ -161,6 +162,10 @@ function Tutor() {
   const [images, setImages] = useState<ChatImage[]>([]);
   const [imageBusy, setImageBusy] = useState(false);
   const imageInput = useRef<HTMLInputElement | null>(null);
+  const docInput = useRef<HTMLInputElement | null>(null);
+  /** A lecture dropped into the chat: read with the library's own reader, then asked about here. */
+  const [docBusy, setDocBusy] = useState<string | null>(null);
+  const [docErr, setDocErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [intent, setIntent] = useState<(typeof INTENTS)[number] | null>(null);
@@ -398,6 +403,25 @@ ${body}`,
     } finally {
       stopRef.current = null;
       setBusy(false);
+    }
+  };
+
+  /** Uploads a lecture inside the chat: read it, add it to the library, and select it for this chat. */
+  const addFile = async (files: FileList | null) => {
+    const f = files?.[0];
+    if (!f) return;
+    setDocErr(null);
+    setDocBusy(tr("أقرأ الملف…", "Reading the file…"));
+    try {
+      const d = await buildDoc(f, { lang, tr, setProg: setDocBusy });
+      setDocs((p) => [d, ...p]);
+      void keepOriginal(d.id, f);
+      setIds((p) => [...new Set([...p, d.id])]);
+      setNoDoc(false);
+    } catch (e) {
+      setDocErr((e as Error).message);
+    } finally {
+      setDocBusy(null);
     }
   };
 
@@ -856,8 +880,30 @@ ${body}`,
             <span className="text-xs text-muted-foreground">{tr("تسأل بصوتك وتسمع الرد، من غير ما تلمس الشاشة.", "Ask with your voice and hear the answer without touching the screen.")}</span>
           )}
         </div>
+        {sel.length ? (
+          <div className="mb-2 flex flex-wrap gap-2">
+            {sel.map((d) => (
+              <span key={d.id} className="flex max-w-full items-center gap-1 rounded-full border border-border bg-muted px-2 py-1 text-xs">
+                <FileText className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{d.title}</span>
+                <button type="button" onClick={() => setIds((p) => p.filter((x) => x !== d.id))} className="shrink-0 text-muted-foreground" title={tr("شيل الملف", "Remove file")}><X className="h-3.5 w-3.5" /></button>
+              </span>
+            ))}
+          </div>
+        ) : null}
         <div className="flex min-w-0 flex-wrap items-end gap-2">
         <input ref={imageInput} type="file" accept="image/*" multiple className="sr-only" onChange={(event) => void addImages(event.currentTarget.files)} />
+        <input
+          ref={docInput}
+          type="file"
+          accept="application/pdf,.pdf,.pptx,.pptm,.ppsx,.ppsm,.potx,.ppt,.pps,.pot,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-powerpoint,.docx,.txt,.md,image/*"
+          className="sr-only"
+          onChange={(event) => {
+            const fs = event.currentTarget.files;
+            event.currentTarget.value = "";
+            void addFile(fs);
+          }}
+        />
         <textarea
           ref={taRef}
           rows={2}
@@ -873,11 +919,14 @@ ${body}`,
           placeholder={tr("اكتب سؤالك…", "Type your question…")}
           className="min-w-0 flex-1 basis-full resize-none rounded-2xl border border-input bg-card px-4 py-3 sm:basis-0"
         />
+        <Btn variant="outline" onClick={() => docInput.current?.click()} disabled={!!docBusy || busy} className="h-auto shrink-0 px-3" title={tr("إرفاق ملف", "Attach file")}><Paperclip className="h-5 w-5" /></Btn>
         <Btn variant="outline" onClick={() => imageInput.current?.click()} disabled={imageBusy || images.length >= 4} className="h-auto shrink-0 px-3" title={tr("إرفاق صورة", "Attach image")}><ImagePlus className="h-5 w-5" /></Btn>
         <MicButton onText={setInput} disabled={busy} />
         <Btn onClick={() => send()} disabled={busy || imageBusy || ((!sel.length && !noDoc && !images.length) || (!input.trim() && !images.length))} className="h-auto shrink-0 px-4"><Send className="h-5 w-5 rtl:-scale-x-100" /></Btn>
         </div>
         {imageBusy ? <p className="mt-1 text-xs text-muted-foreground">{tr("يتم تجهيز الصور على جهازك…", "Preparing images on your device…")}</p> : null}
+        {docBusy ? <p className="mt-1 text-xs text-muted-foreground">{docBusy}</p> : null}
+        {docErr ? <p className="mt-1 text-xs text-destructive">{docErr}</p> : null}
       </div>
     </div>
   );
