@@ -20,14 +20,25 @@ export type Figure = {
   sourceName: string;
 };
 
-/** The line the tutor writes when a picture would help: [[صورة: وصف | english term]] */
-const MARK = /\[\[\s*(?:صورة|image)\s*:\s*([^\]|]*)(?:\|([^\]]*))?\]\]/i;
+/**
+ * The line the tutor writes when a picture would help: [[صورة: وصف | english term]]
+ * Models vary: one or two brackets, a full-width colon, "الصورة" or "figure" instead
+ * of "صورة". All of those are the same instruction to us.
+ */
+const MARK = /\[{1,2}\s*(?:الصورة|صورة|image|figure)\s*[:：]\s*([^\]|]*)(?:\|([^\]]*))?\]{1,2}/i;
+const MARK_ALL = /\[{1,2}\s*(?:الصورة|صورة|image|figure)\s*[:：][^\]]*\]{1,2}/gi;
+const MARK_TAIL = /\[{1,2}\s*(?:الصورة|صورة|image|figure)\s*[:：][^\]]*$/i;
 
 export function parseFigure(text: string): { ar?: string; en?: string } | null {
   const m = MARK.exec(text);
   if (!m) return null;
-  const ar = (m[1] ?? "").trim();
-  const en = (m[2] ?? "").trim();
+  let ar = (m[1] ?? "").trim();
+  let en = (m[2] ?? "").trim();
+  // A model that only wrote one slot, in English, still gives us a usable search term.
+  if (!en && ar && /[a-z]{3,}/i.test(ar) && !/[\u0600-\u06FF]/.test(ar)) {
+    en = ar;
+    ar = "";
+  }
   if (!ar && !en) return null;
   return { ...(ar ? { ar } : {}), ...(en ? { en } : {}) };
 }
@@ -35,8 +46,8 @@ export function parseFigure(text: string): { ar?: string; en?: string } | null {
 /** Removes the marker (and a half-written one, mid-stream) from the visible answer. */
 export function stripFigureMarkers(text: string): string {
   return text
-    .replace(/\[\[\s*(?:صورة|image)\s*:[^\]]*\]\]/gi, "")
-    .replace(/\[\[\s*(?:صورة|image)\s*:[^\]]*$/i, "")
+    .replace(MARK_ALL, "")
+    .replace(MARK_TAIL, "")
     .replace(/[ \t]+$/gm, "")
     .trim();
 }
