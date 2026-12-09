@@ -1,13 +1,13 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Mic, MicOff, Printer, Send, Sparkles, Trash2, X } from "lucide-react";
-import { Btn, DocMultiPicker, ErrorNote, FigureCard, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, describeSpeechError, speakOut, stopSpeakOut, unlockAudio } from "@/components/studley";
+import { Btn, DocMultiPicker, ErrorNote, FigureCard, FileFigureCard, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, describeSpeechError, speakOut, stopSpeakOut, unlockAudio } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { clarifyQuestion, resolvedLine, resolveMessage } from "@/lib/resolve";
-import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc } from "@/lib/store";
+import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc, type FileFigure } from "@/lib/store";
 import { getDocImages, type DocImage } from "@/lib/docimages";
 import { geminiStream, geminiJSON, langHint } from "@/lib/gemini";
-import { findFigure, parseFigure } from "@/lib/wikimedia";
+import { findFigure, parseFigure, type Figure } from "@/lib/wikimedia";
 import { retrievePassages, type Passage } from "@/lib/retrieve";
 import { docLabel, docsForSection, sectionInText } from "@/lib/classify";
 import { meta } from "@/lib/meta";
@@ -52,9 +52,10 @@ const pageRefs = (t: string) => {
 type SummaryCards = { title: string; concepts: { t: string; d: string }[]; comparisons: { headers: string[]; rows: string[][] }; traps: string[] };
 
 /** The slide pictures a reply cites, shown as tappable thumbnails under it. */
-function MsgSlides({ doc, text }: { doc: Doc | undefined; text: string }) {
+function MsgSlides({ doc, text, excludePage }: { doc: Doc | undefined; text: string; excludePage?: number | undefined }) {
   const { tr } = useI18n();
-  const pages = useMemo(() => (doc ? pageRefs(text) : []), [doc, text]);
+  // A page already shown as the answer's picture is not repeated as a thumbnail.
+  const pages = useMemo(() => (doc ? pageRefs(text).filter((n) => n !== excludePage) : []), [doc, text, excludePage]);
   const [imgs, setImgs] = useState<DocImage[] | null>(null);
   const [zoom, setZoom] = useState<string | null>(null);
   useEffect(() => {
@@ -87,6 +88,31 @@ function MsgSlides({ doc, text }: { doc: Doc | undefined; text: string }) {
       {zoom ? <Lightbox src={zoom} onClose={() => setZoom(null)} /> : null}
     </div>
   );
+}
+
+/**
+ * The picture that goes under an answer. His own file wins, because that is what
+ * the exam asks about: a picture from a page the answer itself cites. Only when
+ * his file has nothing for those pages does an open-source picture stand in.
+ */
+async function resolvePicture(
+  asked: { ar?: string; en?: string } | null,
+  answer: string,
+  docs: Doc[],
+): Promise<{ fileImage: FileFigure } | { figure: Figure } | null> {
+  const cited = pageRefs(answer);
+  if (cited.length) {
+    for (const d of docs) {
+      const imgs = await getDocImages(d.id, d.type).catch(() => [] as DocImage[]);
+      for (const page of cited) {
+        const hit = imgs.find((x) => x.page === page);
+        if (hit) return { fileImage: { url: hit.img, page: hit.page, doc: d.title } };
+      }
+    }
+  }
+  if (!asked) return null;
+  const figure = await findFigure(asked);
+  return figure ? { figure } : null;
 }
 
 function Tutor() {
@@ -280,20 +306,18 @@ ${body}`,
       }, (full) => setMsgs([...next, { role: "model", text: full, ...(sources ? { sources } : {}) }]));
       const asked = parseFigure(reply);
       setMsgs([...next, { role: "model", text: reply, ...(sources ? { sources } : {}) }]);
-      if (asked) {
-        // A real picture from an open source, when one clearly matches this explanation.
-        // Nothing is shown when nothing matches: words only, never a random picture.
-        void findFigure(asked)
-          .then((figure) => {
-            if (!figure) return;
-            setMsgs((cur) => {
-              const last = cur[cur.length - 1];
-              if (!last || last.role !== "model" || last.text !== reply) return cur;
-              return [...cur.slice(0, -1), { ...last, figure }];
-            });
-          })
-          .catch(() => {});
-      }
+      // A picture under the answer: the page he is studying first, an open source second.
+      // Nothing is shown when nothing clearly matches: words only, never a random picture.
+      void resolvePicture(asked, reply, sel)
+        .then((extra) => {
+          if (!extra) return;
+          setMsgs((cur) => {
+            const last = cur[cur.length - 1];
+            if (!last || last.role !== "model" || last.text !== reply) return cur;
+            return [...cur.slice(0, -1), { ...last, ...extra }];
+          });
+        })
+        .catch(() => {});
     } catch (e) {
       setErr((e as Error).message);
       // Put the question back so one tap retries it, instead of retyping from memory.
@@ -617,8 +641,9 @@ ${body}`,
               <div className="max-w-[95%]">
                 <Md text={m.text} />
                 {m.sources?.length ? <div className="mt-1 text-xs text-muted-foreground">{tr("من ملفاتك:", "From your files:")} {m.sources.join(" · ")}</div> : null}
-                <MsgSlides doc={sel.length === 1 ? sel[0] : undefined} text={m.text} />
-                {m.figure ? <FigureCard fig={m.figure} /> : null}
+                <MsgSlides doc={sel.length === 1 ? sel[0] : undefined} text={m.text} excludePage={m.fileImage?.page} />
+                {m.fileImage ? <FileFigureCard fig={m.fileImage} /> : null}
+                {!m.fileImage && m.figure ? <FigureCard fig={m.figure} /> : null}
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <SpeakButton text={m.text} />
                   <ReadingSize />

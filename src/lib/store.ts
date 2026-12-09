@@ -96,7 +96,9 @@ export type Card = {
 
 
 export type ChatImage = { dataUrl: string; mimeType: string };
-export type ChatMsg = { role: "user" | "model"; text: string; images?: ChatImage[]; sources?: string[]; figure?: Figure };
+/** A picture taken from the student's own file: his material, so no licence line. */
+export type FileFigure = { url: string; page: number; doc: string };
+export type ChatMsg = { role: "user" | "model"; text: string; images?: ChatImage[]; sources?: string[]; figure?: Figure; fileImage?: FileFigure };
 
 export type QuizResult = { id: string; docId: string; docTitle: string; date: number; right: number; total: number };
 

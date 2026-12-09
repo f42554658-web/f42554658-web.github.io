@@ -12,6 +12,7 @@ import { RestoreBar } from "@/components/restore-bar";
 import { startTour } from "@/components/tutorial";
 import { InstallButton } from "@/components/install";
 import { stripFigureMarkers, type Figure } from "@/lib/wikimedia";
+import type { FileFigure } from "@/lib/store";
 
 
 
@@ -657,6 +658,26 @@ export function FigureCard({ fig }: { fig: Figure }) {
           {fig.author ? <> · {fig.author}</> : null}
           {fig.license ? <> · {fig.licenseUrl ? <a href={fig.licenseUrl} target="_blank" rel="noreferrer noopener" className="text-primary underline">{fig.license}</a> : fig.license}</> : null}
         </div>
+      </figcaption>
+      {zoom ? <Lightbox src={fig.url} onClose={() => setZoom(false)} /> : null}
+    </figure>
+  );
+}
+
+/**
+ * A picture taken from the student's own file. No licence line: it is his own
+ * material, and the page it sits on is the useful fact.
+ */
+export function FileFigureCard({ fig }: { fig: FileFigure }) {
+  const { tr } = useI18n();
+  const [zoom, setZoom] = useState(false);
+  return (
+    <figure className="mt-3 w-fit max-w-full overflow-hidden rounded-2xl border border-border bg-card">
+      <button type="button" onClick={() => setZoom(true)} className="block" title={tr("اضغط للتكبير", "Tap to enlarge")}>
+        <img src={fig.url} alt={tr(`صفحة ${fig.page} من ملفك`, `Page ${fig.page} of your file`)} className="block max-h-80 w-auto max-w-full bg-muted object-contain" />
+      </button>
+      <figcaption className="px-3 py-2 text-xs text-muted-foreground">
+        {tr("من ملفك:", "From your file:")} <span className="font-semibold text-foreground">{fig.doc}</span> · {tr("ص", "p.")} {fig.page}
       </figcaption>
       {zoom ? <Lightbox src={fig.url} onClose={() => setZoom(false)} /> : null}
     </figure>
