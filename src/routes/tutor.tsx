@@ -6,7 +6,7 @@ import { useI18n } from "@/lib/i18n";
 import { clarifyQuestion, resolvedLine, resolveMessage } from "@/lib/resolve";
 import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc, type Picture } from "@/lib/store";
 import { getDocImages, type DocImage } from "@/lib/docimages";
-import { gemini, geminiStream, geminiJSON, langHint, GEMINI_LITE } from "@/lib/gemini";
+import { geminiQuick, geminiStream, geminiJSON, langHint } from "@/lib/gemini";
 import { addCitationPictures, findFigure, markerPage, splitAnswer, type Figure } from "@/lib/wikimedia";
 import { retrievePassages, type Passage } from "@/lib/retrieve";
 import { arDate, todayYmd } from "@/lib/today";
@@ -325,17 +325,20 @@ function Tutor() {
       // frozen. A lite call writes the opening two lines in about a second; the full explanation
       // follows underneath it unchanged, so the answer starts moving right away.
       let intro = "";
+      let streamed = "";
+      const paint = (text: string) => setMsgs([...next, { role: "model", text, ...(sources ? { sources } : {}) }]);
       const introDone = fast
         ? Promise.resolve()
-        : gemini({
-            models: GEMINI_LITE,
-            system: `You write only the OPENING of a tutor's answer, in the student's language (Arabic unless the question is English). Two short lines, at most 45 words: the gist of the answer in plain words. No headings, no bullets, no page citations, no picture lines, no questions, no greeting, and never write "سأشرح" or "هشرح" on its own: state the actual gist. Use only what the excerpts say; never invent a fact.`,
-            contents: `${userText}\n\nEXCERPTS (for grounding only):\n${body.slice(0, 2500)}`,
-          })
+        : geminiQuick(
+            `${userText}\n\nEXCERPTS (for grounding only):\n${body.slice(0, 2500)}`,
+            `You write only the OPENING of a tutor's answer, in the student's language (Arabic unless the question is English). Two short lines, at most 45 words: the gist of the answer in plain words. No headings, no bullets, no page citations, no picture lines, no questions, no greeting, and never write "سأشرح" or "هشرح" on its own: state the actual gist. Use only what the excerpts say; never invent a fact.`,
+            ctrl.signal,
+          )
             .then((t) => {
               intro = t.replace(/```/g, "").trim();
               if (!intro || ctrl.signal.aborted) return;
-              setMsgs([...next, { role: "model", text: intro, ...(sources ? { sources } : {}) }]);
+              // Never replace an answer that already started: keep it under the opening lines.
+              paint(streamed ? `${intro}\n\n${streamed}` : intro);
             })
             .catch(() => {});
       const withIntro = (t: string) => (intro ? `${intro}\n\n${t}` : t);
@@ -369,10 +372,10 @@ ${body}`,
             ...(i === recent.length - 1 ? (m.images ?? []).map((image) => ({ inline_data: { mime_type: image.mimeType, data: image.dataUrl.split(",")[1] ?? image.dataUrl } })) : []),
           ],
         })),
-      }, (full) => setMsgs([...next, { role: "model", text: withIntro(full), ...(sources ? { sources } : {}) }]));
+      }, (full) => { streamed = full; paint(withIntro(full)); });
       await introDone;
-      const finalText = withIntro(reply);
-      setMsgs([...next, { role: "model", text: finalText, ...(sources ? { sources } : {}) }]);
+      const finalText = withIntro(reply || streamed);
+      paint(finalText);
       // Pictures inside the answer, each where the tutor asked for it: the page he is
       // studying first, an open source second. Nothing is shown when nothing matches.
       void resolvePictures(finalText, sel)

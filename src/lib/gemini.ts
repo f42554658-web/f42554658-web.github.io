@@ -276,7 +276,7 @@ async function hedgedLite(
               if (!l.startsWith("data:")) continue;
               try {
                 const j = JSON.parse(l.slice(5));
-                const t = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+                const t = j?.candidates?.[0]?.content?.parts?.filter((p: { thought?: boolean }) => !p.thought).map((p: { text?: string }) => p.text ?? "").join("") ?? "";
                 if (!t) continue;
                 if (winner === null) { winner = i; abortOthers(i); }
                 if (winner !== i) break;
@@ -293,6 +293,14 @@ async function hedgedLite(
     });
   const [a, b] = await Promise.all([run(GEMINI_LITE[0]!, 0, 0), run(GEMINI_LITE[1] ?? GEMINI_LITE[0]!, 1, 1000)]);
   return (winner === 1 ? b : a)?.full ?? a?.full ?? b?.full ?? null;
+}
+
+/** A short answer that must appear immediately: races the lite models and returns the winner. */
+export async function geminiQuick(contents: string, system?: string, signal?: AbortSignal): Promise<string> {
+  const key = apiKey();
+  const body: Record<string, unknown> = { contents: [{ role: "user", parts: [{ text: contents }] }] };
+  if (system) body["systemInstruction"] = { parts: [{ text: system }] };
+  return (await hedgedLite(body, key, () => {}, signal)) ?? "";
 }
 
 export async function gemini(opts: {
