@@ -168,7 +168,7 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"start":"HH:MM","end":"HH:MM
   const today = new Date().toISOString().slice(0, 10);
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-      <div>
+      <div className="min-w-0">
         <PageTitle title={t("plan")} sub={tr("ارفع جدولك وستتكيّف الخطة مع أوقاتك ونقاط ضعفك.", "Upload your timetable and the plan adapts to your times and weak points.")} />
         <Reminders plan={plan} />
         <div className="mb-4 flex flex-wrap items-end gap-3 rounded-3xl border border-border bg-card p-4">
@@ -215,7 +215,7 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"start":"HH:MM","end":"HH:MM
                 list?.length ? (
                   <div key={label}>
                     <div className="font-semibold">{label}</div>
-                    <ul className="list-disc ps-5">{list.slice(0, 8).map((x, i) => <li key={i}>{x}</li>)}</ul>
+                    <ul className="list-disc break-words ps-5">{list.slice(0, 8).map((x, i) => <li key={i}>{x}</li>)}</ul>
                   </div>
                 ) : null,
               )}
@@ -228,7 +228,7 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"start":"HH:MM","end":"HH:MM
             <div className="mb-2 font-semibold">{tr("نقاط ضعفي المسجّلة", "My recorded weak points")}</div>
             <ul className="list-disc space-y-1 ps-5 text-sm text-muted-foreground">
               {weak.slice(0, 8).map((w, i) => (
-                <li key={i}>{w.topic} <span className="text-xs">— {w.docTitle}{w.page ? ` · ${t("page")} ${w.page}` : ""}</span></li>
+                <li key={i} className="break-words">{w.topic} <span className="text-xs">— {w.docTitle}{w.page ? ` · ${t("page")} ${w.page}` : ""}</span></li>
               ))}
             </ul>
           </div>
@@ -241,14 +241,14 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"start":"HH:MM","end":"HH:MM
               {(Array.isArray(d.tasks) ? d.tasks : []).map((x, ti) => (
                 <label key={ti} className="flex cursor-pointer items-start gap-3 py-1.5">
                   <input type="checkbox" checked={!!x.done} onChange={() => toggle(di, ti)} className="mt-1 h-4 w-4 accent-[var(--primary)]" />
-                  <span className={x.done ? "text-muted-foreground line-through" : ""}>{x.text} <span className="text-xs text-muted-foreground">· {x.minutes} {tr("د", "min")}</span></span>
+                  <span className={"break-words " + (x.done ? "text-muted-foreground line-through" : "")}>{x.text} <span className="text-xs text-muted-foreground">· {x.minutes} {tr("د", "min")}</span></span>
                 </label>
               ))}
             </div>
           ))}
         </div>
       </div>
-      <div className="lg:sticky lg:top-20 lg:self-start"><Pomodoro /></div>
+      <div className="min-w-0 lg:sticky lg:top-20 lg:self-start"><Pomodoro /></div>
     </div>
   );
 }

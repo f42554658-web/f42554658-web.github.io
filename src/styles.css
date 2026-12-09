@@ -197,4 +197,11 @@ body.folder-sheet-open [data-bottom-nav] { display: none !important; }
     max-width: 100%;
     overflow-x: clip;
   }
+
+  /* A long unbroken string (a URL, a file name, a Latin term the tutor wrote) used to widen a
+     whole card column past the phone screen, which clipped every card on the left. Words now
+     break at the edge of their own box instead. */
+  html {
+    overflow-wrap: break-word;
+  }
 }
