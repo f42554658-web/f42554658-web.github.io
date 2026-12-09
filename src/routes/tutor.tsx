@@ -17,6 +17,8 @@ import { buildDoc, keepOriginal } from "@/lib/ingest";
 const NO_DOC_KEY = "studley.noDoc";
 /** Which extra files each chat thread carries, by chat key. */
 const SUPP_KEY = "studley.supplements";
+/** The chat he was last in, so a reload reopens it with its files attached. */
+const LAST_CHAT_KEY = "studley.lastChat";
 
 /** "file — ص 2، 5" per file, for the sources line under an answer. */
 function sourceLabel(picked: Passage[]) {
@@ -176,6 +178,16 @@ function Tutor() {
     const all = readLocal<Record<string, string[]>>(SUPP_KEY, {});
     setSup(all[key] ?? []);
   }, [key]);
+  // Reopening the tutor should land back in the conversation he was in, with its files still
+  // attached: the selection lives in memory, so it is kept beside the chat itself.
+  useEffect(() => {
+    if (!ids.length && !sup.length) return;
+    writeLocal(LAST_CHAT_KEY, { ids, sup });
+  }, [ids, sup]);
+  useEffect(() => {
+    const last = readLocal<{ ids: string[]; sup: string[] }>(LAST_CHAT_KEY, { ids: [], sup: [] });
+    if (last.ids.length) setIds(last.ids);
+  }, []);
   const saveSup = (next: string[]) => {
     const clean = [...new Set(next)];
     setSup(clean);
