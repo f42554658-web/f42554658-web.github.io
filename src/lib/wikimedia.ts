@@ -43,6 +43,25 @@ export function parseFigure(text: string): { ar?: string; en?: string } | null {
   return { ...(ar ? { ar } : {}), ...(en ? { en } : {}) };
 }
 
+/** Where each picture marker sits in the answer, so a picture can go right there. */
+export function splitAnswer(text: string): { texts: string[]; markers: { ar?: string; en?: string; at: number }[] } {
+  const re = new RegExp(MARK_ALL.source, "gi");
+  const texts: string[] = [];
+  const markers: { ar?: string; en?: string; at: number }[] = [];
+  let last = 0;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    texts.push(text.slice(last, m.index));
+    const one = MARK.exec(m[0]);
+    const ar = (one?.[1] ?? "").trim();
+    const en = (one?.[2] ?? "").trim();
+    const latin = !en && ar && /[a-z]{3,}/i.test(ar) && !/[\u0600-\u06FF]/.test(ar);
+    markers.push({ ...(latin ? { en: ar } : ar ? { ar } : {}), ...(en ? { en } : {}), at: m.index });
+    last = m.index + m[0].length;
+  }
+  texts.push(text.slice(last));
+  return { texts, markers };
+}
+
 /** Removes the marker (and a half-written one, mid-stream) from the visible answer. */
 export function stripFigureMarkers(text: string): string {
   return text

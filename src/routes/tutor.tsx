@@ -1,13 +1,13 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Mic, MicOff, Printer, Send, Sparkles, Trash2, X } from "lucide-react";
 import { Btn, DocMultiPicker, ErrorNote, FigureCard, FileFigureCard, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, describeSpeechError, speakOut, stopSpeakOut, unlockAudio } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { clarifyQuestion, resolvedLine, resolveMessage } from "@/lib/resolve";
-import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc, type FileFigure } from "@/lib/store";
+import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc, type Picture } from "@/lib/store";
 import { getDocImages, type DocImage } from "@/lib/docimages";
 import { geminiStream, geminiJSON, langHint } from "@/lib/gemini";
-import { findFigure, parseFigure, type Figure } from "@/lib/wikimedia";
+import { findFigure, splitAnswer, type Figure } from "@/lib/wikimedia";
 import { retrievePassages, type Passage } from "@/lib/retrieve";
 import { docLabel, docsForSection, sectionInText } from "@/lib/classify";
 import { meta } from "@/lib/meta";
@@ -52,10 +52,10 @@ const pageRefs = (t: string) => {
 type SummaryCards = { title: string; concepts: { t: string; d: string }[]; comparisons: { headers: string[]; rows: string[][] }; traps: string[] };
 
 /** The slide pictures a reply cites, shown as tappable thumbnails under it. */
-function MsgSlides({ doc, text, excludePage }: { doc: Doc | undefined; text: string; excludePage?: number | undefined }) {
+function MsgSlides({ doc, text, excludePages }: { doc: Doc | undefined; text: string; excludePages?: number[] }) {
   const { tr } = useI18n();
-  // A page already shown as the answer's picture is not repeated as a thumbnail.
-  const pages = useMemo(() => (doc ? pageRefs(text).filter((n) => n !== excludePage) : []), [doc, text, excludePage]);
+  // A page already shown as a picture inside the answer is not repeated as a thumbnail.
+  const pages = useMemo(() => (doc ? pageRefs(text).filter((n) => !excludePages?.includes(n)) : []), [doc, text, excludePages]);
   const [imgs, setImgs] = useState<DocImage[] | null>(null);
   const [zoom, setZoom] = useState<string | null>(null);
   useEffect(() => {
@@ -90,29 +90,57 @@ function MsgSlides({ doc, text, excludePage }: { doc: Doc | undefined; text: str
   );
 }
 
+/** One picture card, whichever kind of source it came from. */
+function PictureCard({ pic }: { pic: Picture }) {
+  return pic.kind === "file" ? <FileFigureCard fig={pic} /> : <FigureCard fig={pic.fig} />;
+}
+
+/** The nearest page citation to a marker, so a picture lands with the part it explains. */
+function pageNear(text: string, at: number): number | undefined {
+  let best: { d: number; n: number } | null = null;
+  for (const m of text.matchAll(/\((?:ص|p\.?)\s*(\d{1,3})\)/g)) {
+    const n = Number(m[1]);
+    const d = Math.abs((m.index ?? 0) - at);
+    if (!best || d < best.d) best = { d, n };
+  }
+  return best?.n;
+}
+
 /**
- * The picture that goes under an answer. His own file wins, because that is what
- * the exam asks about: a picture from a page the answer itself cites. Only when
- * his file has nothing for those pages does an open-source picture stand in.
+ * The pictures that go inside an answer, one per marker, in order. His own file
+ * wins when the answer cites a page that has a picture: that is what the exam
+ * asks about. An open-source picture stands in only when his file has nothing.
+ * No marker, no picture; nothing found, nothing shown.
  */
-async function resolvePicture(
-  asked: { ar?: string; en?: string } | null,
-  answer: string,
-  docs: Doc[],
-): Promise<{ fileImage: FileFigure } | { figure: Figure } | null> {
-  const cited = pageRefs(answer);
-  if (cited.length) {
-    for (const d of docs) {
-      const imgs = await getDocImages(d.id, d.type).catch(() => [] as DocImage[]);
-      for (const page of cited) {
-        const hit = imgs.find((x) => x.page === page);
-        if (hit) return { fileImage: { url: hit.img, page: hit.page, doc: d.title } };
+async function resolvePictures(answer: string, docs: Doc[]): Promise<(Picture | null)[]> {
+  const { markers } = splitAnswer(answer);
+  if (!markers.length) return [];
+  const used = new Set<string>();
+  const out: (Picture | null)[] = [];
+  for (const mk of markers) {
+    const page = pageNear(answer, mk.at);
+    let pic: Picture | null = null;
+    if (docs.length && page) {
+      for (const d of docs) {
+        const imgs = await getDocImages(d.id, d.type).catch(() => [] as DocImage[]);
+        const hit = imgs.find((x) => x.page === page && !used.has(x.img));
+        if (hit) {
+          used.add(hit.img);
+          pic = { kind: "file", url: hit.img, page: hit.page, doc: d.title };
+          break;
+        }
       }
     }
+    if (!pic) {
+      const fig = await findFigure(mk).catch(() => null);
+      if (fig && !used.has(fig.url)) {
+        used.add(fig.url);
+        pic = { kind: "web", fig };
+      }
+    }
+    out.push(pic);
   }
-  if (!asked) return null;
-  const figure = await findFigure(asked);
-  return figure ? { figure } : null;
+  return out;
 }
 
 function Tutor() {
@@ -285,11 +313,12 @@ HARD RULES
 5. If the question is about the subject but the excerpts only cover part of the file, say which pages you can see and that the rest of the file may hold the answer.
 ${resolvedLine(ref) ? `WHAT HIS MESSAGE REFERS TO (worked out from this chat — use it, never mention it): ${resolvedLine(ref)}\n` : ""}CONVERSATION: this is one continuous conversation with the same student. A short follow-up («وكمان؟», «ليه؟», «اشرحها تاني», «اللي فوق») refers to what you just said, so continue from there under the same rules and the same file grounding instead of starting fresh.
 STYLE (keep it exam-focused): explain step by step from simple to deeper; **bold** every key term; ==highlight== critical exam points; ## headings and bullets; markdown tables for any comparison; end with one short check-for-understanding question.
-PICTURES: a real picture from Wikipedia or Wikimedia Commons is added under your answer for you, so you never describe a picture you cannot see. Add it only when seeing the thing is what makes the explanation land: anatomy, a structure, a specimen, a process with steps, a shape comparison. When that is the case, end your whole answer with exactly one line, on its own:
+PICTURES: a real picture is placed for you at each line below, from the student's own file when the file has the picture, otherwise from Wikipedia or Wikimedia Commons. You never describe a picture you cannot see.
+Put a picture where it belongs: on its own line, immediately after the paragraph or bullet that it makes clear, never collected at the end of the answer.
 [[صورة: وصف قصير بالعربي | standard English scientific name]]
 - The part after | is the search term, so use the standard scientific name a textbook index would use (liver lobule histology, rumen stomach cow, nephron diagram), not a whole sentence.
-- Never add it for a definition, a rule, a calculation, a list, or anything the words already settle. At most one line per answer.
-- Never mention the line, the picture or the search in your text, and never claim a picture is shown.
+- Use up to three of these lines in one answer, only when each one genuinely helps: anatomy, a structure, a specimen, a process with steps, a shape comparison. Never for a definition, a rule, a calculation, or anything the words already settle.
+- Never write the same picture twice, and never mention the line, the picture or the search in your text.
 - If no picture is needed, add nothing.
 ${scope}
 ${langHint(lang)}
@@ -304,17 +333,16 @@ ${body}`,
           ],
         })),
       }, (full) => setMsgs([...next, { role: "model", text: full, ...(sources ? { sources } : {}) }]));
-      const asked = parseFigure(reply);
       setMsgs([...next, { role: "model", text: reply, ...(sources ? { sources } : {}) }]);
-      // A picture under the answer: the page he is studying first, an open source second.
-      // Nothing is shown when nothing clearly matches: words only, never a random picture.
-      void resolvePicture(asked, reply, sel)
-        .then((extra) => {
-          if (!extra) return;
+      // Pictures inside the answer, each where the tutor asked for it: the page he is
+      // studying first, an open source second. Nothing is shown when nothing matches.
+      void resolvePictures(reply, sel)
+        .then((pictures) => {
+          if (!pictures.some(Boolean)) return;
           setMsgs((cur) => {
             const last = cur[cur.length - 1];
             if (!last || last.role !== "model" || last.text !== reply) return cur;
-            return [...cur.slice(0, -1), { ...last, ...extra }];
+            return [...cur.slice(0, -1), { ...last, pictures }];
           });
         })
         .catch(() => {});
@@ -639,11 +667,23 @@ ${body}`,
               </div>
             ) : (
               <div className="max-w-[95%]">
-                <Md text={m.text} />
+                {(() => {
+                  // The answer is cut at each marker so its picture sits with the part it explains.
+                  const parts = splitAnswer(m.text);
+                  const pics = m.pictures ?? [];
+                  return parts.texts.map((seg, pi) => (
+                    <Fragment key={pi}>
+                      {seg.trim() ? <Md text={seg} /> : null}
+                      {pics[pi] ? <PictureCard pic={pics[pi]!} /> : null}
+                    </Fragment>
+                  ));
+                })()}
                 {m.sources?.length ? <div className="mt-1 text-xs text-muted-foreground">{tr("من ملفاتك:", "From your files:")} {m.sources.join(" · ")}</div> : null}
-                <MsgSlides doc={sel.length === 1 ? sel[0] : undefined} text={m.text} excludePage={m.fileImage?.page} />
-                {m.fileImage ? <FileFigureCard fig={m.fileImage} /> : null}
-                {!m.fileImage && m.figure ? <FigureCard fig={m.figure} /> : null}
+                <MsgSlides
+                  doc={sel.length === 1 ? sel[0] : undefined}
+                  text={m.text}
+                  excludePages={(m.pictures ?? []).filter((p): p is Extract<Picture, { kind: "file" }> => !!p && p.kind === "file").map((p) => p.page)}
+                />
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <SpeakButton text={m.text} />
                   <ReadingSize />
