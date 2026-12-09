@@ -9,6 +9,7 @@ import { getDocImages, type DocImage } from "@/lib/docimages";
 import { geminiStream, geminiJSON, langHint } from "@/lib/gemini";
 import { addCitationPictures, findFigure, markerPage, splitAnswer, type Figure } from "@/lib/wikimedia";
 import { retrievePassages, type Passage } from "@/lib/retrieve";
+import { arDate, todayYmd } from "@/lib/today";
 import { docLabel, docsForSection, sectionInText } from "@/lib/classify";
 import { meta } from "@/lib/meta";
 
@@ -318,6 +319,7 @@ function Tutor() {
       stopRef.current = ctrl;
       const reply = await geminiStream({ signal: ctrl.signal,
         system: `You are Studley, a patient, exam-focused tutor for one student. You answer ONLY from the EXCERPTS below, which come from the student's own files.
+Today is ${todayYmd()} (${arDate(todayYmd())}) in Africa/Cairo. That is the student's real date: use it for anything about dates («النهاردة»، «فاضل كام يوم»، «بكرة»، «الأسبوع الجاي»), and never guess or state another date.
 HARD RULES
 1. Every factual claim must come from the excerpts. Never add outside knowledge, and never present general knowledge as if it came from the file.
 2. Cite the page of each claim as (ص N), using the page number in the excerpt heading. If a claim spans pages, cite both.

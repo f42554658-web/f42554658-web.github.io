@@ -4,6 +4,7 @@ import { CalendarClock, ImagePlus, Pause, Play, RotateCcw, ScanText, Sparkles } 
 import { Btn, ErrorNote, PageTitle } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { KEYS, WEAK_KEY, useDocs, useLocal, writeLocal, type Card, type QuizResult, type Weakness } from "@/lib/store";
+import { arDate, daysBetween, planDates, todayYmd } from "@/lib/today";
 import { runJob } from "@/lib/jobs";
 import { Reminders } from "@/components/reminders";
 import { mmss, usePomodoro } from "@/lib/pomodoro";
@@ -75,7 +76,8 @@ function Plan() {
     setBusy("scan");
     setErr(null);
     try {
-      const prompt = `You are reading a student's own timetable. It may be a photo of a printed lecture/exam table or handwritten notes, plus typed text. Extract exactly what it says.
+      const prompt = `Today is ${todayYmd()} (${arDate(todayYmd())}) in Africa/Cairo — resolve any relative date in the notes against it.
+You are reading a student's own timetable. It may be a photo of a printed lecture/exam table or handwritten notes, plus typed text. Extract exactly what it says.
 Typed notes: ${sched.text || "none"}
 Return JSON {"busy":[string],"free":[string],"exams":[string],"notes":[string]} where busy = the hours/days they are occupied (lectures, work, sections), free = the day+time windows left for studying, exams = any exam or deadline dates you can see, notes = other useful remarks. Use short lines. ${langHint(lang)}`;
       const r = await geminiJSON<Read>({ contents: [{ role: "user", parts: [{ text: prompt }, ...imgPart()] }] });
@@ -106,13 +108,10 @@ Return JSON {"busy":[string],"free":[string],"exams":[string],"notes":[string]} 
       const readTxt = info2
         ? `Busy: ${(info2.busy ?? []).join("; ") || "-"}\nFree slots: ${(info2.free ?? []).join("; ") || "-"}\nExams/deadlines: ${(info2.exams ?? []).join("; ") || "-"}\nNotes: ${(info2.notes ?? []).join("; ") || "-"}`
         : "not analysed yet";
-      const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-      const dates: string[] = [];
-      const end = new Date(exam + "T00:00:00");
-      for (let d = new Date(); ymd(d) < ymd(end) && dates.length < 120; d.setDate(d.getDate() + 1)) dates.push(ymd(d));
-      if (!dates.length) dates.push(ymd(new Date()));
+      const dates = planDates(today, exam);
       const dayList = dates.map((d) => `${d} (${new Date(d + "T00:00:00").toLocaleDateString("en-US", { weekday: "long" })}): ${hours}h`).join("\n");
-      const prompt = `Exam date: ${exam}. Create the plan for EXACTLY these ${dates.length} days (one entry per date, use these exact dates, do not skip any, do not add others):\n${dayList}
+      const prompt = `Today is ${today} (Africa/Cairo, the student's own date). Exam date: ${exam}. Days from today until the exam: ${Math.max(0, daysBetween(today, exam))}.
+The plan starts TODAY, ${today}. Never write a date before ${today} and never schedule anything in the past. Create the plan for EXACTLY these ${dates.length} days (one entry per date, use these exact dates, do not skip any, do not add others):\n${dayList}
 Each task must include "start" and "end" as "HH:MM" (24h) inside the student's FREE windows for that weekday, never overlapping a BUSY block (lectures, work, sections), tasks must not overlap each other, and the day's total must not exceed its hours. Respect the student's own timetable below: never schedule study during their busy hours, and fit sessions into their free slots. Prioritise their recorded weak points, then material with few mastered cards and many lapses. Mix reading, flashcard review, quizzes and pomodoro-sized tasks (25 min blocks) and add review days before the exam. Mention the weak topic and page number inside the task text when relevant.
 Already completed: ${done.join("; ") || "none"}.
 Timetable understood from their notes/photo:\n${readTxt}
@@ -165,11 +164,21 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"start":"HH:MM","end":"HH:MM
   const toggle = (di: number, ti: number) =>
     setPlan((p) => p.map((d, i) => (i !== di ? d : { ...d, tasks: (Array.isArray(d.tasks) ? d.tasks : []).map((x, j) => (j === ti ? { ...x, done: !x.done } : x)) })));
 
-  const today = new Date().toISOString().slice(0, 10);
+  // The real Cairo date, not the device clock: the plan and the tutor both work from it.
+  const today = todayYmd();
+  const remaining = exam ? daysBetween(today, exam) : null;
+  const left = remaining === null ? "" : remaining === 0 ? tr("الامتحان النهاردة", "the exam is today") : remaining === 1 ? tr("فاضل يوم واحد", "1 day left") : remaining === 2 ? tr("فاضل يومين", "2 days left") : remaining > 0 ? tr(`فاضل ${remaining} يوم`, `${remaining} days left`) : tr("التاريخ ده عدّى", "that date has passed");
+  const todayLine = remaining === null
+    ? tr(`النهاردة ${arDate(today)}`, `Today is ${arDate(today)}`)
+    : tr(`النهاردة ${arDate(today)}، ${left}`, `Today is ${arDate(today)} — ${left}`);
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <div className="min-w-0">
         <PageTitle title={t("plan")} sub={tr("ارفع جدولك وستتكيّف الخطة مع أوقاتك ونقاط ضعفك.", "Upload your timetable and the plan adapts to your times and weak points.")} />
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <span className="rounded-full bg-secondary px-3 py-1 text-sm font-semibold text-secondary-foreground">{todayLine}</span>
+          {plan.length ? <span className="text-xs text-muted-foreground">{tr(`الخطة من ${arDate(plan[0]!.date)} لـ ${arDate(plan[plan.length - 1]!.date)}`, `Plan runs ${plan[0]!.date} → ${plan[plan.length - 1]!.date}`)}</span> : null}
+        </div>
         <Reminders plan={plan} />
         <div className="mb-4 flex flex-wrap items-end gap-3 rounded-3xl border border-border bg-card p-4">
           <label className="text-sm">{tr("موعد الامتحان", "Exam date")}<input type="date" value={exam} onChange={(e) => setExam(e.target.value)} className="mt-1 block rounded-xl border border-input bg-background px-3 py-2" /></label>
