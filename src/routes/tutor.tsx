@@ -1,7 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Mic, MicOff, Printer, Send, Sparkles, Trash2, X } from "lucide-react";
-import { useOnline } from "@/lib/use-online";
 import { Btn, DocMultiPicker, ErrorNote, FigureCard, FileFigureCard, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, describeSpeechError, speakOut, stopSpeakOut, unlockAudio } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { clarifyQuestion, resolvedLine, resolveMessage } from "@/lib/resolve";
@@ -163,7 +162,6 @@ function Tutor() {
   const imageInput = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const online = useOnline();
   const [intent, setIntent] = useState<(typeof INTENTS)[number] | null>(null);
   const [cards, setCards] = useState<SummaryCards | null>(null);
   const [cardsBusy, setCardsBusy] = useState(false);
@@ -827,14 +825,6 @@ ${body}`,
             <span className="text-xs text-muted-foreground">{tr("تسأل بصوتك وتسمع الرد، من غير ما تلمس الشاشة.", "Ask with your voice and hear the answer without touching the screen.")}</span>
           )}
         </div>
-        {!online ? (
-          <p className="mb-2 rounded-xl bg-accent px-3 py-1.5 text-xs font-semibold text-accent-foreground">
-            {tr(
-              "مفيش نت — المدرس الذكي محتاج اتصال عشان يجاوب. الشرح المحفوظ فوق شغال عادي.",
-              "No internet — the tutor needs a connection to answer. The explanations above still work.",
-            )}
-          </p>
-        ) : null}
         <div className="flex min-w-0 flex-wrap items-end gap-2">
         <input ref={imageInput} type="file" accept="image/*" multiple className="sr-only" onChange={(event) => void addImages(event.currentTarget.files)} />
         <textarea
@@ -854,7 +844,7 @@ ${body}`,
         />
         <Btn variant="outline" onClick={() => imageInput.current?.click()} disabled={imageBusy || images.length >= 4} className="h-auto shrink-0 px-3" title={tr("إرفاق صورة", "Attach image")}><ImagePlus className="h-5 w-5" /></Btn>
         <MicButton onText={setInput} disabled={busy} />
-        <Btn onClick={() => send()} disabled={busy || imageBusy || !online || ((!sel.length && !noDoc && !images.length) || (!input.trim() && !images.length))} className="h-auto shrink-0 px-4"><Send className="h-5 w-5 rtl:-scale-x-100" /></Btn>
+        <Btn onClick={() => send()} disabled={busy || imageBusy || ((!sel.length && !noDoc && !images.length) || (!input.trim() && !images.length))} className="h-auto shrink-0 px-4"><Send className="h-5 w-5 rtl:-scale-x-100" /></Btn>
         </div>
         {imageBusy ? <p className="mt-1 text-xs text-muted-foreground">{tr("يتم تجهيز الصور على جهازك…", "Preparing images on your device…")}</p> : null}
       </div>
