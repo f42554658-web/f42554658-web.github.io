@@ -141,7 +141,8 @@ export async function geminiStream(
   const body: Record<string, unknown> = { contents };
   if (opts.system) body["systemInstruction"] = { parts: [{ text: opts.system }] };
   const chain = opts.fast ? [...GEMINI_LITE, ...GEMINI_MODELS.filter((m) => !GEMINI_LITE.includes(m))] : GEMINI_MODELS;
-  const order = activeModel && chain.includes(activeModel) ? [activeModel, ...chain.filter((m) => m !== activeModel)] : chain;
+  // A fast call keeps the lite order even when a heavier model was remembered: the point is speed.
+  const order = !opts.fast && activeModel && chain.includes(activeModel) ? [activeModel, ...chain.filter((m) => m !== activeModel)] : chain;
   let lastErr: Error | null = null;
   // Google answers 404 for a retired model and for a model the key cannot use, so a single 404
   // says nothing about the key. Keep every attempt, and report the one that actually explains it.
