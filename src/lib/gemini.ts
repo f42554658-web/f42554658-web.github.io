@@ -4,6 +4,10 @@ import { KEYS, readLocal } from "./store";
 // temporarily overloaded (503 / high demand), the next one is tried automatically.
 export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 export const GEMINI_MODEL = GEMINI_MODELS[0];
+// The lite models answer a short question in about a second on the free key, while the big flash
+// model can sit 12-25 seconds before its first word. Short questions go lite first; explanations
+// still start from the strongest model.
+export const GEMINI_LITE = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 
 // Native speech models (Arabic-capable, device independent).
 // Current speech models first: the 2.5 preview TTS models are being retired, and asking for one
@@ -128,7 +132,7 @@ function rememberModel(m: string) {
 
 /** Streams text chunks as they are generated; returns the full text. */
 export async function geminiStream(
-  opts: { contents: Content[] | string; system?: string; key?: string; signal?: AbortSignal },
+  opts: { contents: Content[] | string; system?: string; key?: string; signal?: AbortSignal; fast?: boolean },
   onChunk: (full: string) => void,
 ): Promise<string> {
   const key = apiKey(opts.key);
@@ -136,7 +140,8 @@ export async function geminiStream(
     typeof opts.contents === "string" ? [{ role: "user", parts: [{ text: opts.contents }] }] : opts.contents;
   const body: Record<string, unknown> = { contents };
   if (opts.system) body["systemInstruction"] = { parts: [{ text: opts.system }] };
-  const order = activeModel && GEMINI_MODELS.includes(activeModel) ? [activeModel, ...GEMINI_MODELS.filter((m) => m !== activeModel)] : GEMINI_MODELS;
+  const chain = opts.fast ? [...GEMINI_LITE, ...GEMINI_MODELS.filter((m) => !GEMINI_LITE.includes(m))] : GEMINI_MODELS;
+  const order = activeModel && chain.includes(activeModel) ? [activeModel, ...chain.filter((m) => m !== activeModel)] : chain;
   let lastErr: Error | null = null;
   // Google answers 404 for a retired model and for a model the key cannot use, so a single 404
   // says nothing about the key. Keep every attempt, and report the one that actually explains it.
@@ -160,7 +165,8 @@ export async function geminiStream(
       if (isModelUnavailable(res.status, msg) || isModelOverloaded(res.status, msg)) continue;
       throw lastErr;
     }
-    rememberModel(model);
+    // A fast call must not make the lite model the default for a heavy explanation later.
+    if (!opts.fast) rememberModel(model);
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     let buf = "", full = "";

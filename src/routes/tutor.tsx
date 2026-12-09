@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Download, GraduationCap, Image as ImageIcon, ImagePlus, Mic, MicOff, Printer, Send, Sparkles, Trash2, X } from "lucide-react";
-import { Btn, DocMultiPicker, ErrorNote, FigureCard, FileFigureCard, Lightbox, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, describeSpeechError, speakOut, stopSpeakOut, unlockAudio } from "@/components/studley";
+import { Btn, DocMultiPicker, ErrorNote, FigureCard, FileFigureCard, Lightbox, LiveTimer, Md, MicButton, PageTitle, ReadingSize, SpeakButton, printHtml, describeSpeechError, speakOut, stopSpeakOut, unlockAudio } from "@/components/studley";
 import { useI18n } from "@/lib/i18n";
 import { clarifyQuestion, resolvedLine, resolveMessage } from "@/lib/resolve";
 import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc, type Picture } from "@/lib/store";
@@ -317,7 +317,11 @@ function Tutor() {
     try {
       const ctrl = new AbortController();
       stopRef.current = ctrl;
-      const reply = await geminiStream({ signal: ctrl.signal,
+      // A short question does not need the heavy model: lite answers it in about a second,
+      // while flash can spend 12-25 seconds before its first word.
+      const heavy = /(اشرح|فسّر|فسر|قارن|وضّح|وضح|لخّص|اختبرني|أسئلة|اسألني|خطط|خطة)/.test(userText);
+      const fast = general || (userText.length <= 140 && !heavy);
+      const reply = await geminiStream({ signal: ctrl.signal, fast,
         system: `You are Studley, a patient, exam-focused tutor for one student. You answer ONLY from the EXCERPTS below, which come from the student's own files.
 Today is ${todayYmd()} (${arDate(todayYmd())}) in Africa/Cairo. That is the student's real date: use it for anything about dates («النهاردة»، «فاضل كام يوم»، «بكرة»، «الأسبوع الجاي»), and never guess or state another date.
 HARD RULES
@@ -721,8 +725,10 @@ ${body}`,
           </div>
         ) : null}
         {busy ? (
-          <div className="flex items-center gap-2">
-            <div className="animate-pulse text-muted-foreground">{t("working")}</div>
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <LiveTimer active={busy} stage={tr("بجهّز الإجابة…", "Working on the answer…")} />
+            </div>
             <button
               type="button"
               onClick={() => stopRef.current?.abort()}
