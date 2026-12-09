@@ -47,7 +47,10 @@ export async function pdfPageImages(file: Blob, onProgress?: (i: number, n: numb
 
 /** Pull embedded pictures from a .pptx, tagged with the slide they appear on. */
 export async function pptxImages(file: Blob): Promise<DocImage[]> {
-  const files = unzipSync(new Uint8Array(await file.arrayBuffer()));
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  // The old binary .ppt is not a zip: no slide XML, so no pictures to pull out of it here.
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return [];
+  const files = unzipSync(bytes);
   const dec = new TextDecoder();
   const seen = new Set<string>();
   const out: DocImage[] = [];

@@ -5,8 +5,8 @@ import { Btn, ErrorNote, LiveTimer, Md, PageTitle, ReadingSize, SpeakButton, War
 import { useI18n } from "@/lib/i18n";
 import { AUTO_EXPLAIN_KEY, docContext, uid, useDocs, writeLocal, type Doc } from "@/lib/store";
 import { extractPdfPages } from "@/lib/pdf";
-import { extractPptxSlides } from "@/lib/pptx";
-import { fileToJpegDataUrl, pdfPageImages } from "@/lib/images";
+import { deckKind, extractDeckSlides } from "@/lib/pptx";
+import { fileToJpegDataUrl, pdfPageImages, pptxImages } from "@/lib/images";
 import { ocrImages, type OcrImage } from "@/lib/ocr";
 import { gemini, geminiJSON, langHint } from "@/lib/gemini";
 import { importYouTube } from "@/lib/youtube";
@@ -15,7 +15,7 @@ import { downloadDriveFile, driveReady, driveToken, listDriveFolder, listDriveFo
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/library")({
-  head: () => meta("المكتبة — Studley AI", "ارفع ملفات PDF وروابط محاضرات يوتيوب ونظّمها في مواد ولخّصها واستخرج منها الأسئلة."),
+  head: () => meta("المكتبة — Studley AI", "ارفع ملفات PDF وPowerPoint وروابط محاضرات يوتيوب ونظّمها في مواد ولخّصها واستخرج منها الأسئلة."),
   component: Library,
 });
 
@@ -86,7 +86,7 @@ function Library() {
   }, [shown, tr]);
 
 
-  /** Turns one file into a Doc: PDF/PPTX text, plain text, or AI reading for images. */
+  /** Turns one file into a Doc: PDF/PowerPoint text, plain text, or AI reading for images. */
   const buildDoc = async (f: File): Promise<Doc> => {
     const name = f.name.replace(/\.[a-z0-9]+$/i, "");
     if (f.type.startsWith("image/")) {
@@ -102,19 +102,27 @@ function Library() {
       if (!text.trim()) throw new Error(tr("الملف فاضي.", "The file is empty."));
       return { id: uid(), title: name, type: "text", pages: [text], createdAt: Date.now() };
     }
-    const isPpt = /\.pptx$/i.test(f.name);
-    if (/\.ppt$/i.test(f.name)) throw new Error(tr("صيغة .ppt القديمة غير مدعومة — احفظ الملف كـ .pptx أو PDF ثم ارفعه.", "Old .ppt is not supported — save as .pptx or PDF."));
-    let pages = isPpt ? await extractPptxSlides(f) : await extractPdfPages(f);
+    const deck = deckKind(f.name);
+    if (deck) setProg(tr("أقرأ السلايدات…", "Reading the slides…"));
+    let pages = deck ? await extractDeckSlides(f) : await extractPdfPages(f);
     if (!pages.join("").trim()) {
+      if (deck === "legacy") {
+        throw new Error(tr(
+          "السلايدات دي صور بدون نص قابل للنسخ (صيغة .ppt قديمة). حوّلها PDF وارفعها.",
+          "Those slides are images with no copyable text (old .ppt). Save the file as PDF and upload that.",
+        ));
+      }
       // Scanned / image-only file: read the text with Gemini Vision instead.
       setProg(tr("الملف صور بدون نص قابل للنسخ — أصدّر صفحاته…", "Image-only file — rendering its pages…"));
-      const imgs: OcrImage[] = await pdfPageImages(f, (i, n) => setProg(tr(`تصدير الصفحات ${i}/${n}…`, `Rendering pages ${i}/${n}…`)), 80);
+      const imgs: OcrImage[] = deck === "ooxml"
+        ? await pptxImages(f)
+        : await pdfPageImages(f, (i, n) => setProg(tr(`تصدير الصفحات ${i}/${n}…`, `Rendering pages ${i}/${n}…`)), 80);
       if (!imgs.length) throw new Error(tr("لا يحتوي الملف على نص قابل للاستخراج.", "The file has no extractable text."));
       setProg(tr("أقرأ النص من الصور بالذكاء الاصطناعي…", "Reading the text from images with AI…"));
       pages = await ocrImages(imgs, lang, (i, n) => setProg(tr(`قراءة الصفحات ${i}/${n}…`, `Reading pages ${i}/${n}…`)));
     }
     if (!pages.join("").trim()) throw new Error(tr("لم أستطع قراءة أي نص من الملف.", "Couldn't read any text from the file."));
-    return { id: uid(), title: name, type: isPpt ? "pptx" : "pdf", pages, createdAt: Date.now() };
+    return { id: uid(), title: name, type: deck ? "pptx" : "pdf", pages, createdAt: Date.now() };
   };
 
   /**
@@ -433,7 +441,7 @@ function Library() {
                 <div className="min-w-0">
                   <div className="break-words font-semibold">{d.title}</div>
                   <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                    <span>{d.pages.length} {d.type === "youtube" ? tr("مقطع", "sections") : d.type === "pptx" ? tr("شريحة · PPTX", "slides · PPTX") : d.type === "images" ? tr("صورة", "images") : tr("صفحة", "pages")}</span>
+                    <span>{d.pages.length} {d.type === "youtube" ? tr("مقطع", "sections") : d.type === "pptx" ? tr("شريحة · PowerPoint", "slides · PowerPoint") : d.type === "images" ? tr("صورة", "images") : tr("صفحة", "pages")}</span>
                     {d.section ? <span className="rounded-full bg-secondary px-2 py-0.5 text-secondary-foreground">{d.section.label}</span> : null}
                   </div>
                 </div>
@@ -473,10 +481,10 @@ function Library() {
       <div className="grid gap-4 md:grid-cols-2">
         <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-border bg-card p-8 text-center hover:border-primary">
           <Upload className="h-8 w-8 text-primary" />
-          <span className="font-semibold">{busy ? prog || t("working") : tr("ارفع ملفك (PDF أو PPTX أو صور)", "Upload a file (PDF, PPTX, or images)")}</span>
+          <span className="font-semibold">{busy ? prog || t("working") : tr("ارفع ملفك (PDF أو PowerPoint أو صور)", "Upload a file (PDF, PowerPoint, or images)")}</span>
           <span className="text-sm text-muted-foreground">{tr("محاضرات، كتب، ملخصات، سلايدات، صور سبورة — والملفات المصوّرة تُقرأ بالذكاء الاصطناعي", "Lectures, books, notes, slides, whiteboard photos — scanned files are read with AI")}</span>
           <LiveTimer active={!!busy} stage={busy ? prog : undefined} />
-          <input type="file" multiple accept="application/pdf,.pdf,.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/*" className="hidden" disabled={!!busy} onChange={(e) => { const fs = e.target.files ? Array.from(e.target.files) : []; e.target.value = ""; if (fs.length) void onFiles(fs); }} />
+          <input type="file" multiple accept="application/pdf,.pdf,.pptx,.pptm,.ppsx,.ppsm,.potx,.ppt,.pps,.pot,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-powerpoint,image/*" className="hidden" disabled={!!busy} onChange={(e) => { const fs = e.target.files ? Array.from(e.target.files) : []; e.target.value = ""; if (fs.length) void onFiles(fs); }} />
         </label>
         <div className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-6">
           <div className="flex items-center gap-2 font-semibold"><Youtube className="h-5 w-5 text-destructive" /> {tr("محاضرة يوتيوب", "YouTube lecture")}</div>

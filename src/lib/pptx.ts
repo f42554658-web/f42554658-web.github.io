@@ -1,4 +1,17 @@
 import { unzipSync, strFromU8 } from "fflate";
+import { extractPptSlides } from "./ppt";
+
+/** Which family a slide deck belongs to: the modern zip formats, or the old binary ones. */
+export function deckKind(name: string): "ooxml" | "legacy" | null {
+  if (/\.(pptx|pptm|ppsx|ppsm|potx|potm)$/i.test(name)) return "ooxml";
+  if (/\.(ppt|pps|pot)$/i.test(name)) return "legacy";
+  return null;
+}
+
+/** Text of every slide, whichever PowerPoint format the lecture was downloaded in. */
+export async function extractDeckSlides(file: File): Promise<string[]> {
+  return deckKind(file.name) === "legacy" ? extractPptSlides(file) : extractPptxSlides(file);
+}
 
 const decode = (s: string) =>
   s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");

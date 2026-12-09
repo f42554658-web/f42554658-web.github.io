@@ -249,7 +249,7 @@ function Album({ onAdd, busy }: { onAdd: (imgs: string[]) => Promise<void>; busy
   const extract = async (blob: Blob) => {
     setMsg(tr("جارٍ استخراج الصور…", "Extracting images…")); setImgs([]); setSel(new Set());
     try {
-      const isPpt = doc?.type === "pptx" || (blob instanceof File && /\.pptx$/i.test(blob.name));
+      const isPpt = doc?.type === "pptx" || (blob instanceof File && /\.(pptx|pptm|ppsx|ppsm|potx|ppt|pps|pot)$/i.test(blob.name));
       const out = isPpt ? await pptxImages(blob) : await pdfPageImages(blob, (i, n) => setMsg(tr(`صفحة ${i} من ${n}…`, `Page ${i}/${n}…`)));
       setImgs(out); setMsg(out.length ? "" : tr("مفيش صور في الملف ده.", "No images found."));
     } catch (e) { setMsg((e as Error).message); }
@@ -280,7 +280,7 @@ function Album({ onAdd, busy }: { onAdd: (imgs: string[]) => Promise<void>; busy
       {need && (
         <label className="block cursor-pointer rounded-xl border-2 border-dashed border-border p-4 text-center text-sm hover:bg-muted">
           {tr("الملف ده اترفع قبل الميزة دي — اختاره من جهازك مرة واحدة بس وهيتحفظ للمرات الجاية.", "This file was added before this feature — pick it once from your device.")}
-          <input type="file" accept=".pdf,.pptx" className="hidden" onChange={(e) => relink(e.target.files?.[0])} />
+          <input type="file" accept=".pdf,.pptx,.pptm,.ppsx,.ppt,.pps,.pot" className="hidden" onChange={(e) => relink(e.target.files?.[0])} />
         </label>
       )}
       {msg && <p className="text-sm text-primary">{msg}</p>}

@@ -8,7 +8,7 @@ import { useRef, useState } from "react";
 import { FileText, Loader2, Upload, X } from "lucide-react";
 import { readLocal, useLocal, writeLocal } from "@/lib/store";
 import { extractPdfPages } from "@/lib/pdf";
-import { extractPptxSlides } from "@/lib/pptx";
+import { deckKind, extractDeckSlides } from "@/lib/pptx";
 
 export const EXAMREF_KEY = "studley.examrefs";
 export type ExamRef = { title: string; text: string; at: number };
@@ -39,7 +39,7 @@ export function ExamRefBox({ subject, ar }: { subject: string; ar: boolean }) {
     setErr(null);
     try {
       const name = f.name.toLowerCase();
-      const pages = name.endsWith(".pptx") ? await extractPptxSlides(f) : await extractPdfPages(f);
+      const pages = deckKind(name) ? await extractDeckSlides(f) : await extractPdfPages(f);
       const text = pages.join("\n\n").trim();
       if (!text) {
         setErr(ar ? "الملف ده صور مش نص، مقدرتش أقرأ منه." : "That file is images, not text, so I could not read it.");
@@ -93,7 +93,7 @@ export function ExamRefBox({ subject, ar }: { subject: string; ar: boolean }) {
       <input
         ref={input}
         type="file"
-        accept=".pdf,.pptx"
+        accept=".pdf,.pptx,.pptm,.ppsx,.ppt,.pps,.pot"
         className="hidden"
         onChange={(e) => { const f = e.target.files?.[0]; e.currentTarget.value = ""; if (f) void take(f); }}
       />
