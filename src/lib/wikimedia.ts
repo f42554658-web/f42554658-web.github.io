@@ -111,7 +111,7 @@ const titleOf = (file: string) =>
 const pageUrl = (host: string, title: string) => `https://${host}/wiki/${encodeURIComponent(title.replace(/ /g, "_"))}`;
 
 /** Build a Figure from one imageinfo record, or null when it is not openly licensed. */
-function fromImageInfo(info: Json, page: string, sourceName: string, title?: string): Figure | null {
+function fromImageInfo(info: Json, page: string, sourceName: string, fileTitle?: string): Figure | null {
   if (!info) return null;
   const mime = String(info.mime ?? "");
   if (mime && !GOOD_MIME.test(mime)) return null;
@@ -125,10 +125,12 @@ function fromImageInfo(info: Json, page: string, sourceName: string, title?: str
   // A credit line is often a whole sentence with a URL; the file page holds the full one.
   const author = rawAuthor.length > 90 ? `${rawAuthor.slice(0, 88).trimEnd()}…` : rawAuthor;
   const licenseUrl = String(em.LicenseUrl?.value ?? "").trim();
+  // The caption is the file's own name or its object name: never a raw URL.
+  const title = stripHtml(em.ObjectName?.value) || (fileTitle ? titleOf(fileTitle) : "");
   return {
     url,
     page,
-    title: title || titleOf(String(info.descriptionurl ?? "")) || stripHtml(em.ObjectName?.value) || "",
+    title,
     author,
     license,
     ...(licenseUrl ? { licenseUrl } : {}),
@@ -192,7 +194,7 @@ export async function findFigure(q: { ar?: string; en?: string }): Promise<Figur
         const em = info.extmetadata ?? {};
         const blob = `${p.title ?? ""} ${stripHtml(em.ImageDescription?.value)} ${stripHtml(em.ObjectName?.value)}`;
         if (!matches(term, blob)) continue;
-        const fig = fromImageInfo(info, pageUrl("commons.wikimedia.org", String(p.title ?? "")), "ويكيميديا كومنز");
+        const fig = fromImageInfo(info, pageUrl("commons.wikimedia.org", String(p.title ?? "")), "ويكيميديا كومنز", String(p.title ?? ""));
         if (fig) return fig;
       }
     }

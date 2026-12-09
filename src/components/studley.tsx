@@ -643,11 +643,11 @@ export function FigureCard({ fig }: { fig: Figure }) {
   const [broken, setBroken] = useState(false);
   if (broken) return null;
   return (
-    <figure className="mt-3 overflow-hidden rounded-2xl border border-border bg-card">
-      <button type="button" onClick={() => setZoom(true)} className="block w-full" title={tr("اضغط للتكبير", "Tap to enlarge")}>
-        <img src={fig.url} alt={fig.title} loading="lazy" onError={() => setBroken(true)} className="max-h-80 w-full bg-muted object-contain" />
+    <figure className="mt-3 w-fit max-w-full overflow-hidden rounded-2xl border border-border bg-card">
+      <button type="button" onClick={() => setZoom(true)} className="block" title={tr("اضغط للتكبير", "Tap to enlarge")}>
+        <img src={fig.url} alt={fig.title} loading="lazy" onError={() => setBroken(true)} className="block max-h-80 w-auto max-w-full bg-muted object-contain" />
       </button>
-      <figcaption className="space-y-0.5 px-3 py-2 text-xs text-muted-foreground">
+      <figcaption className="space-y-0.5 px-3 py-2 text-xs break-words text-muted-foreground">
         {fig.title ? <div className="font-semibold text-foreground">{fig.title}</div> : null}
         <div>
           {tr("المصدر:", "Source:")}{" "}
