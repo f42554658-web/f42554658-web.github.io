@@ -6,7 +6,7 @@ import { useI18n } from "@/lib/i18n";
 import { clarifyQuestion, resolvedLine, resolveMessage } from "@/lib/resolve";
 import { ASK_KEY, AUTO_EXPLAIN_KEY, KEYS, MULTI_KEY, docContext, handRoute, logActivity, multiContext, readLocal, useDocs, useLocal, writeLocal, type ChatImage, type ChatMsg, type Doc, type Picture } from "@/lib/store";
 import { getDocImages, type DocImage } from "@/lib/docimages";
-import { geminiStream, geminiJSON, langHint } from "@/lib/gemini";
+import { gemini, geminiStream, geminiJSON, langHint, GEMINI_LITE } from "@/lib/gemini";
 import { addCitationPictures, findFigure, markerPage, splitAnswer, type Figure } from "@/lib/wikimedia";
 import { retrievePassages, type Passage } from "@/lib/retrieve";
 import { arDate, todayYmd } from "@/lib/today";
@@ -321,6 +321,24 @@ function Tutor() {
       // while flash can spend 12-25 seconds before its first word.
       const heavy = /(اشرح|فسّر|فسر|قارن|وضّح|وضح|لخّص|اختبرني|أسئلة|اسألني|خطط|خطة)/.test(userText);
       const fast = general || (userText.length <= 140 && !heavy);
+      // A heavy explanation thinks for 12-90 seconds before its first word, so the page looks
+      // frozen. A lite call writes the opening two lines in about a second; the full explanation
+      // follows underneath it unchanged, so the answer starts moving right away.
+      let intro = "";
+      const introDone = fast
+        ? Promise.resolve()
+        : gemini({
+            models: GEMINI_LITE,
+            system: `You write only the OPENING of a tutor's answer, in the student's language (Arabic unless the question is English). Two short lines, at most 45 words: the gist of the answer in plain words. No headings, no bullets, no page citations, no picture lines, no questions, no greeting, and never write "سأشرح" or "هشرح" on its own: state the actual gist. Use only what the excerpts say; never invent a fact.`,
+            contents: `${userText}\n\nEXCERPTS (for grounding only):\n${body.slice(0, 2500)}`,
+          })
+            .then((t) => {
+              intro = t.replace(/```/g, "").trim();
+              if (!intro || ctrl.signal.aborted) return;
+              setMsgs([...next, { role: "model", text: intro, ...(sources ? { sources } : {}) }]);
+            })
+            .catch(() => {});
+      const withIntro = (t: string) => (intro ? `${intro}\n\n${t}` : t);
       const reply = await geminiStream({ signal: ctrl.signal, fast,
         system: `You are Studley, a patient, exam-focused tutor for one student. You answer ONLY from the EXCERPTS below, which come from the student's own files.
 Today is ${todayYmd()} (${arDate(todayYmd())}) in Africa/Cairo. That is the student's real date: use it for anything about dates («النهاردة»، «فاضل كام يوم»، «بكرة»، «الأسبوع الجاي»), and never guess or state another date.
@@ -351,16 +369,18 @@ ${body}`,
             ...(i === recent.length - 1 ? (m.images ?? []).map((image) => ({ inline_data: { mime_type: image.mimeType, data: image.dataUrl.split(",")[1] ?? image.dataUrl } })) : []),
           ],
         })),
-      }, (full) => setMsgs([...next, { role: "model", text: full, ...(sources ? { sources } : {}) }]));
-      setMsgs([...next, { role: "model", text: reply, ...(sources ? { sources } : {}) }]);
+      }, (full) => setMsgs([...next, { role: "model", text: withIntro(full), ...(sources ? { sources } : {}) }]));
+      await introDone;
+      const finalText = withIntro(reply);
+      setMsgs([...next, { role: "model", text: finalText, ...(sources ? { sources } : {}) }]);
       // Pictures inside the answer, each where the tutor asked for it: the page he is
       // studying first, an open source second. Nothing is shown when nothing matches.
-      void resolvePictures(reply, sel)
+      void resolvePictures(finalText, sel)
         .then(({ text, pictures }) => {
           if (!pictures.some(Boolean)) return;
           setMsgs((cur) => {
             const last = cur[cur.length - 1];
-            if (!last || last.role !== "model" || last.text !== reply) return cur;
+            if (!last || last.role !== "model" || last.text !== finalText) return cur;
             return [...cur.slice(0, -1), { ...last, text, pictures }];
           });
         })
