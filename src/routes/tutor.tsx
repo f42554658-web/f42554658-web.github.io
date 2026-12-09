@@ -407,8 +407,7 @@ ${body}`,
   };
 
   /** Uploads a lecture inside the chat: read it, add it to the library, and select it for this chat. */
-  const addFile = async (files: FileList | null) => {
-    const f = files?.[0];
+  const addFile = async (f: File | null | undefined) => {
     if (!f) return;
     setDocErr(null);
     setDocBusy(tr("أقرأ الملف…", "Reading the file…"));
@@ -899,9 +898,10 @@ ${body}`,
           accept="application/pdf,.pdf,.pptx,.pptm,.ppsx,.ppsm,.potx,.ppt,.pps,.pot,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-powerpoint,.docx,.txt,.md,image/*"
           className="sr-only"
           onChange={(event) => {
-            const fs = event.currentTarget.files;
+            // Read the file before clearing the input: clearing it empties the FileList too.
+            const f = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
-            void addFile(fs);
+            void addFile(f);
           }}
         />
         <textarea
