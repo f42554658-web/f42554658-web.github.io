@@ -143,6 +143,11 @@ export async function geminiStream(
   const chain = opts.fast ? [...GEMINI_LITE, ...GEMINI_MODELS.filter((m) => !GEMINI_LITE.includes(m))] : GEMINI_MODELS;
   // A fast call keeps the lite order even when a heavier model was remembered: the point is speed.
   const order = !opts.fast && activeModel && chain.includes(activeModel) ? [activeModel, ...chain.filter((m) => m !== activeModel)] : chain;
+  // The fast path races the lite models instead of queueing behind one slow one.
+  if (opts.fast) {
+    const hedged = await hedgedLite(body, key, onChunk, opts.signal);
+    if (hedged) return hedged;
+  }
   let lastErr: Error | null = null;
   // Google answers 404 for a retired model and for a model the key cannot use, so a single 404
   // says nothing about the key. Keep every attempt, and report the one that actually explains it.
@@ -216,6 +221,78 @@ export async function geminiStream(
     );
   }
   throw lastErr ?? new Error("No Gemini model available");
+}
+
+/**
+ * First-word race between the lite models. Google's queue moves between them minute to minute: one
+ * lite model can sit 19 seconds before its first word while the other answers in half a second, so
+ * whichever speaks first is the one that answers. The loser is cancelled the moment the winner
+ * speaks. Returns null when neither produced a word, so the caller falls back to the normal chain.
+ */
+async function hedgedLite(
+  body: Record<string, unknown>,
+  key: string,
+  onChunk: (full: string) => void,
+  outer?: AbortSignal,
+): Promise<string | null> {
+  const ctls = GEMINI_LITE.map(() => new AbortController());
+  const abortOthers = (keep: number) =>
+    ctls.forEach((c, j) => {
+      if (j === keep) return;
+      try { c.abort(); } catch { /* ignore */ }
+    });
+  if (outer) outer.addEventListener("abort", () => abortOthers(-1), { once: true });
+  let winner: number | null = null;
+  const run = (model: string, i: number, delay: number) =>
+    new Promise<{ full: string } | null>((resolve) => {
+      void (async () => {
+        if (delay) await new Promise((r) => setTimeout(r, delay));
+        if (ctls[i]!.signal.aborted) return resolve(null);
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`,
+            { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctls[i]!.signal },
+          );
+          if (!res.ok || !res.body) return resolve(null);
+          const reader = res.body.getReader();
+          const dec = new TextDecoder();
+          let buf = "", full = "";
+          for (;;) {
+            let done = false;
+            let value: Uint8Array | undefined;
+            try {
+              const chunk = await reader.read();
+              done = chunk.done;
+              value = chunk.value;
+            } catch {
+              return resolve(full ? { full } : null);
+            }
+            if (done) break;
+            if (!value) continue;
+            buf += dec.decode(value, { stream: true });
+            const lines = buf.split("\n");
+            buf = lines.pop() ?? "";
+            for (const l of lines) {
+              if (!l.startsWith("data:")) continue;
+              try {
+                const j = JSON.parse(l.slice(5));
+                const t = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+                if (!t) continue;
+                if (winner === null) { winner = i; abortOthers(i); }
+                if (winner !== i) break;
+                full += t;
+                onChunk(full);
+              } catch { /* partial */ }
+            }
+          }
+          return resolve(full ? { full } : null);
+        } catch {
+          return resolve(null);
+        }
+      })();
+    });
+  const [a, b] = await Promise.all([run(GEMINI_LITE[0]!, 0, 0), run(GEMINI_LITE[1] ?? GEMINI_LITE[0]!, 1, 1000)]);
+  return (winner === 1 ? b : a)?.full ?? a?.full ?? b?.full ?? null;
 }
 
 export async function gemini(opts: {
