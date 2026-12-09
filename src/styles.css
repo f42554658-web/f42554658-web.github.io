@@ -204,4 +204,10 @@ body.folder-sheet-open [data-bottom-nav] { display: none !important; }
   html {
     overflow-wrap: break-word;
   }
+
+  /* A row or a grid track must never be sized by the longest word inside it: a single long
+     string used to stretch a whole card column past the phone screen. */
+  :where(.grid, .flex) > * {
+    min-width: 0;
+  }
 }

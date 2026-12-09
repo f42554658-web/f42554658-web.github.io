@@ -498,7 +498,7 @@ ${docContext(doc, 220000)}`,
           ))}
         </div>
       ) : null}
-      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div
           ref={boxRef}
           className="relative h-[70vh] min-h-[22rem] w-full min-w-0 cursor-grab touch-none overflow-hidden rounded-3xl border border-border bg-card active:cursor-grabbing"

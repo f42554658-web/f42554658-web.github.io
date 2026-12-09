@@ -205,7 +205,7 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"start":"HH:MM","end":"HH:MM
             <Btn variant="outline" onClick={() => void scan()} disabled={!!busy || (!sched.img && !sched.text.trim())}>{tr("حلّل فقط", "Analyse only")}</Btn>
           </div>
           {read ? (
-            <div className="mt-3 grid gap-2 rounded-2xl bg-secondary p-3 text-sm text-secondary-foreground sm:grid-cols-2">
+            <div className="mt-3 grid grid-cols-1 gap-2 rounded-2xl bg-secondary p-3 text-sm text-secondary-foreground sm:grid-cols-2">
               {([
                 [tr("أوقات انشغالك", "Your busy hours"), read.busy],
                 [tr("أوقات فراغك", "Your free windows"), read.free],
@@ -213,7 +213,7 @@ Return JSON {"days":[{"date":"YYYY-MM-DD","tasks":[{"start":"HH:MM","end":"HH:MM
                 [tr("ملاحظات", "Notes"), read.notes],
               ] as const).map(([label, list]) =>
                 list?.length ? (
-                  <div key={label}>
+                  <div key={label} className="min-w-0">
                     <div className="font-semibold">{label}</div>
                     <ul className="list-disc break-words ps-5">{list.slice(0, 8).map((x, i) => <li key={i}>{x}</li>)}</ul>
                   </div>

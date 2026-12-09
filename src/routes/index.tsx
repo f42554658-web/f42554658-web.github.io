@@ -43,7 +43,7 @@ function Home() {
   ];
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[1.1fr_1fr]">
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.1fr_1fr]">
       <section className="flex flex-col justify-center">
         <span className="mb-4 inline-flex w-fit items-center gap-2 rounded-full bg-accent px-3 py-1 text-sm text-accent-foreground">
           <ShieldCheck className="h-4 w-4" /> BYOK · {tr("مفتاحك يبقى معك", "Your key stays with you")}
