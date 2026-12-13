@@ -66,8 +66,10 @@ function newSample(){
   s.storch = Math.random() < 0.5;
   s.turbidity = rnd(0.5 + Math.random()*8, 1);
   s.schalm = pick([0,1,2,3]);
-  s.freezing = rnd(-0.530 - Math.random()*0.030, 3);
   s.water = rnd(0 + Math.random()*22, 0);
+  /* نقطة التجمد محسوبة من نسبة المية المضافة بمعادلة الملف نفسه (ص ١٤):
+     W% = (F.p − F.p′) ÷ F.p × 100  →  F.p′ = F.p × (1 − W/100)، و F.p المتوسط = −٠.٥٥ */
+  s.freezing = rnd(-0.55 * (1 - s.water/100), 3);
   return s;
 }
 
