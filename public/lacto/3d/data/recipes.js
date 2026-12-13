@@ -68,6 +68,75 @@ window.LAB_RECIPES = [
     notes:'كميات متساوية من اللبن وكحول إثيلي ٦٠٪، رج كويس، وبعدها شوف الترسيب.'
   },
   {
+    id:'gerber', kind:'tube', name:'الدهن — طريقة جيربر', topic:'Topic 5 · الفحص الكيماوي (ص ١٩–٢٢)',
+    bench:{bottles:['milk','acid','amyl'], tubes:1, pipette:true},
+    protocol:[{r:'milk',ml:11},{r:'acid',ml:10},{r:'amyl',ml:1}],
+    order:['milk','acid','amyl'],
+    acts:[{id:'spin', label:'سنترفيوج ١٥٠٠ لفة/دقيقة ٣ دقايق'}],
+    read:function(s){ return LABK.rnd(s.fat, 1); },
+    rules:[
+      {when:'!hasAll',      v:'bad',  t:'ناقص: ١١ مل لبن + ١٠ مل حمض + ١ مل كحول أميلي.'},
+      {when:'!orderOK',     v:'bad',  t:'الحمض لازم يتحط على اللبن الأول، وبعده الكحول الأميلي.'},
+      {when:'!spun',        v:'wait', t:'الأنبوبة لسه ما اتسنترت — دوس «سنترفيوج».'},
+      {when:'reading==null',v:'wait', t:'دوس «اقرأ» عشان تقرا نسبة الدهن من البيوتيروميتر.'},
+      {when:'reading<minFat', v:'bad', t:'الدهن أقل من الحد القانوني للنوع ده ← احتمال فرز أو مية مضافة.'},
+      {when:'reading>=minFat',v:'neg', t:'الدهن مطابق للحد القانوني أو أعلى (بقر ٣٪ · جاموس ٦.٥٪ · غنم ٤٪ · ماعز ٢.٥٪).'}
+    ],
+    notes:'١١ مل لبن + ١٠ مل حمض + ١ مل كحول أميلي، سنترفيجة ١٥٠٠ لفة/دقيقة ٣ دقايق، وبعدها حمام مائي ٦٥°م للقراءة.'
+  },
+  {
+    id:'catalase', kind:'tube', name:'الكتاليز — حجم الأكسجين', topic:'Topic 7 · اختبارات الجودة (ص ٤٤–٤٥)',
+    bench:{bottles:['milk','h2o2'], tubes:1, pipette:true},
+    protocol:[{r:'milk',ml:10},{r:'h2o2',ml:5}],
+    order:['milk','h2o2'],
+    acts:[{id:'spin', label:'اقلب الأنبوبة ٢ ساعة'}],
+    read:function(s){ return LABK.rnd(s.catalase, 1); },
+    rules:[
+      {when:'!hasAll',      v:'bad',  t:'ناقص: ١٠ مل لبن + ٥ مل فوق أكسيد هيدروجين ٠.٥٪.'},
+      {when:'!orderOK',     v:'bad',  t:'اللبن الأول وبعده فوق أكسيد الهيدروجين.'},
+      {when:'!spun',        v:'wait', t:'اقلب الأنبوبة وسيبها ٢ ساعة على ٢٥°م، وبعدها اقرأ حجم الأكسجين.'},
+      {when:'reading==null',v:'wait', t:'دوس «اقرأ» لقياس حجم الأكسجين (سم³).'},
+      {when:'reading>2.5',  v:'bad',  t:'أكتر من ٢.٥ سم³ ← لبن سيئ (كتاليز عالي).'},
+      {when:'reading>=2',   v:'fair', t:'حتى ٢.٥ سم³ ← مقبول.'},
+      {when:'reading>=0',   v:'neg',  t:'من ٠ إلى ٢ سم³ ← طبيعي.'}
+    ],
+    notes:'إنزيم الكتاليز بيتدمر على ٧٣°م لمدة ٣٠ دقيقة.'
+  },
+  {
+    id:'sediment', kind:'tube', name:'الرسوب — ترومسدورف', topic:'Topic 7 · اختبارات الجودة (ص ٤٥–٤٦)',
+    bench:{bottles:['milk'], tubes:1, pipette:true},
+    protocol:[{r:'milk',ml:10}],
+    acts:[{id:'spin', label:'سنترفيوج ٢٠٠٠ لفة/دقيقة ١٠ دقايق'}],
+    read:function(s){ return LABK.rnd(s.sediment, 4); },
+    rules:[
+      {when:'!hasAll',      v:'bad',  t:'الأنبوبة محتاجة ١٠ مل لبن.'},
+      {when:'!spun',        v:'wait', t:'دوس «سنترفيوج» ٢٠٠٠ لفة/دقيقة ١٠ دقايق.'},
+      {when:'reading==null',v:'wait', t:'دوس «اقرأ» لقراءة درجة الرسوب.'},
+      {when:'reading>=0.002',v:'bad', t:'الدرجة ٢ أو أكتر (٠.٠٠٢٪) ← رسوب عالي، العينة ملوثة.'},
+      {when:'reading>=0.001',v:'fair',t:'الدرجة ١ (٠.٠٠١٪) ← رسوب ملحوظ.'},
+      {when:'reading>=0',   v:'neg',  t:'أقل من الدرجة ١ ← رسوب قليل.'}
+    ],
+    notes:'١٠ مل لبن، ٢٠٠٠ لفة/دقيقة ١٠ دقايق. الدرجة ١ = ٠.٠٠١٪ والدرجة ٢ = ٠.٠٠٢٪.'
+  },
+  {
+    id:'acidity', kind:'tube', name:'الحموضة — المعايرة بـ NaOH', topic:'Topic 8 · اختبارات الحموضة (ص ٤١)',
+    bench:{bottles:['milk','water','phph'], tubes:1, pipette:true},
+    protocol:[{r:'milk',ml:10},{r:'water',ml:20},{r:'phph',ml:1}],
+    order:['milk','phph','water'],
+    acts:[{id:'titrate', label:'عاير NaOH N/9'}],
+    read:function(s, v){ return LABK.rnd((v.naoh || 0)/10, 2); },
+    rules:[
+      {when:'!hasAll',      v:'bad',  t:'ناقص: ١٠ مل لبن + ١ مل فينولفثالين + ٢٠ مل مية خالية من CO₂.'},
+      {when:'!orderOK',     v:'bad',  t:'الدليل بيتحط على اللبن قبل المية.'},
+      {when:'!pink',        v:'wait', t:'لسه ما وصلتش لنقطة الانتهاء — كمّل معايرة لحد ما اللون الوردي يثبت.'},
+      {when:'reading==null',v:'wait', t:'دوس «اقرأ» بعد ما اللون يثبت.'},
+      {when:'reading>0.16', v:'bad',  t:'أعلى من الطبيعي (٠.١٢–٠.١٦٪) ← حموضة عالية.'},
+      {when:'reading<0.12', v:'bad',  t:'أقل من الطبيعي (٠.١٢–٠.١٦٪) ← احتمال إضافة قلوي أو مية.'},
+      {when:'reading>=0.12',v:'neg',  t:'داخل المدى الطبيعي ٠.١٢–٠.١٦٪ (المتوسط ٠.١٤٪).'}
+    ],
+    notes:'الحموضة٪ = القراءة ÷ ١٠، حيث القراءة = مل NaOH N/9 المستهلكة.'
+  },
+  {
     id:'freezing', kind:'tube', name:'نقطة التجمد — كشف الغش بالمياه', topic:'Topic 2 · الفحص الطبيعي (ص ١٤)',
     bench:{bottles:['milk'], tubes:1, pipette:true, ice:true},
     protocol:[{r:'milk',ml:5}],
