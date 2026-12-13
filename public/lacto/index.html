@@ -217,6 +217,12 @@ function fmt(n,d){
   if (s.indexOf('.') > -1) s = s.replace(/0+$/,'').replace(/\.$/,'');
   return s;
 }
+function fmtSG(n){
+  var s = Number(round(n, 4)).toFixed(4);
+  var dec = s.split('.')[1];
+  while (dec.length > 3 && dec.charAt(dec.length - 1) === '0'){ s = s.slice(0, -1); dec = dec.slice(0, -1); }
+  return s;
+}
 function randInt(a,b){ return a + Math.floor(Math.random()*(b-a+1)); }
 function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
 
@@ -224,9 +230,9 @@ function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
 function interpret(sg, key){
   var m = MILK[key] || MILK.cow;
   var tol = (m.max - m.min) < 0.0001 ? 0.0015 : 0.0005;
-  if (sg < m.min - tol) return {kind:'water', text:'الكثافة ' + fmt(sg) + ' أقل من مدى ' + m.name + ' (' + fmt(m.min,3) + (m.max>m.min?'–'+fmt(m.max,3):'') + ') → احتمال مية مضافة.'};
-  if (sg > m.max + tol) return {kind:'skim', text:'الكثافة ' + fmt(sg) + ' أعلى من مدى ' + m.name + ' (' + fmt(m.min,3) + (m.max>m.min?'–'+fmt(m.max,3):'') + ') → احتمال فرز (شيل دهن).'};
-  return {kind:'ok', text:'الكثافة ' + fmt(sg) + ' داخل مدى ' + m.name + ' → طبيعي.'};
+  if (sg < m.min - tol) return {kind:'water', text:'الكثافة ' + fmtSG(sg) + ' أقل من مدى ' + m.name + ' (' + fmt(m.min,3) + (m.max>m.min?'–'+fmt(m.max,3):'') + ') → احتمال مية مضافة.'};
+  if (sg > m.max + tol) return {kind:'skim', text:'الكثافة ' + fmtSG(sg) + ' أعلى من مدى ' + m.name + ' (' + fmt(m.min,3) + (m.max>m.min?'–'+fmt(m.max,3):'') + ') → احتمال فرز (شيل دهن).'};
+  return {kind:'ok', text:'الكثافة ' + fmtSG(sg) + ' داخل مدى ' + m.name + ' → طبيعي.'};
 }
 
 /* ---------- instrument ---------- */
@@ -310,7 +316,7 @@ function stepsFor(lr, tempVal, unit){
   out.push(['٤. CLR = LR + التصحيح',
     fmt(lr) + (corr >= 0 ? ' + ' : ' − ') + fmt(Math.abs(corr)) + ' = ' + fmt(clr)]);
   out.push(['٥. Sp. Gr. = CLR ÷ 1000 + 1',
-    fmt(clr) + ' ÷ 1000 + 1 = ' + fmt(sg)]);
+    fmt(clr) + ' ÷ 1000 + 1 = ' + fmtSG(sg)]);
   return {F:F, diff:diff, corr:corr, clr:clr, sg:sg, rows:out};
 }
 
@@ -393,6 +399,8 @@ function newQuestion(){
   elSteps.innerHTML = '';
   elVerdict.textContent = '';
   elScore.textContent = score.total ? ('النتيجة: ' + score.ok + ' صح من ' + score.total) : '';
+  document.getElementById('btn-check').textContent = 'صحّح';
+  document.getElementById('btn-new').classList.remove('hide');
 }
 
 document.getElementById('btn-check').addEventListener('click', function(){
@@ -408,7 +416,7 @@ document.getElementById('btn-check').addEventListener('click', function(){
   answered = true;
   score.total++;
   var g = grade(q, clrAns, sgAns);
-  var st = stepsFor(q.lr, q.F, 'F');
+  var st = q.useC ? stepsFor(q.lr, q.C, 'C') : stepsFor(q.lr, q.F, 'F');
   if (g.clrOK && g.sgOK){
     score.ok++;
     elFb.className = 'fb ok';
@@ -423,16 +431,14 @@ document.getElementById('btn-check').addEventListener('click', function(){
     elFb.className = 'fb bad';
     elFb.textContent = 'غلط. بص على الخطوات وشوف فين الفرق.';
   }
-  var rows = st.rows.slice();
-  if (q.useC) rows.unshift(['٠. الحرارة المعطاة', q.C + ' °C']);
-  renderSteps(elSteps, rows);
+  renderSteps(elSteps, st.rows);
   elSteps.className = 'steps';
   elVerdict.textContent = interpret(st.sg, q.type).text;
   elScore.textContent = 'النتيجة: ' + score.ok + ' صح من ' + score.total;
   document.getElementById('btn-check').textContent = 'سؤال جديد';
+  document.getElementById('btn-new').classList.add('hide');
 });
 document.getElementById('btn-new').addEventListener('click', function(){
-  document.getElementById('btn-check').textContent = 'صحّح';
   newQuestion();
 });
 
