@@ -11,7 +11,7 @@ window.LAB_RECIPES = [
     notes:'الجهاز متعاير على ٦٠°ف، فكل قراءة لازم تتصحح للحرارة قبل حساب الكثافة.'
   },
   {
-    id:'formalin', kind:'tube', name:'الفورمالين — اختبار هيبنر', topic:'Topic 6 · الغش بالمواد الحافظة',
+    id:'formalin', kind:'tube', name:'الفورمالين — اختبار هيبنر', topic:'Topic 6 · الغش والمواد الحافظة',
     bench:{bottles:['milk','water','fecl3','acid'], tubes:2, pipette:true},
     protocol:[{r:'milk',ml:5},{r:'water',ml:5},{r:'fecl3',ml:0.5},{r:'acid',ml:5}],
     order:['milk','fecl3','acid'],
@@ -25,7 +25,7 @@ window.LAB_RECIPES = [
     notes:'لبن ٥ مل + ٥ مل مية + قطرات كلوريد حديديك ١٠٪، وبعدها حمض جيربر بينزل على جدار الأنبوبة.'
   },
   {
-    id:'mbrt', kind:'tube', name:'أزرق الميثيلين — زمن اختفاء اللون', topic:'Topic 7 · اختبارات الجودة (MBRT)',
+    id:'mbrt', kind:'tube', name:'أزرق الميثيلين — زمن اختفاء اللون', topic:'Topic 7 · اختبارات الجودة',
     bench:{bottles:['milk','methylene'], tubes:1, pipette:true},
     protocol:[{r:'milk',ml:10},{r:'methylene',ml:0.5}],
     order:['milk','methylene'],
@@ -68,7 +68,7 @@ window.LAB_RECIPES = [
     notes:'كميات متساوية من اللبن وكحول إثيلي ٦٠٪، رج كويس، وبعدها شوف الترسيب.'
   },
   {
-    id:'gerber', kind:'tube', name:'الدهن — طريقة جيربر', topic:'Topic 5 · الفحص الكيماوي (ص ١٩–٢٢)',
+    id:'gerber', kind:'tube', name:'الدهن — طريقة جيربر', topic:'Topic 5 · الفحص الكيماوي',
     bench:{bottles:['milk','acid','amyl'], tubes:1, pipette:true},
     protocol:[{r:'milk',ml:11},{r:'acid',ml:10},{r:'amyl',ml:1}],
     order:['milk','acid','amyl'],
@@ -85,7 +85,7 @@ window.LAB_RECIPES = [
     notes:'١١ مل لبن + ١٠ مل حمض + ١ مل كحول أميلي، سنترفيجة ١٥٠٠ لفة/دقيقة ٣ دقايق، وبعدها حمام مائي ٦٥°م للقراءة.'
   },
   {
-    id:'catalase', kind:'tube', name:'الكتاليز — حجم الأكسجين', topic:'Topic 7 · اختبارات الجودة (ص ٤٤–٤٥)',
+    id:'catalase', kind:'tube', name:'الكتاليز — حجم الأكسجين', topic:'Topic 7 · اختبارات الجودة',
     bench:{bottles:['milk','h2o2'], tubes:1, pipette:true},
     protocol:[{r:'milk',ml:10},{r:'h2o2',ml:5}],
     order:['milk','h2o2'],
@@ -103,7 +103,7 @@ window.LAB_RECIPES = [
     notes:'إنزيم الكتاليز بيتدمر على ٧٣°م لمدة ٣٠ دقيقة.'
   },
   {
-    id:'sediment', kind:'tube', name:'الرسوب — ترومسدورف', topic:'Topic 7 · اختبارات الجودة (ص ٤٥–٤٦)',
+    id:'sediment', kind:'tube', name:'الرسوب — ترومسدورف', topic:'Topic 7 · اختبارات الجودة',
     bench:{bottles:['milk'], tubes:1, pipette:true},
     protocol:[{r:'milk',ml:10}],
     acts:[{id:'spin', label:'سنترفيوج ٢٠٠٠ لفة/دقيقة ١٠ دقايق'}],
@@ -119,7 +119,7 @@ window.LAB_RECIPES = [
     notes:'١٠ مل لبن، ٢٠٠٠ لفة/دقيقة ١٠ دقايق. الدرجة ١ = ٠.٠٠١٪ والدرجة ٢ = ٠.٠٠٢٪.'
   },
   {
-    id:'acidity', kind:'tube', name:'الحموضة — المعايرة بـ NaOH', topic:'Topic 8 · اختبارات الحموضة (ص ٤١)',
+    id:'acidity', kind:'tube', name:'الحموضة — المعايرة بـ NaOH', topic:'Topic 8 · اختبارات الحموضة',
     bench:{bottles:['milk','water','phph'], tubes:1, pipette:true},
     protocol:[{r:'milk',ml:10},{r:'water',ml:20},{r:'phph',ml:1}],
     order:['milk','phph','water'],
@@ -137,7 +137,7 @@ window.LAB_RECIPES = [
     notes:'الحموضة٪ = القراءة ÷ ١٠، حيث القراءة = مل NaOH N/9 المستهلكة.'
   },
   {
-    id:'freezing', kind:'tube', name:'نقطة التجمد — كشف الغش بالمياه', topic:'Topic 2 · الفحص الطبيعي (ص ١٤)',
+    id:'freezing', kind:'tube', name:'نقطة التجمد — كشف الغش بالمياه', topic:'Topic 2 · الفحص الطبيعي',
     bench:{bottles:['milk'], tubes:1, pipette:true, ice:true},
     protocol:[{r:'milk',ml:5}],
     read:function(s){ return LABK.rnd(s.freezing, 3); },
@@ -151,7 +151,7 @@ window.LAB_RECIPES = [
     notes:'جهاز Hortvet. العينة بتحسب نقطة تجمدها من نسبة المية المضافة بنفس معادلة الملف.'
   },
   {
-    id:'free', kind:'tube', name:'معمل حر — موادك', topic:'من عندك',
+    id:'free', kind:'tube', freeMode:true, name:'معمل حر — موادك', topic:'من عندك',
     bench:{bottles:'ALL', tubes:2, pipette:true, burner:true, ice:true, cylinder:true, lacto:true, thermo:true},
     rules:[
       {when:'total<0.1', v:'',    t:'فاضية — مفيش نتيجة.'},
