@@ -130,6 +130,16 @@ footer button.p{background:#1d6fb8;border-color:#1d6fb8;color:#fff}
 #b-home{min-height:30px;padding:0 11px;border-radius:9px;border:1px solid #cbd8e0;background:#fff;
   color:#1c3d52;font-size:12px;font-weight:800;font-family:inherit;margin-bottom:5px}
 .topnav a.free{background:#7c3aed;box-shadow:0 2px 6px #7c3aed33}
+#b-reqs{background:#fff;color:#1c3d52;border:1px solid #cbd8e0;box-shadow:none}
+#b-reqs b{color:#c2410c;margin-right:4px}
+.reqrow{display:flex;align-items:center;gap:8px;border:1px solid #e3ddcf;border-radius:10px;
+  padding:9px 11px;margin:6px 0;font-size:13px}
+.reqrow .rn{flex:1;font-weight:700;color:#22303a}
+.reqrow button{min-height:32px;padding:0 10px;border-radius:8px;border:1px solid #cbd8e0;background:#fff;
+  color:#8a3b3b;font-size:11.5px;font-weight:800;font-family:inherit}
+.reqnote{font-size:11.5px;color:#7b8b93;line-height:1.6;margin:6px 0 10px}
+.reqsend{width:100%;min-height:46px;border-radius:12px;border:1px solid #1d6fb8;background:#1d6fb8;
+  color:#fff;font-size:14px;font-weight:800;font-family:inherit;margin-top:4px}
 .freehead{font-size:15px;font-weight:900;color:#1c3d52;margin-bottom:2px}
 .freesub{font-size:11.5px;color:#7b8b93;margin-bottom:10px;line-height:1.5}
 .beaker{position:relative;width:120px;height:170px;margin:6px auto 10px;border:3px solid #a9c1d1;
@@ -174,7 +184,10 @@ footer button.p{background:#1d6fb8;border-color:#1d6fb8;color:#fff}
   color:#fff;font-size:13.5px;font-weight:800;font-family:inherit}
 .hrow button#hclose{background:#fff;color:#1c3d52;border-color:#cbd8e0}
 .hinfo{font-size:12.5px;color:#3d505c;line-height:1.6;margin-bottom:10px}
-.topnav{display:flex;gap:6px;align-items:center;justify-content:space-between;margin-bottom:6px}
+.topnav{display:flex;gap:5px;align-items:center;justify-content:space-between;margin-bottom:6px;
+  flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.topnav::-webkit-scrollbar{display:none}
+.topnav a{white-space:nowrap;flex:0 0 auto;padding:0 9px;font-size:11.5px;min-height:32px}
 .topnav a{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 12px;border-radius:10px;
   background:#1d6fb8;color:#fff;text-decoration:none;font-size:12.5px;font-weight:800;
   box-shadow:0 2px 6px #1d6fb833}
@@ -187,6 +200,7 @@ footer button.p{background:#1d6fb8;border-color:#1d6fb8;color:#fff}
   <div class="topnav">
     <a href="3d/">المعمل 3D ←</a>
     <a class="free" href="#" id="b-free">معمل حر</a>
+    <a href="#" id="b-reqs">طلباتي<span id="reqn"></span></a>
     <span class="sp"></span>
     <a class="ghost" href="classic/">النسخة القديمة</a>
   </div>
