@@ -1,0 +1,528 @@
+(function(){
+'use strict';
+var ARD = '٠١٢٣٤٥٦٧٨٩';
+function ar(s){ return String(s).replace(/[0-9]/g, function(d){ return ARD[+d]; }); }
+function rnd(n,d){ var f = Math.pow(10,d); return Math.round(n*f)/f; }
+function fmt(n,d){ d = (d===undefined?1:d); var s = Number(rnd(n,d)).toFixed(d);
+  if(s.indexOf('.')>-1) s = s.replace(/0+$/,'').replace(/\.$/,''); return s; }
+function fa(n,d){ return ar(fmt(n,d)); }
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function pick(a){ return a[Math.floor(Math.random()*a.length)]; }
+function randInt(a,b){ return a+Math.floor(Math.random()*(b-a+1)); }
+function $(id){ return document.getElementById(id); }
+function parseNum(s){
+  if(s===null||s===undefined) return null;
+  var t = String(s).trim()
+    .replace(/[\u0660-\u0669]/g, function(d){ return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); })
+    .replace(/[\u06F0-\u06F9]/g, function(d){ return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); })
+    .replace(/[٫،,]/g,'.').replace(/\s/g,'');
+  if(!/^-?\d*\.?\d+$/.test(t)) return null;
+  return parseFloat(t);
+}
+
+var MATERIALS = (window.LAB_MATERIALS && window.LAB_MATERIALS.materials) || [];
+var RECIPES = (window.LAB_RECIPES || []).slice();
+var MAT = {}, MATORDER = [];
+MATERIALS.forEach(function(m){ MAT[m.id] = m; MATORDER.push(m.id); });
+
+var S = {
+  recipe: null,
+  vessels: [],
+  loaded: null,
+  ml: 5,
+  sample: {},
+  busy: false
+};
+var LABEL = {};
+window.LABK = {rnd:rnd, clamp:clamp, vVol:vVol, vTotal:vTotal, orderOK:orderOK};
+var TESTMODE = /[?&]test=/.test(location.search);
+MATERIALS.forEach(function(m){ LABEL[m.id] = m.name; });
+
+/* ---------- sample ---------- */
+var MT = {
+  cow:     {n:'بقر',   min:1.028, max:1.034, fat:3.0},
+  buffalo: {n:'جاموس', min:1.033, max:1.036, fat:6.5},
+  sheep:   {n:'غنم',   min:1.039, max:1.039, fat:4.0},
+  goat:    {n:'ماعز',  min:1.028, max:1.028, fat:2.5}
+};
+function newSample(){
+  var s = {};
+  s.species = pick(['cow','buffalo','sheep','goat']);
+  var sp = MT[s.species];
+  var base = rnd(((sp.min + sp.max)/2 - 1)*1000, 1);
+  s.clr = (Math.random() < 0.35) ? clamp(base - randInt(3,6), 19, 44) : base;
+  s.sg = rnd(s.clr/1000 + 1, 5);
+  s.fat = rnd(Math.max(1.6, sp.fat - 0.9 + Math.random()*2.0), 1);
+  s.tempC = pick([10,15,20,25,30]);
+  s.acidity = Math.random() < 0.45 ? rnd(0.20 + Math.random()*0.10, 2) : rnd(0.12 + Math.random()*0.04, 2);
+  s.snf = rnd(8.0 + Math.random()*1.4, 1);
+  s.ash = rnd(0.62 + Math.random()*0.20, 2);
+  s.chloride = rnd(0.08 + Math.random()*0.12, 3);
+  s.sediment = rnd(0.0005 + Math.random()*0.0045, 4);
+  s.catalase = rnd(0.4 + Math.random()*3.2, 1);
+  s.bacteria = pick([0.2,0.35,0.9,1.6,3.2,7,14,26,40]);
+  s.decolorMin = s.bacteria < 0.5 ? randInt(330,470) : (s.bacteria < 4 ? randInt(120,320) : (s.bacteria < 20 ? randInt(30,118) : randInt(6,29)));
+  s.phosphatase = Math.random() < 0.5;
+  s.storch = Math.random() < 0.5;
+  s.turbidity = rnd(0.5 + Math.random()*8, 1);
+  s.schalm = pick([0,1,2,3]);
+  s.freezing = rnd(-0.530 - Math.random()*0.030, 3);
+  s.water = rnd(0 + Math.random()*22, 0);
+  return s;
+}
+
+/* ---------- vessel ---------- */
+function emptyVessel(){
+  return {mix:{}, order:[], boiled:false, spun:false, incubated:false,
+          naoh:0, pink:false, reading:null, ring:0, precip:0, tint:null, gas:0, gel:0, heated:false};
+}
+function vVol(v,k){ return v.mix[k] || 0; }
+function vTotal(v){ var s = 0; for(var k in v.mix) s += v.mix[k]; return s; }
+
+/* ---------- rules ---------- */
+function orderOK(v, order){
+  if(!order || !order.length) return true;
+  var idx = order.map(function(r){ return v.order.indexOf(r); });
+  for(var i=0;i<idx.length;i++){
+    if(idx[i] < 0) return false;
+    if(i && idx[i] < idx[i-1]) return false;
+  }
+  return true;
+}
+function truthy(x){ return !(x===null || x===undefined || x===false || x===0); }
+function evalRule(expr, f){
+  if(!expr) return false;
+  return String(expr).split('&&').every(function(part){
+    part = part.trim();
+    if(part.charAt(0)==='!') return !truthy(f[part.slice(1).trim()]);
+    var m = part.match(/^([A-Za-z_][\w]*)\s*(<=|>=|==|!=|<|>)\s*(.+)$/);
+    if(!m) return truthy(f[part]);
+    var lhs = f[m[1]];
+    var rhs = /^-?\d+(\.\d+)?$/.test(m[3].trim()) ? parseFloat(m[3]) : (m[3].trim()==='null' ? null : f[m[3].trim()]);
+    if(lhs===undefined || rhs===undefined) return false;
+    if(lhs===null || rhs===null) return (m[2]==='==' && lhs===rhs) || (m[2]==='!=' && lhs!==rhs);
+    switch(m[2]){
+      case '<': return lhs<rhs; case '>': return lhs>rhs;
+      case '<=': return lhs<=rhs; case '>=': return lhs>=rhs;
+      case '==': return lhs==rhs; case '!=': return lhs!=rhs;
+    }
+    return false;
+  });
+}
+function facts(i){
+  var v = S.vessels[i], r = S.recipe;
+  var f = {};
+  for(var kk in v){
+    var tv = typeof v[kk];
+    if(tv === 'number' || tv === 'boolean' || v[kk] === null) f[kk] = v[kk];
+  }
+  f.total = vTotal(v);
+  f.pos = (i === 0);
+  MATORDER.forEach(function(k){ f[k] = vVol(v,k); });
+  f.hasAll = (r.protocol||[]).every(function(st){ return vVol(v,st.r) >= st.ml*0.5; });
+  f.orderOK = orderOK(v, r.order);
+  return f;
+}
+function verdictFor(i){
+  var r = S.recipe, f = facts(i), rules = r.rules || [];
+  for(var k=0;k<rules.length;k++) if(evalRule(rules[k].when, f)) return {cls:rules[k].v, text:rules[k].t, f:f};
+  return {cls:'', text:'مفيش نتيجة.', f:f};
+}
+
+/* ---------- render ---------- */
+function renderBottles(){
+  var host = $('bottles'); host.innerHTML = '';
+  (S.recipe.bottles || []).forEach(function(id){
+    var m = MAT[id] || {name:id, color:'#eeeeee', cap:'#999999'};
+    var d = document.createElement('div');
+    d.className = 'bottle' + (S.loaded && S.loaded.r === id ? ' on' : '');
+    d.setAttribute('data-r', id);
+    d.innerHTML = '<div class="body"><i style="background:' + m.color + '"></i></div>' +
+      '<div class="cap" style="background:' + (m.cap || '#999') + '"></div>' +
+      '<div class="blabel">' + (m.label || m.name) + '</div>';
+    d.addEventListener('click', function(){ loadReagent(id); });
+    host.appendChild(d);
+  });
+}
+function vesselHTML(i){
+  var r = S.recipe, shape = r.shape || 'tube';
+  var v = S.vessels[i];
+  var nm = (r.vessels > 1) ? ('أنبوبة ' + (i ? 'ب' : 'أ')) : (r.vesselName || 'الأنبوبة');
+  return '<div class="vwrap" data-v="' + i + '">' +
+    '<div class="vname">' + nm + '</div>' +
+    '<div class="vessel ' + shape + '" data-v="' + i + '">' +
+      '<div class="liq" id="liq' + i + '"></div>' +
+      '<div class="men" id="men' + i + '"></div>' +
+      '<div class="ring" id="ring' + i + '"></div>' +
+      '<div class="precip" id="precip' + i + '"></div>' +
+    '</div></div>';
+}
+function renderVessels(){
+  var host = $('vessels'); host.innerHTML = '';
+  var n = S.recipe.vessels || 1;
+  var html = '';
+  for(var i=0;i<n;i++) html += vesselHTML(i);
+  host.innerHTML = html;
+  Array.prototype.forEach.call(host.querySelectorAll('.vessel'), function(el){
+    el.addEventListener('click', function(){ pourInto(parseInt(el.getAttribute('data-v'),10)); });
+  });
+  syncAll();
+}
+function liquidColor(v){
+  if(v.pink) return '#f6b8d2';
+  if(v.tint) return v.tint;
+  if(vVol(v,'methylene') > 0.01){
+    var t = clamp((v.reading === null ? 0 : 1), 0, 1);
+    return t ? '#f7f5ec' : '#2445c8';
+  }
+  if(vVol(v,'fecl3') > 0.01) return '#fbf0d6';
+  if(vVol(v,'milk') > 0.01) return '#fdfaf0';
+  if(vVol(v,'h2o2') > 0.01) return '#eef7fb';
+  if(vVol(v,'alcohol') > 0.01) return '#eaf4f8';
+  if(vVol(v,'naoh') > 0.01) return '#eef7fb';
+  if(vVol(v,'agno3') > 0.01) return '#eef7fb';
+  if(vVol(v,'water') > 0.01) return '#d9eef7';
+  return '#f2f6f9';
+}
+function capacity(){ return S.recipe.capacity || 20; }
+function syncAll(){
+  var n = S.recipe.vessels || 1;
+  for(var i=0;i<n;i++){
+    var v = S.vessels[i];
+    var pct = clamp(vTotal(v)/capacity()*100, 0, 96);
+    var liq = $('liq' + i), men = $('men' + i), ring = $('ring' + i), pr = $('precip' + i);
+    if(!liq) continue;
+    liq.style.height = pct + '%';
+    liq.style.background = liquidColor(v);
+    men.style.opacity = pct > 1 ? '1' : '0';
+    men.style.bottom = 'calc(' + pct + '% - 4px)';
+    ring.style.opacity = v.ring > 0.02 ? String(v.ring) : '0';
+    ring.style.bottom = (v.ringY || 40) + '%';
+    if(pr) pr.style.height = (v.precip ? Math.max(6, vTotal(v)/capacity()*30) : 0) + '%';
+    if(pr && v.precipColor) pr.style.background = v.precipColor;
+  }
+  updateStatus();
+}
+function updateStatus(){
+  var bits = [], r = S.recipe;
+  if(!r) return;
+  if(S.loaded) bits.push('البيبيت: ' + fa(S.loaded.ml,1) + ' مل ' + (LABEL[S.loaded.r] || ''));
+  var n = r.vessels || 1;
+  for(var i=0;i<n;i++){
+    var v = S.vessels[i], tot = vTotal(v);
+    var nm = (n > 1) ? ('أنبوبة ' + (i ? 'ب' : 'أ')) : (r.vesselName || 'الأنبوبة');
+    if(tot < 0.05){ bits.push(nm + ': فاضية'); continue; }
+    var parts = [];
+    MATORDER.forEach(function(k){ if(vVol(v,k) > 0.01) parts.push(fa(vVol(v,k),1) + ' مل ' + LABEL[k]); });
+    if(v.naoh > 0) parts.push('NaOH ' + fa(v.naoh,1) + ' مل');
+    var extra = '';
+    if(v.boiled) extra += ' · اتغلا';
+    if(v.spun) extra += ' · اتسنتر';
+    if(v.incubated) extra += ' · اتحضن';
+    if(v.reading !== null) extra += ' · القراءة ' + fa(v.reading, 2);
+    bits.push(nm + ': ' + parts.join(' + ') + extra);
+  }
+  $('status').textContent = bits.join(' · ');
+}
+function renderActions(){
+  var host = $('actions'); host.innerHTML = '';
+  var acts = S.recipe.actions || [];
+  acts.forEach(function(a){
+    var b = document.createElement('button');
+    b.textContent = a.label;
+    if(a.id === 'read') b.className = 'primary';
+    b.addEventListener('click', function(){ doAction(a.id); });
+    host.appendChild(b);
+  });
+  $('pip').style.display = (S.recipe.bottles && S.recipe.bottles.length) ? 'flex' : 'none';
+  $('pml').textContent = fa(S.ml,1) + ' مل';
+}
+
+/* ---------- interactions ---------- */
+function loadReagent(id){
+  S.loaded = {r:id, ml:S.ml};
+  renderBottles(); updateStatus();
+  beep(560, 0.05);
+}
+function pourInto(i){
+  if(!S.loaded){ flash(i); return; }
+  var v = S.vessels[i], r = S.loaded.r, ml = S.loaded.ml;
+  if(vTotal(v) + ml > capacity()){ flash(i); return; }
+  v.mix[r] = rnd(vVol(v,r) + ml, 2);
+  v.order.push(r);
+  checkReactions(i, r);
+  S.loaded = null;
+  renderBottles();
+  evaluate(i);
+  syncAll();
+  beep(430, 0.07);
+}
+function flash(i){
+  var el = document.querySelector('.vessel[data-v="' + i + '"]');
+  if(!el) return;
+  el.animate([{transform:'translateX(0)'},{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'translateX(0)'}], {duration:260});
+  beep(200, 0.08);
+}
+var RX = (window.LAB_MATERIALS && window.LAB_MATERIALS.reactions) || [];
+function checkReactions(i, added){
+  var v = S.vessels[i];
+  var present = Object.keys(v.mix).filter(function(k){ return v.mix[k] > 0.01 && k !== added; });
+  RX.forEach(function(rx){
+    var hit = (rx.a === added && present.indexOf(rx.b) >= 0) || (rx.b === added && present.indexOf(rx.a) >= 0);
+    if(!hit) return;
+    v.reactions = v.reactions || [];
+    for(var k=0;k<v.reactions.length;k++) if(v.reactions[k].a===rx.a && v.reactions[k].b===rx.b) return;
+    v.reactions.push(rx);
+    if(rx.effect === 'color' && rx.color) v.tint = rx.color;
+    if(rx.effect === 'precipitate'){ v.precip = 1; if(rx.color) v.precipColor = rx.color; }
+    if(rx.effect === 'bubbles') bubbles(i);
+  });
+}
+function bubbles(i){
+  var host = document.querySelector('.vessel[data-v="' + i + '"]');
+  if(!host) return;
+  for(var k=0;k<5;k++){
+    (function(k){
+      var b = document.createElement('div');
+      b.className = 'bub';
+      b.style.left = (8 + Math.random()*24) + 'px';
+      b.style.bottom = '10%';
+      b.style.opacity = '1';
+      host.appendChild(b);
+      setTimeout(function(){ b.remove(); }, 1200 + k*150);
+      b.animate([{transform:'translateY(0)'},{transform:'translateY(-70px)'}], {duration:1200+k*150, easing:'ease-out'});
+    })(k);
+  }
+}
+function doAction(id){
+  if(S.busy) return;
+  var r = S.recipe, i = 0;
+  var v = S.vessels[i];
+  if(id === 'heat'){
+    if(vTotal(v) < 0.5){ flash(i); return; }
+    S.busy = true; v.boiled = true;
+    if(TESTMODE){ S.busy = false; evaluate(i); syncAll(); return; }
+    setTimeout(function(){ S.busy = false; evaluate(i); syncAll(); beep(300,0.15); }, 900);
+    beep(280, 0.12); return;
+  }
+  if(id === 'centrifuge'){
+    if(vTotal(v) < 0.5){ flash(i); return; }
+    S.busy = true;
+    var el = document.querySelector('.vessel[data-v="0"]');
+    if(el && el.animate) el.animate([{transform:'rotate(0)'},{transform:'rotate(360deg)'}], {duration:900});
+    if(TESTMODE){ v.spun = true; S.busy = false; evaluate(i); syncAll(); return; }
+    setTimeout(function(){ v.spun = true; S.busy = false; evaluate(i); syncAll(); beep(420,0.12); }, 950);
+    return;
+  }
+  if(id === 'incubate'){
+    if(vTotal(v) < 0.5){ flash(i); return; }
+    S.busy = true;
+    if(TESTMODE){ v.incubated = true; S.busy = false; evaluate(i); syncAll(); return; }
+    setTimeout(function(){ v.incubated = true; S.busy = false; evaluate(i); syncAll(); beep(380,0.12); }, 1100);
+    return;
+  }
+  if(id === 'titrate'){
+    if(vTotal(v) < 0.5){ flash(i); return; }
+    v.naoh = rnd(v.naoh + 0.1, 2);
+    var target = r.titrateMl ? r.titrateMl(S.sample) : 1.5;
+    if(v.naoh >= target - 0.05){ v.pink = true; }
+    evaluate(i); syncAll(); beep(v.pink ? 720 : 520, 0.05);
+    return;
+  }
+  if(id === 'read'){
+    if(vTotal(v) < 0.5){ flash(i); return; }
+    v.reading = r.read ? r.read(S.sample, v) : null;
+    evaluate(i); syncAll(); beep(680, 0.1);
+    return;
+  }
+}
+function evaluate(i){
+  var v = S.vessels[i], r = S.recipe;
+  if(r.onEval) r.onEval(v, S.sample, i);
+  syncAll();
+}
+
+/* ---------- verdict sheet ---------- */
+function showSheet(){
+  var r = S.recipe;
+  var h = '<h2>' + r.name + '</h2><h3>' + (r.topic || '') + '</h3>';
+  if(r.kind === 'card'){
+    h += '<div class="row"><span class="k">إجراء من الملف — مفيش محاكاة للاختبار ده.</span></div>';
+    h += '<ol class="proc">' + (r.procedure || []).map(function(p){ return '<li>' + p + '</li>'; }).join('') + '</ol>';
+    if(r.resultText) h += '<div class="res"><b>النتيجة:</b> ' + r.resultText + '</div>';
+    if(r.notes) h += '<div class="row" style="margin-top:8px"><span class="k">ملاحظة:</span> ' + r.notes + '</div>';
+    h += '<button class="close" id="btn-close">قفل</button>';
+    openSheet(h); return;
+  }
+  var n = r.vessels || 1;
+  for(var i=0;i<n;i++){
+    var v = S.vessels[i], tot = vTotal(v);
+    var nm = (n > 1) ? ('أنبوبة ' + (i ? 'ب' : 'أ')) : (r.vesselName || 'الأنبوبة');
+    if(tot < 0.05){ h += '<div class="res">' + nm + ': فاضية — مفيش نتيجة.</div>'; continue; }
+    var parts = [];
+    MATORDER.forEach(function(k){ if(vVol(v,k) > 0.01) parts.push(LABEL[k] + ' ' + fa(vVol(v,k),1)); });
+    if(v.naoh > 0) parts.push('NaOH ' + fa(v.naoh,1) + ' مل');
+    var vd = verdictFor(i);
+    h += '<div class="res ' + (vd.cls || '') + '"><b>' + nm + '</b><br>' + parts.join(' · ') + ' مل<br>' + vd.text;
+    if(v.reading !== null) h += '<br><span class="k">القراءة: ' + fa(v.reading, 2) + '</span>';
+    if(v.reactions && v.reactions.length){
+      h += '<div style="margin-top:4px">';
+      v.reactions.forEach(function(rx){ h += '<div class="k" style="color:#1d6fb8">• ' + (rx.text||'') + '</div>'; });
+      h += '</div>';
+    }
+    h += '</div>';
+  }
+  if(r.calc){
+    h += '<h3>احسب بنفسك</h3>';
+    h += '<div class="row">' + r.calc.q + '</div>';
+    h += '<div class="in"><input id="in-ans" inputmode="decimal" placeholder="الإجابة"><button id="btn-ans">صحّح</button></div>';
+    h += '<div class="fb" id="fb-ans"></div>';
+  }
+  if(r.protocol && r.protocol.length){
+    h += '<div class="row" style="margin-top:8px"><span class="k">الخطوات في الملف:</span> ' +
+      r.protocol.map(function(st){ return LABEL[st.r] + ' ' + fa(st.ml,1) + ' مل'; }).join(' → ') + '</div>';
+  }
+  if(r.notes) h += '<div class="row" style="margin-top:6px"><span class="k">ملاحظة:</span> ' + r.notes + '</div>';
+  h += '<button class="close" id="btn-close">قفل</button>';
+  openSheet(h);
+  var ba = $('btn-ans');
+  if(ba) ba.addEventListener('click', function(){
+    var ans = parseNum($('in-ans').value), fb = $('fb-ans');
+    var right = r.calc.answer(S.sample);
+    if(ans === null){ fb.className='fb bad'; fb.textContent='اكتب رقم.'; return; }
+    if(Math.abs(ans - right) <= (r.calc.tol || 0.02)){
+      fb.className = 'fb ok'; fb.textContent = 'صح ✓ — ' + r.calc.solution(S.sample);
+      beep(900,0.12);
+    } else {
+      fb.className = 'fb bad'; fb.textContent = 'غلط. ' + r.calc.solution(S.sample);
+    }
+  });
+}
+function openSheet(h){
+  $('sheetin').innerHTML = h;
+  $('sheet').classList.remove('hide');
+  $('btn-close').addEventListener('click', function(){ $('sheet').classList.add('hide'); });
+  beep(820, 0.09);
+}
+function showPicker(){
+  var h = '<h2>التجارب</h2>';
+  var lastTopic = null;
+  RECIPES.forEach(function(r){
+    if(r.topic !== lastTopic){ h += '<h3>' + (r.topic||'') + '</h3>'; lastTopic = r.topic; }
+    var on = (S.recipe && S.recipe.id === r.id);
+    h += '<div class="pick ' + (on?'on':'') + '" data-pick="' + r.id + '"><b>' + r.name + '</b>' +
+         '<span>' + (r.kind === 'card' ? 'إجراء خطوة بخطوة' : 'تفاعلي') + '</span></div>';
+  });
+  h += '<button class="close" id="btn-close">قفل</button>';
+  $('sheetin').innerHTML = h;
+  $('sheet').classList.remove('hide');
+  $('btn-close').addEventListener('click', function(){ $('sheet').classList.add('hide'); });
+  Array.prototype.forEach.call($('sheetin').querySelectorAll('[data-pick]'), function(el){
+    el.addEventListener('click', function(){
+      var id = el.getAttribute('data-pick');
+      var r = RECIPES.filter(function(x){ return x.id === id; })[0];
+      $('sheet').classList.add('hide');
+      if(r) applyRecipe(r);
+    });
+  });
+}
+
+/* ---------- recipe ---------- */
+function applyRecipe(r){
+  S.recipe = r;
+  S.vessels = [];
+  var n = (r.kind === 'card') ? 0 : (r.vessels || 1);
+  for(var i=0;i<n;i++) S.vessels.push(emptyVessel());
+  S.loaded = null;
+  $('topic').textContent = r.topic || '';
+  $('title').textContent = r.name;
+  $('hint').textContent = r.notes || (r.page ? ('الملف: ' + r.page) : '');
+  $('bench').style.display = (r.kind === 'card') ? 'none' : 'flex';
+  if(r.kind === 'card'){
+    var host = $('cardbox');
+    if(!host){
+      host = document.createElement('section');
+      host.id = 'cardbox';
+      host.style.cssText = 'background:#fff;border:1px solid #e3ddcf;border-radius:16px;padding:12px 14px';
+      $('bench').parentNode.appendChild(host);
+    }
+    host.style.display = 'block';
+    host.innerHTML = '<ol class="proc">' + (r.procedure||[]).map(function(p){ return '<li>' + p + '</li>'; }).join('') + '</ol>';
+  } else {
+    var cb = $('cardbox'); if(cb) cb.style.display = 'none';
+    renderBottles(); renderVessels(); renderActions();
+  }
+  updateStatus();
+}
+function wash(){
+  var n = S.recipe.vessels || 1;
+  for(var i=0;i<n;i++) S.vessels[i] = emptyVessel();
+  S.loaded = null;
+  if(S.recipe.kind !== 'card'){ renderBottles(); syncAll(); }
+  beep(320, 0.1);
+}
+
+/* ---------- audio ---------- */
+var AC = null;
+function beep(freq, dur){
+  try{
+    if(!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = 'sine'; o.frequency.value = freq; g.gain.value = 0.04;
+    o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + (dur||0.07));
+  }catch(e){}
+  try{ if(navigator.vibrate) navigator.vibrate(8); }catch(e){}
+}
+
+/* ---------- buttons ---------- */
+$('b-result').addEventListener('click', showSheet);
+$('b-pick').addEventListener('click', showPicker);
+$('b-wash').addEventListener('click', wash);
+$('b-new').addEventListener('click', function(){ S.sample = newSample(); wash(); beep(700, 0.1); });
+$('pminus').addEventListener('click', function(){ S.ml = clamp(rnd(S.ml - 0.5, 1), 0.5, 25); renderActions(); });
+$('pplus').addEventListener('click', function(){ S.ml = clamp(rnd(S.ml + 0.5, 1), 0.5, 25); renderActions(); });
+
+/* ---------- init ---------- */
+S.sample = newSample();
+if(RECIPES.length) applyRecipe(RECIPES[0]);
+window.__lab = {
+  recipes: function(){ return RECIPES.map(function(r){ return r.id; }); },
+  pick: function(id){ var r = RECIPES.filter(function(x){ return x.id === id; })[0]; if(r) applyRecipe(r); },
+  state: function(){
+    return {recipe:S.recipe && S.recipe.id, sample:S.sample, loaded:S.loaded, ml:S.ml,
+      vessels:S.vessels.map(function(v){ return {mix:v.mix, order:v.order, boiled:v.boiled, spun:v.spun,
+        incubated:v.incubated, naoh:v.naoh, pink:v.pink, reading:v.reading, ring:v.ring}; }),
+      verdicts:S.vessels.map(function(v,i){ return verdictFor(i); })};
+  },
+  load: function(id){ loadReagent(id); },
+  pour: function(i){ pourInto(i); },
+  act: function(id){ doAction(id); },
+  setml: function(m){ S.ml = m; renderActions(); }
+};
+if(/[?&]test=/.test(location.search)){
+  var seq = decodeURIComponent((location.search.match(/[?&]test=([^&]*)/) || [])[1] || '');
+  var steps = seq.split(';'), si = 0;
+  var pre = document.createElement('pre');
+  pre.id = 'testout';
+  pre.style.cssText = 'position:fixed;left:-9999px;top:0;font-size:8px';
+  document.body.appendChild(pre);
+  function runNext(){
+    if(si >= steps.length){ pre.textContent += 'END\n'; return; }
+    var st = steps[si++].trim();
+    if(!st){ runNext(); return; }
+    var c = st.split(':'), k = c[0], v = c.slice(1).join(':');
+    try{
+      if(k === 'pick') window.__lab.pick(v);
+      else if(k === 'load') window.__lab.load(v);
+      else if(k === 'ml') window.__lab.setml(parseFloat(v));
+      else if(k === 'pour') window.__lab.pour(parseInt(v,10));
+      else if(k === 'act'){ var an = c[2] ? parseInt(c[2],10) : 1; for(var n=0;n<an;n++) window.__lab.act(c[1]); }
+      else if(k === 'state') pre.textContent += 'STATE ' + JSON.stringify(window.__lab.state()) + '\n';
+      else if(k === 'sheet') showSheet();
+      else if(k === 'wait'){ /* actions here are synchronous */ }
+    }catch(e){ pre.textContent += 'ERR ' + e.message + '\n'; }
+    setTimeout(runNext, 60);
+  }
+  setTimeout(runNext, 300);
+}
+})();
