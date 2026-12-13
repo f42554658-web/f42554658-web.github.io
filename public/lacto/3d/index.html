@@ -33,6 +33,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d151d;color:#eef3f7;
 #bar #b-sound{flex:0 0 46px;font-size:16px}
 .h3list{max-height:58vh;overflow:auto;margin-top:6px}
 .h3grp{font-size:11.5px;font-weight:900;color:#2f6f9c;margin:10px 0 4px}
+.h3top{margin:6px 0 8px}.h3free{width:100%;padding:11px;border-radius:12px;border:1px solid #3a5;background:#14261a;color:#cfe;font:inherit;font-size:15px}
 .h3item{display:flex;align-items:center;gap:8px;border:1px solid #2b4659;border-radius:10px;
   padding:9px 10px;margin-bottom:5px;background:#0f1b25;cursor:pointer}
 .h3item .n3{flex:1;min-width:0;font-size:12.5px;font-weight:800;color:#dceaf4;line-height:1.35}
@@ -1737,7 +1738,8 @@ function sheetTube(){
 }
 function showHome3D(){
   var h = '<h2>التجارب</h2>' +
-    '<div class="in"><input id="q3" placeholder="دوّر على تجربة…" autocomplete="off"></div>' +
+    '<div class="h3top"><button class="h3free" id="btn-free3">معمل حر 🧪</button></div>' +
+    '<div class="in"><input id="q3" placeholder="دوّر على تجربة أو مادة…" autocomplete="off"></div>' +
     '<div class="h3list" id="list3"></div>' +
     '<button class="close" id="btn-close">قفل</button>';
   $('sheetin').innerHTML = h;
@@ -1746,12 +1748,18 @@ function showHome3D(){
   $('q3').addEventListener('input', function(){ renderList3(this.value); });
   $('q3').addEventListener('search', function(){ renderList3(this.value); });
   $('btn-close').addEventListener('click', function(){ $('sheet').classList.add('hide'); });
+  var bf = $('btn-free3');
+  if(bf) bf.addEventListener('click', function(){
+    var r = RECIPES.filter(function(x){ return x.id === 'free'; })[0];
+    if(r){ applyRecipe(r); $('sheet').classList.add('hide'); beep(700, 0.08); }
+  });
 }
+function topicNum(t){ var m = String(t||'').match(/Topic\s*(\d+)/i); return m ? +m[1] : 99; }
 function renderList3(q){
   var host = $('list3'); if(!host) return;
   var nq = String(q || '').toLowerCase().trim();
   var rows = [];
-  RECIPES.forEach(function(r){ rows.push({id:r.id, name:r.name, topic:r.topic || 'تجارب', page:'', in3d:true}); });
+  RECIPES.forEach(function(r){ if(r.freeMode) return; rows.push({id:r.id, name:r.name, topic:r.topic || 'تجارب', page:'', in3d:true}); });
   (window.LAB_ONLY2D || []).forEach(function(r){
     rows.push({id:r.id, name:r.name, topic:r.topic || 'تجارب', page:r.page || '', in3d:false});
   });
@@ -1761,6 +1769,7 @@ function renderList3(q){
     if(!groups[r.topic]){ groups[r.topic] = []; order.push(r.topic); }
     groups[r.topic].push(r);
   });
+  order.sort(function(a,b){ return topicNum(a) - topicNum(b) || a.localeCompare(b); });
   var h = '';
   order.forEach(function(tp){
     h += '<div class="h3grp">' + tp + '</div>';
