@@ -122,6 +122,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d151d;color:#eef3f7;
 <script src="data/recipes.js?v=20261213b"></script>
 <script src="data/only2d.js?v=20261213b"></script>
 <script src="data/freelab3d.js?v=20261213b"></script>
+<script src="data/tools3d.js?v=20261213c"></script>
 <script src="three.min.js"></script>
 <script>
 (function(){
@@ -1820,7 +1821,10 @@ function renderList3(q){
   (window.LAB_ONLY2D || []).forEach(function(r){
     rows.push({id:r.id, name:r.name, topic:r.topic || 'تجارب', page:r.page || '', in3d:false});
   });
-  if(nq) rows = rows.filter(function(r){ return (r.name + ' ' + r.topic).toLowerCase().indexOf(nq) >= 0; });
+  (window.LAB_TOOLS || []).forEach(function(t){
+    rows.push({id:t.id, name:t.name, topic:t.topic || 'الأدوات', page:t.page || '', in3d:false, tool:true, aka:(t.aka||[]).join(' ')});
+  });
+  if(nq) rows = rows.filter(function(r){ return (r.name + ' ' + r.topic + ' ' + (r.aka || '')).toLowerCase().indexOf(nq) >= 0; });
   var groups = {}, order = [];
   rows.forEach(function(r){
     if(!groups[r.topic]){ groups[r.topic] = []; order.push(r.topic); }
@@ -1832,7 +1836,7 @@ function renderList3(q){
     h += '<div class="h3grp">' + tp + '</div>';
     groups[tp].forEach(function(r){
       h += '<div class="h3item" data-o="' + (r.in3d ? '3d:' : '2d:') + r.id + '">' +
-        '<span class="b3 ' + (r.in3d ? 'ok' : 'd2') + '">' + (r.in3d ? '3D' : 'متاح في 2D') + '</span>' +
+        '<span class="b3 ' + (r.in3d ? 'ok' : 'd2') + '">' + (r.in3d ? '3D' : (r.tool ? 'أداة' : 'متاح في 2D')) + '</span>' +
         '<span class="n3">' + r.name + '</span>' +
         '<span class="p3">' + (r.page || '') + '</span></div>';
     });
@@ -1845,7 +1849,11 @@ function renderList3(q){
       if(v.slice(0,3) === '3d:'){
         var r = RECIPES.filter(function(x){ return x.id === id; })[0];
         if(r){ applyRecipe(r); $('sheet').classList.add('hide'); beep(700, 0.08); }
-      } else { location.href = '../#' + id; }
+      } else {
+        var tl = (window.LAB_TOOLS || []).filter(function(t){ return t.id === id; })[0];
+        if(tl){ var fr = RECIPES.filter(function(x){ return x.id === 'free'; })[0]; if(fr){ applyRecipe(fr); $('sheet').classList.add('hide'); beep(700, 0.08); } }
+        else location.href = '../#' + id;
+      }
     });
   });
 }
