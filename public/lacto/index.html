@@ -87,6 +87,13 @@ footer{margin:18px 0 0;text-align:center;font-size:13px;color:var(--muted)}
   font-weight:700;font-family:inherit;font-size:14.5px}
 .paper{margin-top:10px;font-size:15px;background:#fbf8f1;border:1px dashed var(--line);border-radius:12px;padding:10px}
 .paper b{direction:ltr;display:inline-block}
+.seg{display:flex;gap:8px;margin:0 0 6px}
+.seg button{flex:1;min-height:46px;border-radius:14px;border:2px solid var(--line);background:#fff;
+  font-family:inherit;font-size:15px;font-weight:700;color:var(--ink)}
+.seg button.on{background:#22303a;color:#fff;border-color:#22303a}
+.tube{cursor:pointer}
+.tube.sel .glass{stroke:#1d6fb8;stroke-width:3.2}
+.tube.sel .lbl{fill:#1d6fb8;font-weight:800}
 .note{font-size:13.5px;color:var(--muted);background:#fbf8f1;border:1px dashed var(--line);border-radius:12px;padding:10px;margin-top:10px}
 </style>
 </head>
@@ -120,6 +127,11 @@ footer{margin:18px 0 0;text-align:center;font-size:13px;color:var(--muted)}
 </nav>
 
 <section id="tab-lab">
+  <div class="seg">
+    <button type="button" id="seg-lacto" class="on">١ · اللاكتوميتر</button>
+    <button type="button" id="seg-form">٢ · الفورمالين</button>
+  </div>
+  <div id="exp-lacto">
   <div class="card">
     <p>دي طربيزة المعمل. صبّ اللبن في الأسطوانة، نزّل اللاكتوميتر، واقرأ الترمومتر — وبعدين سجّل اللي قرأته.</p>
     <p class="muted">دوس على الأداة الأول وبعدين على الأسطوانة، أو اسحبها بإصبعك.</p>
@@ -202,6 +214,97 @@ footer{margin:18px 0 0;text-align:center;font-size:13px;color:var(--muted)}
     <div id="lab-fb"></div>
     <ol class="steps hide" id="lab-steps"></ol>
     <p class="muted" id="lab-verdict"></p>
+  </div>
+  </div><!-- /exp-lacto -->
+
+  <div id="exp-form" class="hide">
+    <div class="card">
+      <p>اختبار <b>هيبنر</b> للفورمالين: لبن ومية في الأنبوبة، قطرات كلوريد حديديك ١٠٪، وبعدها حمض كبريتيك جيربر بينزل على جدار الأنبوبة بالقطارة.</p>
+      <p class="muted">اختار أنبوبة الأول، وبعدين دوس على الكاشف. أو اسحب الكاشف على الأنبوبة.</p>
+      <svg id="fbench" viewBox="0 0 360 472" class="bench" role="img" aria-label="أنبوبتا اختبار في حامل، وكواشف: لبن، مية، كلوريد حديديك، حمض كبريتيك">
+        <defs>
+          <clipPath id="clipA"><path d="M83 70 L83 300 Q83 326 105 326 Q127 326 127 300 L127 70 Z"/></clipPath>
+          <clipPath id="clipB"><path d="M233 70 L233 300 Q233 326 255 326 Q277 326 277 300 L277 70 Z"/></clipPath>
+        </defs>
+        <rect x="0" y="330" width="360" height="16" rx="3" fill="#e3d3b6"/>
+        <rect x="0" y="346" width="360" height="8" fill="#d6c4a3"/>
+        <rect x="6" y="366" width="348" height="98" rx="16" fill="#f4f0e7" stroke="#e0d8c6"/>
+        <!-- rack -->
+        <rect x="60" y="296" width="240" height="20" rx="6" fill="#d9c6a4" stroke="#c9b48f"/>
+        <!-- tube A -->
+        <g class="tube" id="ftube-a" data-tube="a">
+          <rect x="70" y="56" width="70" height="284" fill="transparent"/>
+          <g clip-path="url(#clipA)">
+            <rect id="f-milk-a" x="83" y="322" width="44" height="0" fill="#fdfbf3"/>
+            <rect id="f-acid-a" x="83" y="322" width="44" height="0" fill="#f2e3bf"/>
+            <rect id="f-ring-a" x="83" y="322" width="44" height="0" fill="#7b3fa0"/>
+          </g>
+          <path class="glass" d="M83 70 L83 300 Q83 326 105 326 Q127 326 127 300 L127 70" fill="none" stroke="#c2d2de" stroke-width="2.5"/>
+          <text class="lbl" id="f-lbl-a" x="105" y="48" text-anchor="middle" font-size="12" font-weight="700" fill="#41525e" font-family="system-ui,sans-serif">أنبوبة أ</text>
+        </g>
+        <!-- tube B -->
+        <g class="tube" id="ftube-b" data-tube="b">
+          <rect x="220" y="56" width="70" height="284" fill="transparent"/>
+          <g clip-path="url(#clipB)">
+            <rect id="f-milk-b" x="233" y="322" width="44" height="0" fill="#fdfbf3"/>
+            <rect id="f-acid-b" x="233" y="322" width="44" height="0" fill="#f2e3bf"/>
+            <rect id="f-ring-b" x="233" y="322" width="44" height="0" fill="#7b3fa0"/>
+          </g>
+          <path class="glass" d="M233 70 L233 300 Q233 326 255 326 Q277 326 277 300 L277 70" fill="none" stroke="#c2d2de" stroke-width="2.5"/>
+          <text class="lbl" id="f-lbl-b" x="255" y="48" text-anchor="middle" font-size="12" font-weight="700" fill="#41525e" font-family="system-ui,sans-serif">أنبوبة ب</text>
+        </g>
+        <circle id="f-drop" cx="0" cy="0" r="3" fill="#e8d6a6" opacity="0"/>
+        <!-- tray tools -->
+        <g class="slot" data-tool="milk" id="fslot-milk">
+          <rect class="hit" x="8" y="372" width="84" height="88" rx="12"/>
+          <g class="item">
+            <rect x="42" y="380" width="14" height="6" rx="2" fill="#9dc0d8"/>
+            <rect x="45" y="385" width="8" height="8" fill="#eef4f8" stroke="#c2d2de"/>
+            <rect x="34" y="392" width="30" height="42" rx="6" fill="#fffdf7" stroke="#c9d6de" stroke-width="1.2"/>
+            <rect x="34" y="404" width="30" height="18" fill="#eaf2fa"/>
+            <text x="49" y="417" text-anchor="middle" font-size="8.5" font-weight="700" fill="#1d6fb8" font-family="system-ui,sans-serif">لبن</text>
+          </g>
+          <text x="50" y="456" text-anchor="middle" font-size="9.5" fill="#68787f" font-family="system-ui,sans-serif">لبن</text>
+        </g>
+        <g class="slot" data-tool="water" id="fslot-water">
+          <rect class="hit" x="96" y="372" width="84" height="88" rx="12"/>
+          <g class="item">
+            <rect x="130" y="380" width="14" height="6" rx="2" fill="#9dc0d8"/>
+            <rect x="133" y="385" width="8" height="8" fill="#eef4f8" stroke="#c2d2de"/>
+            <rect x="122" y="392" width="30" height="42" rx="6" fill="#f4fbfd" stroke="#c9d6de" stroke-width="1.2"/>
+            <rect x="122" y="410" width="30" height="24" fill="#dceff8"/>
+            <text x="137" y="427" text-anchor="middle" font-size="8.5" font-weight="700" fill="#2b7fa8" font-family="system-ui,sans-serif">مية</text>
+          </g>
+          <text x="138" y="456" text-anchor="middle" font-size="9.5" fill="#68787f" font-family="system-ui,sans-serif">مية</text>
+        </g>
+        <g class="slot" data-tool="fecl3" id="fslot-fecl3">
+          <rect class="hit" x="184" y="372" width="84" height="88" rx="12"/>
+          <g class="item">
+            <rect x="218" y="376" width="14" height="10" rx="2" fill="#8a6a3a"/>
+            <rect x="221" y="386" width="8" height="6" fill="#c8a06a"/>
+            <rect x="210" y="392" width="30" height="42" rx="6" fill="#f7ead6" stroke="#c9a878" stroke-width="1.2"/>
+            <rect x="210" y="408" width="30" height="26" fill="#c98b3f"/>
+            <text x="225" y="426" text-anchor="middle" font-size="8" font-weight="700" fill="#fff" font-family="system-ui,sans-serif">FeCl₃</text>
+          </g>
+          <text x="226" y="456" text-anchor="middle" font-size="9" fill="#68787f" font-family="system-ui,sans-serif">كلوريد حديديك ١٠٪</text>
+        </g>
+        <g class="slot" data-tool="acid" id="fslot-acid">
+          <rect class="hit" x="272" y="372" width="84" height="88" rx="12"/>
+          <g class="item">
+            <rect x="306" y="378" width="12" height="8" rx="2" fill="#c0392b"/>
+            <rect x="308" y="386" width="8" height="6" fill="#e0c9a8"/>
+            <rect x="298" y="392" width="28" height="42" rx="6" fill="#fbf3e4" stroke="#c9b48f" stroke-width="1.2"/>
+            <rect x="298" y="406" width="28" height="28" fill="#efe0bd"/>
+            <text x="312" y="425" text-anchor="middle" font-size="8" font-weight="700" fill="#7a5b1f" font-family="system-ui,sans-serif">H₂SO₄</text>
+          </g>
+          <text x="314" y="456" text-anchor="middle" font-size="9" fill="#68787f" font-family="system-ui,sans-serif">حمض جيربر</text>
+        </g>
+      </svg>
+      <div class="status" id="f-status">اختار أنبوبة، وبعدين الكاشف اللي بعدها: لبن ← مية ← كلوريد حديديك ← حمض.</div>
+      <div class="paper hide" id="f-verdict"></div>
+      <button type="button" class="btn ghost" id="f-new">عينة جديدة</button>
+      <div class="note">الخطوات من ملف البراكتيكال الرسمي — Topic 6، صفحة ٣٤: لبن، ٥ مل مية، قطرات كلوريد حديديك ١٠٪، وحمض جيربر بينزل على جدار الأنبوبة. حجم اللبن نفسه مش مكتوب في الملف، فاستخدمت ٥ مل. النتيجة: حلقة بنفسجية بين الطبقتين = فيه فورمالين.</div>
+    </div>
   </div>
 </section>
 
@@ -909,6 +1012,198 @@ var LAB = (function(){
   return {init: init};
 })();
 
+/* ---------- formalin (Hehner) test ---------- */
+var FORMIN = (function(){
+  var NS = 'http://www.w3.org/2000/svg';
+  var svg = document.getElementById('fbench');
+  if (!svg) return {init: function(){}};
+  var elStatus = document.getElementById('f-status');
+  var elVerdict = document.getElementById('f-verdict');
+  var drop = document.getElementById('f-drop');
+  var tubes = {a: null, b: null}, selected = null, posTube = 'a';
+  var tools = {
+    milk: {slot: 'fslot-milk', name: 'اللبن'},
+    water: {slot: 'fslot-water', name: 'المية'},
+    fecl3: {slot: 'fslot-fecl3', name: 'كلوريد الحديديك'},
+    acid: {slot: 'fslot-acid', name: 'حمض جيربر'}
+  };
+  function name(id){ return id === 'a' ? 'أ' : 'ب'; }
+  function say(m, t){
+    elStatus.textContent = m;
+    elStatus.className = 'status' + (t ? ' ' + t : '');
+  }
+  function render(){
+    ['a', 'b'].forEach(function(id){
+      var t = tubes[id];
+      var milk = document.getElementById('f-milk-' + id);
+      var acid = document.getElementById('f-acid-' + id);
+      var ring = document.getElementById('f-ring-' + id);
+      if (t.milk){
+        var top = t.acid ? 200 : 210;
+        var bot = t.acid ? 262 : 322;
+        milk.setAttribute('y', top); milk.setAttribute('height', bot - top);
+        milk.setAttribute('fill', t.fecl3 ? '#fdf6e3' : '#fdfbf3');
+      } else {
+        milk.setAttribute('height', 0); milk.setAttribute('y', 322);
+      }
+      if (t.acid){ acid.setAttribute('y', 262); acid.setAttribute('height', 60); }
+      else { acid.setAttribute('height', 0); acid.setAttribute('y', 322); }
+      if (t.result === 'pos'){ ring.setAttribute('y', 259); ring.setAttribute('height', 5); }
+      else { ring.setAttribute('height', 0); }
+    });
+    document.getElementById('ftube-a').classList.toggle('sel', !!(selected && selected.kind === 'tube' && selected.id === 'a'));
+    document.getElementById('ftube-b').classList.toggle('sel', !!(selected && selected.kind === 'tube' && selected.id === 'b'));
+    Object.keys(tools).forEach(function(k){
+      var el = document.getElementById(tools[k].slot);
+      el.classList.toggle('sel', !!(selected && selected.kind === 'tool' && selected.id === k));
+    });
+    var done = [];
+    ['a', 'b'].forEach(function(id){
+      if (tubes[id].result === 'pos') done.push('أنبوبة ' + name(id) + ': ظهرت حلقة بنفسجية ← فيه فورمالين');
+      if (tubes[id].result === 'neg') done.push('أنبوبة ' + name(id) + ': مفيش حلقة ← العينة سليمة');
+    });
+    if (!done.length){ elVerdict.classList.add('hide'); return; }
+    elVerdict.classList.remove('hide');
+    var html = done.join('<br>');
+    if (tubes.a.result && tubes.b.result){
+      html += '<br><b>الخلاصة:</b> العينة اللي فيها فورمالين هي أنبوبة ' + name(posTube) + '.';
+    }
+    elVerdict.innerHTML = html;
+  }
+  function dropAcid(id){
+    var t = tubes[id];
+    var x = (id === 'a') ? 105 : 255;
+    drop.setAttribute('cx', x);
+    drop.setAttribute('opacity', '1');
+    var y = 60;
+    drop.setAttribute('cy', y);
+    var iv = setInterval(function(){
+      y += 16;
+      drop.setAttribute('cy', y);
+      if (y >= 296){
+        clearInterval(iv);
+        drop.setAttribute('opacity', '0');
+        t.acid = true;
+        render();
+        say('الحمض نزل على جدار الأنبوبة واستقر تحت. استنى ثانية وشوف الطبقتين.', 'ok');
+        setTimeout(function(){
+          t.result = (id === posTube) ? 'pos' : 'neg';
+          render();
+          say(t.result === 'pos'
+            ? 'ظهرت حلقة بنفسجية بين الطبقتين في أنبوبة ' + name(id) + ' → فيه فورمالين.'
+            : 'مفيش حلقة في أنبوبة ' + name(id) + ' → العينة سليمة.', t.result === 'pos' ? 'warn' : 'ok');
+        }, 1400);
+      }
+    }, 55);
+  }
+  function apply(tool, id){
+    var t = tubes[id];
+    if (tool === 'milk'){
+      if (t.milk){ say('الأنبوبة فيها لبن بالفعل.', 'warn'); return; }
+      t.milk = true; render();
+      say('٥ مل لبن في أنبوبة ' + name(id) + '. بعدها ٥ مل مية.', 'ok');
+      return;
+    }
+    if (tool === 'water'){
+      if (!t.milk){ say('الأنبوبة فاضية — ضيف اللبن الأول.', 'warn'); return; }
+      if (t.water){ say('المية اتضافت بالفعل.', 'warn'); return; }
+      t.water = true; render();
+      say('٥ مل مية. دلوقتي قطرات كلوريد الحديديك ١٠٪.', 'ok');
+      return;
+    }
+    if (tool === 'fecl3'){
+      if (!t.milk){ say('مفيش لبن في الأنبوبة.', 'warn'); return; }
+      if (t.fecl3){ say('كلوريد الحديديك اتضاف بالفعل.', 'warn'); return; }
+      t.fecl3 = true; render();
+      say('قطرات كلوريد حديديك ١٠٪. آخر خطوة: الحمض ينزل على الجدار.', 'ok');
+      return;
+    }
+    if (tool === 'acid'){
+      if (!t.milk){ say('مفيش لبن في الأنبوبة.', 'warn'); return; }
+      if (!t.fecl3){ say('الحمض آخر خطوة — ضيف كلوريد الحديديك الأول.', 'warn'); return; }
+      if (t.acid){ say('الحمض اتضاف بالفعل.', 'warn'); return; }
+      dropAcid(id);
+    }
+  }
+  function pick(kind, id){
+    if (kind === 'tube'){
+      if (selected && selected.kind === 'tool'){ apply(selected.id, id); render(); return; }
+      selected = {kind: 'tube', id: id}; render();
+      say('اخترت أنبوبة ' + name(id) + '. دوس على الكاشف اللي بعدها.', '');
+      return;
+    }
+    if (selected && selected.kind === 'tube'){ apply(id, selected.id); render(); return; }
+    selected = {kind: 'tool', id: id}; render();
+    say('اخترت ' + tools[id].name + '. دوس على الأنبوبة.', '');
+  }
+  function newSample(){
+    posTube = Math.random() < 0.5 ? 'a' : 'b';
+    tubes.a = {milk: false, water: false, fecl3: false, acid: false, result: null};
+    tubes.b = {milk: false, water: false, fecl3: false, acid: false, result: null};
+    selected = null;
+    render();
+    say('عينة جديدة في الأنبوبتين. اختار أنبوبة وابدأ باللبن.', '');
+  }
+  function svgPoint(e){
+    var pt = svg.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    return pt.matrixTransform(svg.getScreenCTM().inverse());
+  }
+  function init(){
+    ['a', 'b'].forEach(function(id){
+      document.getElementById('ftube-' + id).addEventListener('click', function(){ pick('tube', id); });
+    });
+    Object.keys(tools).forEach(function(k){
+      var g = document.getElementById(tools[k].slot);
+      g.addEventListener('pointerdown', function(e){
+        e.preventDefault();
+        var start = svgPoint(e), moved = false;
+        var item = g.querySelector('.item');
+        function move(ev){
+          var p = svgPoint(ev);
+          var dx = p.x - start.x, dy = p.y - start.y;
+          if (!moved && Math.sqrt(dx * dx + dy * dy) > 6) moved = true;
+          if (moved) item.setAttribute('transform', 'translate(' + dx.toFixed(1) + ',' + dy.toFixed(1) + ')');
+        }
+        function up(ev){
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', up);
+          item.removeAttribute('transform');
+          if (moved){
+            ['a', 'b'].forEach(function(id){
+              var b = document.getElementById('ftube-' + id).getBoundingClientRect();
+              if (ev.clientX >= b.left && ev.clientX <= b.right && ev.clientY >= b.top && ev.clientY <= b.bottom) apply(k, id);
+            });
+            render();
+          } else {
+            pick('tool', k);
+          }
+        }
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+      });
+    });
+    document.getElementById('f-new').addEventListener('click', newSample);
+    newSample();
+  }
+  return {init: init};
+})();
+
+(function(){
+  var a = document.getElementById('seg-lacto'), b = document.getElementById('seg-form');
+  if (!a || !b) return;
+  a.addEventListener('click', function(){
+    a.classList.add('on'); b.classList.remove('on');
+    document.getElementById('exp-lacto').classList.remove('hide');
+    document.getElementById('exp-form').classList.add('hide');
+  });
+  b.addEventListener('click', function(){
+    b.classList.add('on'); a.classList.remove('on');
+    document.getElementById('exp-form').classList.remove('hide');
+    document.getElementById('exp-lacto').classList.add('hide');
+  });
+})();
+
 /* ---------- self check ---------- */
 function selfCheck(){
   var fails = [], n = 0;
@@ -966,6 +1261,7 @@ function selfCheck(){
 
 /* ---------- boot ---------- */
 LAB.init();
+FORMIN.init();
 newQuestion();
 updateGuided();
 updateCalc();
