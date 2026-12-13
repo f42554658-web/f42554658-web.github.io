@@ -449,6 +449,108 @@ function evaluate(i){
   syncAll();
 }
 
+/* ---------- المعمل الحر (وضع منفصل، محسوب من الحالة) ---------- */
+var FL = null;
+function freeState(){
+  if(!FL && window.LAB_FREE) FL = window.LAB_FREE.initial();
+  return FL;
+}
+function freeTotal(){
+  var t = 0; for(var k2 in FL.ml) t += FL.ml[k2]; return t;
+}
+function freeColor(){
+  var ml = FL.ml;
+  if((ml.acid || 0) > 0.2 && (ml.milk || 0) > 0.5) return '#c9b18a';
+  if((ml.alcohol || 0) > 0.2 && (ml.milk || 0) > 0.5) return '#f0e3c0';
+  if((ml.milk || 0) > 0.5) return '#f4eeda';
+  if((ml.water || 0) > 0.5) return '#d9eef7';
+  if((ml.acid || 0) > 0.1) return '#f2ecd8';
+  if((ml.naoh || 0) > 0.1) return '#eef7fb';
+  return '#e8f1f7';
+}
+function freeRender(){
+  var host = $('freeview'); if(!host) return;
+  var st = freeState(), P = window.LAB_FREE.props;
+  var pct = clamp(freeTotal(), freeTotal() > 0.5 ? 7 : 0, 96);
+  var parts = [];
+  Object.keys(st.ml).forEach(function(id){ if(st.ml[id] > 0.01) parts.push(fa(st.ml[id], 0) + ' مل ' + ((P[id] && P[id].name) || id)); });
+  var res = window.LAB_FREE.evaluate(st);
+  var resHtml = res.length ? res.map(function(r){
+      return '<div class="fr">' + r.text + '<span class="fs">' + r.source + '</span></div>';
+    }).join('')
+    : '<div class="fr none">مش متسجل في المراجع — التركيبة دي مالهاش نتيجة معروفة في ملف البراكتيكال، ومش هخترعها.<span class="fs">عدّل الحرارة أو المكونات وجرّب تاني</span></div>';
+  var h = '<div class="freehead">معمل حر — اعمل اللي انت عايزه</div>' +
+    '<div class="freesub">الحالة هي اللي بتحدد النتيجة: الحرارة، المكونات، ومدة التسخين. مفيش ترتيب ثابت.</div>' +
+    '<div class="beaker"><div class="tp">' + fa(st.tempC, 0) + '°م</div>' +
+      '<div class="fl" style="height:' + pct + '%;background:' + freeColor() + '"></div></div>' +
+    '<div class="frow">' +
+      Object.keys(P).map(function(id){ return '<button data-fadd="' + id + '">+ ١٠ مل ' + P[id].name + '</button>'; }).join('') +
+    '</div>' +
+    '<div class="fbtns">' +
+      '<button class="p" data-fheat="10">سخّن +١٠°</button>' +
+      '<button class="p" data-fheat="30">سخّن قوي +٣٠°</button>' +
+      '<button data-fheat="-10">برّد −١٠°</button>' +
+      '<button data-fwait="5">استنى ٥ دقايق</button>' +
+      '<button data-fshake="1">رج</button>' +
+      '<button data-fwash="1">اغسل وابدأ من جديد</button>' +
+    '</div>' +
+    '<div class="fres">' +
+      '<div class="fr"><b>اللي في الكأس:</b> ' + (parts.length ? parts.join(' + ') : 'فاضي') +
+        '<span class="fs">الحرارة ' + fa(st.tempC, 0) + '°م · مدة التسخين ' + fa(st.holdMin, 0) + ' دقيقة</span></div>' +
+      resHtml +
+    '</div>';
+  host.innerHTML = h;
+  Array.prototype.forEach.call(host.querySelectorAll('[data-fadd]'), function(b){
+    b.addEventListener('click', function(){ freeAdd(b.getAttribute('data-fadd')); });
+  });
+  Array.prototype.forEach.call(host.querySelectorAll('[data-fheat]'), function(b){
+    b.addEventListener('click', function(){ freeHeat(parseFloat(b.getAttribute('data-fheat'))); });
+  });
+  Array.prototype.forEach.call(host.querySelectorAll('[data-fwait]'), function(b){
+    b.addEventListener('click', function(){ freeWait(parseFloat(b.getAttribute('data-fwait'))); });
+  });
+  Array.prototype.forEach.call(host.querySelectorAll('[data-fshake]'), function(b){
+    b.addEventListener('click', function(){ beep(240, 0.07); buzz(16); var bk = host.querySelector('.beaker');
+      if(bk && bk.animate) bk.animate([{transform:'rotate(0)'},{transform:'rotate(-5deg)'},{transform:'rotate(5deg)'},{transform:'rotate(0)'}], {duration:380});
+      freeRender(); });
+  });
+  Array.prototype.forEach.call(host.querySelectorAll('[data-fwash]'), function(b){
+    b.addEventListener('click', function(){ FL = window.LAB_FREE.initial(); freeRender(); beep(520, 0.08); });
+  });
+}
+function freeAdd(id){
+  var st = freeState();
+  st.ml[id] = rnd((st.ml[id] || 0) + 10, 1);
+  beep(560, 0.05); buzz(8);
+  freeRender();
+}
+function freeHeat(d){
+  var st = freeState();
+  st.tempC = clamp(rnd(st.tempC + d, 0), 5, 120);
+  if(st.tempC >= 100 && d > 0) st.holdMin = st.holdMin;
+  beep(d > 0 ? 320 : 260, 0.06); buzz(10);
+  freeRender();
+}
+function freeWait(min){
+  var st = freeState();
+  if(st.tempC >= 100) st.holdMin = rnd(st.holdMin + min, 0);
+  else hintMsg('الحرارة لسه أقل من ١٠٠°م — سخّن الأول وبعدين استنى.');
+  beep(700, 0.08);
+  freeRender();
+}
+function showFree(){
+  $('homeview').classList.add('hide');
+  $('bench').classList.add('hide');
+  $('freeview').classList.remove('hide');
+  $('b-home').classList.remove('hide');
+  var ft = document.querySelector('footer'); if(ft) ft.classList.add('hide');
+  $('status').textContent = 'الحالة بتتحسب من الحرارة والمكونات — مش من ترتيب خطوات.';
+  $('topic').textContent = 'وضع منفصل عن تجارب المنهج';
+  $('title').textContent = 'المعمل الحر';
+  freeRender();
+  window.scrollTo({top:0});
+}
+
 /* ---------- الصفحة الرئيسية: كتالوج التجارب ---------- */
 function renderCatalog(){
   var host = $('catalog'); if(!host) return;
@@ -477,10 +579,11 @@ function renderCatalog(){
   if($('homecount')) $('homecount').textContent = fa(RECIPES.length, 0) + ' تجربة — دوس على أي واحدة تفتحها';
 }
 function showHome(){
+  $('freeview').classList.add('hide');
   $('homeview').classList.remove('hide');
   $('bench').classList.add('hide');
   $('b-home').classList.add('hide');
-  if($('bar')) $('bar').classList.add('hide');
+  var ft3 = document.querySelector('footer'); if(ft3) ft3.classList.add('hide');
   $('topic').textContent = 'معمل الألبان';
   $('title').textContent = 'كل التجارب';
   renderCatalog();
@@ -490,9 +593,10 @@ function openRecipe(id){
   var r = RECIPES.filter(function(x){ return x.id === id; })[0];
   if(!r) return;
   $('homeview').classList.add('hide');
+  $('freeview').classList.add('hide');
   $('bench').classList.remove('hide');
   $('b-home').classList.remove('hide');
-  if($('bar')) $('bar').classList.remove('hide');
+  var ft2 = document.querySelector('footer'); if(ft2) ft2.classList.remove('hide');
   applyRecipe(r);
   renderCatalog();
   window.scrollTo({top:0});
@@ -770,6 +874,7 @@ function beep(freq, dur){
 $('b-result').addEventListener('click', showSheet);
 $('b-pick').addEventListener('click', showPicker);
 $('b-home').addEventListener('click', showHome);
+if($('b-free')) $('b-free').addEventListener('click', function(ev){ ev.preventDefault(); showFree(); });
 $('q').addEventListener('input', function(){ searchRender(this.value); });
 $('q').addEventListener('search', function(){ searchRender(this.value); });
 $('qclear').addEventListener('click', function(){ $('q').value = ''; searchRender(''); $('q').blur(); });
@@ -821,6 +926,12 @@ if(/[?&]test=/.test(location.search)){
       else if(k === 'pour') window.__lab.pour(parseInt(v,10));
       else if(k === 'act'){ var an = c[2] ? parseInt(c[2],10) : 1; for(var n=0;n<an;n++) window.__lab.act(c[1]); }
       else if(k === 'home'){ showHome(); }
+      else if(k === 'free'){ showFree(); }
+      else if(k === 'fadd'){ freeAdd(v); }
+      else if(k === 'fheat'){ freeHeat(parseFloat(v)); }
+      else if(k === 'fwait'){ freeWait(parseFloat(v)); }
+      else if(k === 'fstate'){ var rs = window.LAB_FREE.evaluate(freeState());
+        pre.textContent += 'FREE ' + JSON.stringify({t:freeState().tempC, hold:freeState().holdMin, ml:freeState().ml, res:rs.map(function(r){return r.id;})}) + '\n'; }
       else if(k === 'open'){ openRecipe(v); }
       else if(k === 'state') pre.textContent += 'STATE ' + JSON.stringify(window.__lab.state()) + '\n';
       else if(k === 'sheet') showSheet();
