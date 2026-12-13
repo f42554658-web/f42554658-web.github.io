@@ -2,7 +2,7 @@
 // - Claims the open page the moment it activates, so a new deploy takes over at once.
 // - Asks the network first for the HTML shell, so a new build is picked up on the first load.
 // - Serves the hashed build assets from cache, which is what makes the app work offline.
-const VERSION = "v30";
+const VERSION = "v31";
 const SHELL = `shell-${VERSION}`;
 const ASSETS = `assets-${VERSION}`;
 
@@ -51,6 +51,9 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  // A standalone page that is not part of this app (under /lacto/) goes straight to the
+  // network, so opening it can never replace the app shell in the offline cache.
+  if (url.pathname.startsWith("/lacto")) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
