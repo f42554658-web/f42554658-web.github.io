@@ -143,6 +143,18 @@ function renderBottles(){
     d.addEventListener('click', function(){ loadReagent(id); });
     host.appendChild(d);
   });
+  userLib().forEach(function(u){
+    if((S.recipe.bottles || []).indexOf(u.id) >= 0) return;
+    var m = MAT[u.id] || u;
+    var d = document.createElement('div');
+    d.className = 'bottle' + (S.loaded && S.loaded.r === u.id ? ' on' : '');
+    d.setAttribute('data-r', u.id);
+    d.innerHTML = '<div class="body"><i style="background:' + (m.color || '#dfe8ee') + '"></i></div>' +
+      '<div class="cap" style="background:' + (m.cap || '#8a9aa5') + '"></div>' +
+      '<div class="blabel">' + (u.name || u.id) + '</div>';
+    d.addEventListener('click', function(){ loadReagent(u.id); });
+    host.appendChild(d);
+  });
 }
 function vesselHTML(i){
   var r = S.recipe, shape = r.shape || 'tube';
@@ -293,6 +305,25 @@ function renderActions(){
 }
 
 /* ---------- interactions ---------- */
+/* ---------- مكتبة المستخدم ---------- */
+var LIB = window.LAB_LIBRARY || {experimentAka:{}, materialExtra:{}, tools:[]};
+function userLib(){
+  try{ return JSON.parse(localStorage.getItem('lab_user_library') || '[]'); }catch(e){ return []; }
+}
+function saveUserLib(a){ try{ localStorage.setItem('lab_user_library', JSON.stringify(a)); }catch(e){} }
+function reqLib(){
+  try{ return JSON.parse(localStorage.getItem('lab_requests') || '[]'); }catch(e){ return []; }
+}
+function saveReq(a){ try{ localStorage.setItem('lab_requests', JSON.stringify(a)); }catch(e){} }
+function registerUserMats(){
+  userLib().forEach(function(u){
+    if(!MAT[u.id]){ MAT[u.id] = {id:u.id, name:u.name, color:u.color || '#dfe8ee', cap:'#8a9aa5',
+      label:u.name, state:u.state || 'liquid', type:'material', user:true}; MATORDER.push(u.id); }
+    LABEL[u.id] = u.name;
+  });
+}
+registerUserMats();
+
 function loadReagent(id){
   S.loaded = {r:id, ml:S.ml};
   renderBottles(); updateStatus();
@@ -407,6 +438,141 @@ function evaluate(i){
   var v = S.vessels[i], r = S.recipe;
   if(r.onEval) r.onEval(v, S.sample, i);
   syncAll();
+}
+
+/* ---------- search: مواد + أدوات + تجارب ---------- */
+function norm(s){
+  return String(s === undefined || s === null ? '' : s).toLowerCase()
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+    .replace(/[٠-٩]/g, function(d){ return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); })
+    .replace(/[^0-9a-z\u0621-\u064A\s]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+var QITEMS = {};
+function searchIndex(){
+  var out = [], seen = {};
+  RECIPES.forEach(function(r){
+    var aka = (LIB.experimentAka || {})[r.id] || [];
+    out.push({kind:'exp', id:r.id, name:r.name, sub:r.topic || 'تجربة',
+      aka:aka.concat([r.page || '']), r:r});
+    seen[r.id] = 1;
+  });
+  MATERIALS.forEach(function(m){
+    var ex = (LIB.materialExtra || {})[m.id] || {};
+    out.push({kind:'mat', id:m.id, name:m.name, sub:'مادة / كاشف',
+      aka:(ex.aka || []).concat([m.label || '']), m:m, ex:ex});
+  });
+  (LIB.tools || []).forEach(function(t){
+    out.push({kind:'tool', id:t.id, name:t.name, sub:'أداة / جهاز', aka:t.aka || [], t:t});
+  });
+  userLib().forEach(function(u){
+    if(MATERIALS.some(function(m){ return m.id === u.id; })) return;
+    out.push({kind:'user', id:u.id, name:u.name, sub:'من مكتبتك', aka:u.aka || [], m:u, ex:{}});
+  });
+  out.forEach(function(it){ QITEMS[it.kind + ':' + it.id] = it; });
+  return out;
+}
+function reactionsOf(id){
+  return ((window.LAB_MATERIALS || {}).reactions || []).filter(function(x){ return x.a === id || x.b === id; });
+}
+function matRows(it){
+  var m = it.m || {}, ex = it.ex || {}, t = it.t || {};
+  var rows = [];
+  rows.push(['النوع', it.kind === 'tool' ? 'أداة / جهاز' : (it.kind === 'user' ? 'من مكتبتك' : 'مادة / كاشف')]);
+  var st = {liquid:'سايل', solid:'صلب', powder:'بودرة', gas:'غاز'}[m.state] || m.state || '—';
+  rows.push(['الحالة', st]);
+  rows.push(['اللون', m.color ? ('<span class="sw" style="background:' + m.color + '"></span>' + m.color) : '—']);
+  rows.push(['الكثافة', ex.density || 'مش مذكورة في الملف']);
+  var rx = reactionsOf(it.id);
+  rows.push(['التأثير عند الخلط', rx.length ? rx.map(function(x){ return x.text; }).join(' · ') : 'مفيش تفاعل مسجّل في الملف']);
+  rows.push(['الكميات المستخدمة', ex.quantities || t.quantities || '—']);
+  rows.push(['الصفحة في الملف', ex.page || t.page || '—']);
+  if(t.experiments && t.experiments.length){
+    var names = t.experiments.map(function(id){ var r = RECIPES.filter(function(x){ return x.id === id; })[0]; return r ? r.name : id; });
+    rows.push(['بتستخدم في', names.join(' · ')]);
+  }
+  return rows.map(function(r){ return '<div><b>' + r[0] + ':</b> ' + r[1] + '</div>'; }).join('');
+}
+function searchRender(q){
+  var box = $('qres'), clr = $('qclear');
+  var nq = norm(q);
+  if(!nq){ box.classList.add('hide'); box.innerHTML = ''; clr.classList.add('hide'); return; }
+  clr.classList.remove('hide');
+  var items = searchIndex();
+  var toks = nq.split(' ');
+  function hay2(it){ return norm([it.name].concat(it.aka || []).join(' ')); }
+  function hayAll(it){ return norm([it.name, it.sub].concat(it.aka || []).join(' ')); }
+  var hits = items.map(function(it){
+    var a = hay2(it), b = hayAll(it);
+    var ok = toks.every(function(t){ return b.indexOf(t) >= 0; });
+    if(!ok) return null;
+    var strong = toks.every(function(t){ return a.indexOf(t) >= 0; });
+    return {it:it, score:(strong ? 2 : 1) + (it.kind === 'exp' ? 0.5 : 0)};
+  }).filter(Boolean).sort(function(x,y){ return y.score - x.score; }).map(function(x){ return x.it; });
+  var exps = hits.filter(function(x){ return x.kind === 'exp'; }).slice(0, 5);
+  var mats = hits.filter(function(x){ return x.kind !== 'exp'; }).slice(0, 12);
+  var h = '';
+  if(exps.length){
+    h += '<div class="qh">التجارب</div>';
+    exps.forEach(function(it){
+      h += '<div class="qcard"><div class="qn">' + it.name + '</div>' +
+        '<div class="qs">' + (it.r.topic || '') + ' · ' + (it.r.page || '') + '</div>' +
+        '<div class="qrow"><button data-open="' + it.id + '">افتح التجربة</button></div></div>';
+    });
+  }
+  if(mats.length){
+    h += '<div class="qh">المواد والأدوات</div>';
+    mats.forEach(function(it){
+      var mine = it.kind === 'user' || userLib().some(function(u){ return u.id === it.id; });
+      h += '<div class="qcard"><div class="qn">' + it.name +
+        (mine ? ' <span class="badge">في مكتبتك</span>' : '') + '</div>' +
+        '<div class="qs">' + it.sub + '</div>' +
+        '<div class="qmeta">' + matRows(it) + '</div>' +
+        '<div class="qrow">' +
+        (mine ? '' : '<button data-add="' + it.kind + ':' + it.id + '">ضيف لمكتبتك</button>') +
+        '<button class="ghost" data-req="' + it.name + '">مش لاقيها</button>' +
+        '</div></div>';
+    });
+  }
+  if(!h){
+    h = '<div class="qempty">مفيش حاجة بالاسم ده. جرّب اسم تاني، أو اكتبه في «مش لاقيها» وأنا هجيبه.</div>';
+  }
+  h += '<div class="qcard"><div class="qn">مش لاقي اللي بتدوّر عليه؟</div>' +
+    '<div class="qs">اكتب الاسم وأنا هجيبه وأضيفه بخواصه الصح من الملف.</div>' +
+    '<div class="qrow"><button class="ghost" data-req="' + q + '">مش لاقيها — سجّل الطلب</button></div></div>';
+  box.innerHTML = h;
+  box.classList.remove('hide');
+  Array.prototype.forEach.call(box.querySelectorAll('[data-open]'), function(b){
+    b.addEventListener('click', function(){
+      var r = RECIPES.filter(function(x){ return x.id === b.getAttribute('data-open'); })[0];
+      if(r){ applyRecipe(r); box.classList.add('hide'); $('q').value = ''; $('qclear').classList.add('hide');
+        window.scrollTo({top:0, behavior:'smooth'}); beep(700, 0.08); }
+    });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-add]'), function(b){
+    b.addEventListener('click', function(){
+      var key = b.getAttribute('data-add'), it = QITEMS[key];
+      if(!it) return;
+      var lib = userLib();
+      if(lib.some(function(u){ return u.id === it.id; })) return;
+      lib.push({id:it.id, name:it.name, color:(it.m && it.m.color) || '#dfe8ee',
+        state:(it.m && it.m.state) || 'liquid', aka:it.aka || [], kind:it.kind, at:Date.now()});
+      saveUserLib(lib); registerUserMats(); renderBottles();
+      beep(720, 0.08);
+      searchRender($('q').value);
+      hintMsg('اتضافت «' + it.name + '» لمكتبتك — بقت متاحة في أي تجربة من زجاجات الطاولة.');
+    });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-req]'), function(b){
+    b.addEventListener('click', function(){
+      var name = b.getAttribute('data-req');
+      var rq = reqLib();
+      if(!rq.some(function(x){ return norm(x.q) === norm(name); })) rq.push({q:name, at:Date.now()});
+      saveReq(rq); beep(640, 0.08);
+      hintMsg('سجلت طلب «' + name + '» — Instinct هيجيبه ويضيفه بخواصه الصح.');
+    });
+  });
 }
 
 /* ---------- verdict sheet ---------- */
@@ -544,6 +710,9 @@ function beep(freq, dur){
 /* ---------- buttons ---------- */
 $('b-result').addEventListener('click', showSheet);
 $('b-pick').addEventListener('click', showPicker);
+$('q').addEventListener('input', function(){ searchRender(this.value); });
+$('q').addEventListener('search', function(){ searchRender(this.value); });
+$('qclear').addEventListener('click', function(){ $('q').value = ''; searchRender(''); $('q').blur(); });
 $('b-wash').addEventListener('click', wash);
 $('b-new').addEventListener('click', function(){ S.sample = newSample(); wash(); beep(700, 0.1); });
 $('pminus').addEventListener('click', function(){ S.ml = clamp(rnd(S.ml - 0.5, 1), 0.5, 25); renderActions(); });
@@ -582,6 +751,9 @@ if(/[?&]test=/.test(location.search)){
       if(k === 'pick') window.__lab.pick(v);
       else if(k === 'mix'){ mixVessel(parseInt(v,10)||0); }
       else if(k === 'hold'){ holdVessel(parseInt(v,10)||0); }
+      else if(k === 'q'){ $('q').value = v; searchRender(v); pre.textContent += 'QRES ' + ($('qres').innerText || '').replace(/\n/g,' | ').slice(0, 400) + '\n'; }
+      else if(k === 'add'){ var ab = document.querySelector('[data-add="' + v + '"]'); if(ab) ab.click(); pre.textContent += 'ADD ' + v + '\n'; }
+      else if(k === 'req'){ var rb = document.querySelector('[data-req="' + v + '"]'); if(rb) rb.click(); pre.textContent += 'REQ ' + v + '\n'; }
       else if(k === 'load') window.__lab.load(v);
       else if(k === 'ml') window.__lab.setml(parseFloat(v));
       else if(k === 'pour') window.__lab.pour(parseInt(v,10));
