@@ -118,9 +118,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d151d;color:#eef3f7;
   <div>المعمل ثنائي الأبعاد شغال عادي:</div>
   <a href="../">افتح معمل اللاكتوميتر 2D</a>
 </div>
-<script src="data/materials.js?v=20261213a"></script>
-<script src="data/recipes.js?v=20261213a"></script>
-<script src="data/only2d.js?v=20261213a"></script>
+<script src="data/materials.js?v=20261213b"></script>
+<script src="data/recipes.js?v=20261213b"></script>
+<script src="data/only2d.js?v=20261213b"></script>
+<script src="data/freelab3d.js?v=20261213b"></script>
 <script src="three.min.js"></script>
 <script>
 (function(){
@@ -284,7 +285,9 @@ var S = {
   holdShake: 0,
   busy: false,
   sound: true,
-  recipe: null
+  recipe: null,
+  freeTemp: 25,
+  freeHold: 0
 };
 var ACTNAME = {
   'bottle:milk':'زجاجة لبن', 'bottle:water':'زجاجة مية',
@@ -730,6 +733,7 @@ function makeGenericTool(){
 /* يظبّط الطربيزة على وصفة: الأدوات اللي مش في التجربة تختفي */
 function applyRecipe(r){
   S.recipe = r;
+  if(r && r.freeMode){ S.freeTemp = 25; S.freeHold = 0; }
   var vis = function(act, on){ if(OBJ[act]) OBJ[act].visible = !!on; };
   var bottles = (r.bench.bottles === 'ALL')
     ? MATERIALS.filter(function(m){ return m.on !== false; }).map(function(m){ return m.id; })
@@ -1119,6 +1123,54 @@ function verdictFor(id){
   return {cls: '', text: 'مفيش نتيجة.', f: f};
 }
 
+/* ================= المعمل الحر (منطق حالة) ================= */
+function heatFree(d){
+  var t = clamp(S.freeTemp + d, 5, 105);
+  if(t === S.freeTemp){ beep(200, 0.08); return; }
+  S.freeTemp = t;
+  var fl = OBJ.burner.userData.flame;
+  if(d > 0){
+    fl.visible = true;
+    anim(0.9, function(p){ fl.scale.set(1, 0.6 + 0.7*Math.sin(p*Math.PI), 1); },
+      function(){ fl.visible = false; fl.scale.set(1,1,1); });
+    beep(300, 0.12);
+  } else beep(420, 0.12);
+  syncAll(); buzz(12);
+}
+function freeTick(dt){
+  if(S.freeTemp > 25) S.freeTemp = Math.max(25, S.freeTemp - 0.5*dt);
+  if(S.freeTemp >= 95) S.freeHold += dt/60;
+  var shown = fa(S.freeTemp, 0);
+  if(shown !== S._freeShown){ S._freeShown = shown; updateStatus(); }
+}
+function freeState(){
+  var ml = {};
+  var add = function(k, v){ if(v > 0.001) ml[k] = (ml[k] || 0) + v; };
+  add('milk', S.cyl.milk); add('water', S.cyl.water);
+  ['a','b'].forEach(function(id){ var v = S.tubes[id]; for(var k in v.mix) add(k, v.mix[k]); });
+  return {ml: ml, tempC: S.freeTemp, holdMin: S.freeHold};
+}
+function sheetFree(){
+  var h = '';
+  if(!window.LAB_FREE) return '<div class="res">محرك المعمل الحر مش محمّل.</div>';
+  var st = freeState(), total = 0, parts = [];
+  for(var k in st.ml){ total += st.ml[k]; parts.push((REAGENTS[k] ? REAGENTS[k].name : k) + ' ' + fa(st.ml[k],1) + ' مل'); }
+  if(total < 0.1) return '<div class="res">مفيش حاجة في الأدوات — ضيف مواد الأول.</div>';
+  var out = window.LAB_FREE.evaluate(st);
+  h += '<div class="row"><span class="k">اللي في الأدوات:</span> ' + parts.join(' + ') + '</div>';
+  h += '<div class="row"><span class="k">الحرارة:</span> ' + fa(st.tempC,0) + '°م' +
+       (st.holdMin > 0.05 ? ' · فوق ٩٥°م لمدة ' + fa(st.holdMin,1) + ' دقيقة' : '') + '</div>';
+  if(!out.length){
+    h += '<div class="res bad">مش متسجل في المراجع — التركيبة دي مالهاش نتيجة مسجّلة في ملف البراكتيكال.</div>';
+  } else {
+    out.forEach(function(o){
+      h += '<div class="res ' + (o.general ? '' : 'neg') + '">' + o.text +
+           '<div class="k" style="margin-top:4px">المصدر: ' + o.source + '</div></div>';
+    });
+  }
+  return h;
+}
+
 /* ================= actions ================= */
 function doAct(act){
   if(S.busy || !act) return;
@@ -1144,7 +1196,7 @@ function doAct(act){
   if(kind === 'cylinder'){ onCylinder(); return; }
   if(kind === 'tube'){ onTube(arg); return; }
   if(kind === 'burner'){ onBurner(); return; }
-  if(kind === 'ice'){ changeTemp(-5); return; }
+  if(kind === 'ice'){ if(S.recipe && S.recipe.freeMode){ heatFree(-10); return; } changeTemp(-5); return; }
 }
 function onCylinder(){
   var h = S.held;
@@ -1165,6 +1217,7 @@ function onTube(id){
 }
 function onBurner(){
   var r = S.recipe;
+  if(r && r.freeMode){ heatFree(10); return; }
   if(r && r.boil){
     var ids = vesselsOf(r).filter(function(x){ return x !== 'cyl'; });
     var target = null;
@@ -1409,6 +1462,7 @@ function smoothTubes(dt){
   });
 }
 function tickVessels(dt){
+  if(S.recipe && S.recipe.freeMode) freeTick(dt);
   var r = S.recipe;
   if(!r || !r.clock) return;
   vesselsOf(r).forEach(function(id){
@@ -1458,6 +1512,9 @@ function statusText(){
       if(v.boiled) extra += (v.clot ? ' · اتغلى واتكتّل' : ' · اتغلى');
       bits.push(nm + ': ' + parts.join(' + ') + extra);
     });
+  }
+  if(r && r.freeMode){
+    bits.push('حرارة المعمل ' + fa(S.freeTemp,0) + '°م' + (S.freeHold > 0.05 ? (' · فوق ٩٥°م ' + fa(S.freeHold,1) + ' دقيقة') : ''));
   }
   return bits.join(' · ') || 'الطربيزة جاهزة';
 }
@@ -1795,7 +1852,9 @@ function renderList3(q){
 function showSheet(){
   var r = S.recipe;
   var h = '<h2>ورقة النتيجة — ' + (r ? r.name : '') + '</h2>';
-  if(r && r.kind === 'density'){
+  if(r && r.freeMode){
+    h += '<h3>' + (r.topic || '') + '</h3>' + sheetFree();
+  } else if(r && r.kind === 'density'){
     h += '<h3>' + r.topic + '</h3>' + sheetDensity();
   } else if(r){
     h += '<h3>' + r.topic + '</h3>' + sheetTube();
@@ -2093,6 +2152,9 @@ function init(){
       else if(k === 'rot'){ var q2 = v.split(','); S.holdRot.x = +q2[0]; S.holdRot.y = +q2[1]; }
       else if(k === 'zoom'){ S.holdZoom = +v; }
       else if(k === 'sheet'){ showSheet(); }
+      else if(k === 'free'){ var frr = RECIPES.filter(function(x){ return x.id === 'free'; })[0]; if(frr){ applyRecipe(frr); } logStep('free ' + (S.recipe && S.recipe.id)); }
+      else if(k === 'heat'){ heatFree(+v); logStep('heat ' + rnd(S.freeTemp,1)); }
+      else if(k === 'fhold'){ S.freeHold = +v; logStep('fhold ' + S.freeHold); }
       else if(k === 'home3d'){ showHome3D(); }
       else if(k === 'q3'){ $('q3').value = v; renderList3(v); }
       else if(k === 'cam'){ var q = v.split(','); rig.yaw = +q[0]; rig.pitch = +q[1]; rig.dist = +q[2]; }
