@@ -96,10 +96,33 @@ footer{position:fixed;bottom:0;left:0;right:0;z-index:7;display:flex;gap:6px;
 footer button{flex:1;min-height:44px;border-radius:12px;border:1px solid #cbd8e0;background:#fff;
   color:#1c3d52;font-size:12.5px;font-weight:800;font-family:inherit;padding:0 4px}
 footer button.p{background:#1d6fb8;border-color:#1d6fb8;color:#fff}
+.vbtns{display:flex;gap:5px;margin-top:2px}
+.vbtn{min-height:28px;padding:0 9px;border-radius:8px;border:1px solid #cbd8e0;background:#fff;
+  color:#1c3d52;font-size:11px;font-weight:800;font-family:inherit}
+.vbtn:active{background:#eaf2f8}
+.hstage{display:flex;justify-content:center;align-items:flex-end;padding:10px 0 16px}
+.vessel.big{width:104px;height:300px;border-width:3px;border-radius:14px 14px 44px 44px}
+.vessel.big.cyl{width:88px;height:300px;border-radius:10px 10px 12px 12px}
+.hrow{display:flex;gap:8px;margin-bottom:10px}
+.hrow button{flex:1;min-height:44px;border-radius:12px;border:1px solid #1d6fb8;background:#1d6fb8;
+  color:#fff;font-size:13.5px;font-weight:800;font-family:inherit}
+.hrow button#hclose{background:#fff;color:#1c3d52;border-color:#cbd8e0}
+.hinfo{font-size:12.5px;color:#3d505c;line-height:1.6;margin-bottom:10px}
+.topnav{display:flex;gap:6px;align-items:center;justify-content:space-between;margin-bottom:6px}
+.topnav a{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 12px;border-radius:10px;
+  background:#1d6fb8;color:#fff;text-decoration:none;font-size:12.5px;font-weight:800;
+  box-shadow:0 2px 6px #1d6fb833}
+.topnav a.ghost{background:#fff;color:#1c3d52;border:1px solid #cbd8e0;box-shadow:none}
+.topnav .sp{flex:1}
 </style>
 </head>
 <body>
 <header>
+  <div class="topnav">
+    <a href="3d/">المعمل 3D ←</a>
+    <span class="sp"></span>
+    <a class="ghost" href="classic/">النسخة القديمة</a>
+  </div>
   <div id="topic">—</div>
   <div id="title">معمل الألبان</div>
   <div id="status">…</div>
