@@ -207,7 +207,7 @@ function updateStatus(){
   var bits = [], r = S.recipe;
   if(!r) return;
   if(S.loaded) bits.push('البيبيت: ' + fa(S.loaded.ml,1) + ' مل ' + (LABEL[S.loaded.r] || ''));
-  var n = r.vessels || 1;
+  var n = S.vessels.length;
   for(var i=0;i<n;i++){
     var v = S.vessels[i], tot = vTotal(v);
     var nm = (n > 1) ? ('أنبوبة ' + (i ? 'ب' : 'أ')) : (r.vesselName || 'الأنبوبة');
@@ -455,7 +455,7 @@ function applyRecipe(r){
   updateStatus();
 }
 function wash(){
-  var n = S.recipe.vessels || 1;
+  var n = S.vessels.length;
   for(var i=0;i<n;i++) S.vessels[i] = emptyVessel();
   S.loaded = null;
   if(S.recipe.kind !== 'card'){ renderBottles(); syncAll(); }
