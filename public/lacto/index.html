@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f4ec">
+<title>محاكاة اللاكتوميتر — الألبان</title>
+<style>
+:root{
+  --bg:#f7f4ec;--card:#fff;--ink:#22303a;--muted:#68787f;--line:#e3ddcf;
+  --accent:#1d6fb8;--ok:#1a7f55;--bad:#c0392b;--warn:#a97216;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;
+  font-size:17px;line-height:1.65;-webkit-text-size-adjust:100%;overflow-x:hidden;padding-bottom:28px}
+.wrap{max-width:540px;margin:0 auto;padding:0 14px}
+header{padding:16px 0 6px;text-align:center}
+h1{font-size:21px;margin:0 0 4px;line-height:1.35}
+.sub{margin:0;color:var(--muted);font-size:13.5px}
+.tabs{display:flex;gap:8px;position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:9}
+.tabs button{flex:1;min-height:48px;border:2px solid var(--line);background:#fff;color:var(--ink);
+  border-radius:14px;font-size:15px;font-weight:700;font-family:inherit;padding:4px}
+.tabs button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin:12px 0;
+  box-shadow:0 1px 2px rgba(30,40,50,.05)}
+.card h2{font-size:17px;margin:0 0 8px}
+.card p{margin:6px 0}
+.muted{color:var(--muted);font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1 1 140px}
+label{display:block;font-size:15px;font-weight:600;margin:10px 0 6px}
+input[type=text],select{width:100%;min-height:54px;border:2px solid var(--line);border-radius:14px;background:#fff;
+  font-family:inherit;font-size:19px;padding:10px 12px;color:var(--ink)}
+input[type=text]{direction:ltr;text-align:center;font-variant-numeric:tabular-nums}
+input[type=text]:focus,select:focus{outline:none;border-color:var(--accent)}
+select{direction:rtl;font-size:17px}
+input[type=range]{width:100%;height:38px;accent-color:var(--accent)}
+.btn{width:100%;min-height:56px;border:0;border-radius:16px;background:var(--accent);color:#fff;
+  font-size:18px;font-weight:800;font-family:inherit;margin-top:12px;padding:10px}
+.btn:active{transform:translateY(1px)}
+.btn.ghost{background:#fff;color:var(--accent);border:2px solid var(--accent)}
+.badge{display:inline-block;background:#eef5fb;color:var(--accent);border-radius:999px;padding:4px 12px;
+  font-size:14px;font-weight:700}
+.readout{display:flex;align-items:center;justify-content:center;gap:8px;margin:6px 0 0;
+  font-size:26px;font-weight:800;letter-spacing:.5px}
+.readout small{font-size:14px;font-weight:600;color:var(--muted)}
+.lacto{display:block;width:100%;max-width:330px;height:auto;margin:6px auto 0}
+.float{transition:none}
+.fb{margin-top:12px;padding:12px 14px;border-radius:16px;font-weight:700;font-size:16.5px}
+.fb.ok{background:#e9f7ef;border:1px solid #b5e0c8;color:var(--ok)}
+.fb.bad{background:#fdecea;border:1px solid #f3c1ba;color:var(--bad)}
+.fb.part{background:#fdf6e6;border:1px solid #ecd9a8;color:var(--warn)}
+.steps{margin:12px 0 0;padding:0;list-style:none}
+.steps li{display:flex;flex-direction:column;gap:2px;padding:10px 0;border-top:1px dashed var(--line)}
+.steps li:first-child{border-top:0}
+.steps .lbl{font-size:14.5px;color:var(--muted);font-weight:700}
+.steps .calc{direction:ltr;text-align:left;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:16px;background:#f6f8fa;border-radius:10px;padding:8px 10px;overflow-x:auto;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:9px 6px;border-bottom:1px solid var(--line);text-align:center}
+th{font-size:13.5px;color:var(--muted);font-weight:700}
+td.num{direction:ltr;font-variant-numeric:tabular-nums;font-weight:700}
+tr.hi{background:#eef5fb}
+.tag{font-size:13px;font-weight:700;border-radius:999px;padding:3px 9px;display:inline-block}
+.tag.ok{background:#e9f7ef;color:var(--ok)}
+.tag.water{background:#eaf2fb;color:var(--accent)}
+.tag.skim{background:#fdf3e3;color:var(--warn)}
+footer{margin:18px 0 0;text-align:center;font-size:13px;color:var(--muted)}
+#selfcheck{font-weight:700}
+.hide{display:none!important}
+.note{font-size:13.5px;color:var(--muted);background:#fbf8f1;border:1px dashed var(--line);border-radius:12px;padding:10px;margin-top:10px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <linearGradient id="glassG" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#dceaf3" stop-opacity=".75"/>
+      <stop offset=".2" stop-color="#ffffff" stop-opacity=".28"/>
+      <stop offset=".8" stop-color="#ffffff" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#cfe0eb" stop-opacity=".75"/>
+    </linearGradient>
+    <linearGradient id="milkG" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffdf7"/>
+      <stop offset="1" stop-color="#f2ead9"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<div class="wrap">
+<header>
+  <h1>محاكاة تجربة اللاكتوميتر</h1>
+  <p class="sub">كثافة اللبن النوعية — القراءة والتصحيح خطوة بخطوة</p>
+</header>
+
+<nav class="tabs">
+  <button type="button" data-tab="practice" class="active">تمرين</button>
+  <button type="button" data-tab="guided">خطوة بخطوة</button>
+  <button type="button" data-tab="table">الجدول</button>
+</nav>
+
+<!-- ============ PRACTICE ============ -->
+<section id="tab-practice">
+  <div class="card">
+    <p>اللاكتوميتر بيطفو في اللبن، والقراءة اللي على ساقه بتتغير مع الحرارة. الجهاز متعاير على <b>٦٠°ف</b>،
+    فكل قراءة لازم تتصحّح قبل ما تحسب الكثافة.</p>
+    <p class="muted">اقرأ الجهاز، احسب <b>CLR</b> و<b>الكثافة</b> بنفسك، وبعدين اضغط «صحّح».</p>
+  </div>
+
+  <div class="card">
+    <div class="row" style="align-items:center">
+      <div><span class="badge" id="q-type">بقر</span></div>
+      <div style="text-align:left"><span class="badge" id="q-temp">20°م</span></div>
+    </div>
+    <div id="q-lacto"></div>
+    <div class="readout"><small>LR =</small><span id="q-lr">30.0</span></div>
+    <p class="muted" style="text-align:center;margin-top:0">القراءة اللي على ساق اللاكتوميتر عند سطح اللبن</p>
+
+    <label for="ans-clr">CLR (القراءة المصححة)</label>
+    <input id="ans-clr" type="text" inputmode="decimal" autocomplete="off" placeholder="مثال: 30.5">
+    <label for="ans-sg">الكثافة النوعية (Sp. Gr.)</label>
+    <input id="ans-sg" type="text" inputmode="decimal" autocomplete="off" placeholder="مثال: 1.0305">
+
+    <button type="button" class="btn" id="btn-check">صحّح</button>
+    <button type="button" class="btn ghost" id="btn-new">سؤال جديد</button>
+
+    <div id="q-feedback"></div>
+    <ol class="steps hide" id="q-steps"></ol>
+    <p class="muted" id="q-verdict"></p>
+    <p class="muted" id="q-score"></p>
+  </div>
+</section>
+
+<!-- ============ GUIDED ============ -->
+<section id="tab-guided" class="hide">
+  <div class="card">
+    <h2>الجهاز</h2>
+    <label for="g-type">نوع اللبن</label>
+    <select id="g-type"></select>
+    <label for="g-temp">الحرارة: <span id="g-temp-txt">20°م = 68°ف</span></label>
+    <input type="range" id="g-temp" min="5" max="40" step="1" value="20">
+    <div id="g-lacto"></div>
+    <div class="readout"><small>LR =</small><span id="g-lr">32</span></div>
+    <p class="muted" style="text-align:center;margin-top:0">كل ما اللبن يسخن، بيخف، والجهاز بيغرق أكتر — فالقراءة بتقل.</p>
+    <ol class="steps" id="g-steps"></ol>
+    <p class="muted" id="g-verdict"></p>
+  </div>
+
+  <div class="card">
+    <h2>احسب أرقامك</h2>
+    <p class="muted">حط القراءة والحرارة اللي في نوتتك، وشوف الحل كامل.</p>
+    <label for="c-lr">LR (قراءة الجهاز)</label>
+    <input id="c-lr" type="text" inputmode="decimal" autocomplete="off" value="30">
+    <label for="c-temp">الحرارة</label>
+    <div class="row">
+      <input id="c-temp" type="text" inputmode="decimal" autocomplete="off" value="65">
+      <select id="c-unit"><option value="F">فهرنهايت °ف</option><option value="C">سنتيجراد °م</option></select>
+    </div>
+    <ol class="steps" id="c-steps"></ol>
+    <p class="muted" id="c-verdict"></p>
+  </div>
+</section>
+
+<!-- ============ TABLE ============ -->
+<section id="tab-table" class="hide">
+  <div class="card">
+    <h2>الكثافة النوعية حسب نوع اللبن</h2>
+    <table>
+      <thead><tr><th>النوع</th><th>المدى</th><th>المتوسط</th></tr></thead>
+      <tbody id="tbl-body"></tbody>
+    </table>
+    <div class="note">الأرقام من ملف البراكتيكال الرسمي — Topic 2 (الفحص الطبيعي)، صفحة ٩.</div>
+  </div>
+  <div class="card">
+    <h2>القراءة معناها إيه؟</h2>
+    <p><span class="tag water">كثافة واطية</span> أقل من المدى ← احتمال <b>مية مضافة</b>.</p>
+    <p><span class="tag skim">كثافة عالية</span> أعلى من المدى ← احتمال <b>فرز</b> (شيل الدهن).</p>
+    <p><span class="tag ok">طبيعي</span> داخل المدى ← مفيش دليل على غش بالكثافة لوحدها.</p>
+    <div class="note">الكثافة لوحدها مش دليل كامل: لو حصل مية مضافة <b>و</b> فرز مع بعض، الكثافة ترجع طبيعية.
+    عشان كده بنقيس الدهن كمان.</div>
+  </div>
+</section>
+
+<footer>
+  <div>الفحص الذاتي للحساب: <span id="selfcheck">…</span></div>
+  <div style="margin-top:4px">المصدر: ملف البراكتيكال — Topic 2، صفحة ٨ و٩</div>
+</footer>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ---------- data ---------- */
+var MILK = {
+  cow:     {name:'بقر',    min:1.028, max:1.034, avg:1.032},
+  buffalo: {name:'جاموس',  min:1.033, max:1.036, avg:1.034},
+  sheep:   {name:'غنم',    min:1.039, max:1.039, avg:1.039},
+  goat:    {name:'ماعز',   min:1.028, max:1.028, avg:1.028},
+  camel:   {name:'جمل',    min:1.030, max:1.030, avg:1.030},
+  human:   {name:'إنسان',  min:1.032, max:1.032, avg:1.032}
+};
+var TYPES = ['cow','buffalo','sheep','goat','camel'];
+var C_TEMPS = [50,59,68,77,86,95,104];      /* فهرنهايت تقابل 10,15,20,25,30,35,40 سنتي */
+var F_TEMPS = [50,55,60,65,70,75,80,86];
+
+/* ---------- math ---------- */
+function cToF(c){ return c*9/5+32; }
+function fToC(f){ return (f-32)*5/9; }
+function round(n,d){ var f=Math.pow(10,d); return Math.round(n*f)/f; }
+function clrFrom(lr,f){ return round(lr + (f-60)*0.1, 4); }
+function sgFrom(clr){ return round(clr/1000 + 1, 6); }
+function lrFrom(sg,f){ return round((sg-1)*1000 - (f-60)*0.1, 2); }
+function fmt(n,d){
+  var s = Number(round(n, d===undefined?4:d)).toFixed(d===undefined?4:d);
+  if (s.indexOf('.') > -1) s = s.replace(/0+$/,'').replace(/\.$/,'');
+  return s;
+}
+function randInt(a,b){ return a + Math.floor(Math.random()*(b-a+1)); }
+function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+/* ---------- interpretation ---------- */
+function interpret(sg, key){
+  var m = MILK[key] || MILK.cow;
+  var tol = (m.max - m.min) < 0.0001 ? 0.0015 : 0.0005;
+  if (sg < m.min - tol) return {kind:'water', text:'الكثافة ' + fmt(sg) + ' أقل من مدى ' + m.name + ' (' + fmt(m.min,3) + (m.max>m.min?'–'+fmt(m.max,3):'') + ') → احتمال مية مضافة.'};
+  if (sg > m.max + tol) return {kind:'skim', text:'الكثافة ' + fmt(sg) + ' أعلى من مدى ' + m.name + ' (' + fmt(m.min,3) + (m.max>m.min?'–'+fmt(m.max,3):'') + ') → احتمال فرز (شيل دهن).'};
+  return {kind:'ok', text:'الكثافة ' + fmt(sg) + ' داخل مدى ' + m.name + ' → طبيعي.'};
+}
+
+/* ---------- instrument ---------- */
+var V_TOP = 16, V_BOT = 46, Y0 = 20, PX = 4, SURFACE = 130;
+
+function yLocal(v){ return Y0 + (v - V_TOP) * PX; }
+
+function buildInstrument(host){
+  var NS = 'http://www.w3.org/2000/svg';
+  var svg = document.createElementNS(NS,'svg');
+  svg.setAttribute('viewBox','0 0 300 400');
+  svg.setAttribute('class','lacto');
+  svg.setAttribute('role','img');
+  svg.setAttribute('aria-label','لاكتوميتر داخل أسطوانة لبن');
+  var html = ''
+    + '<rect x="44" y="358" width="212" height="12" rx="5" fill="#e6dcc9"/>'
+    + '<path d="M84 56 L84 340 Q84 352 96 352 L204 352 Q216 352 216 340 L216 56" fill="url(#glassG)" stroke="#c2d2de" stroke-width="3" stroke-linejoin="round"/>'
+    + '<path class="milk" d="M88 130 L88 340 Q88 348 98 348 L202 348 Q212 348 212 340 L212 130 Z" fill="url(#milkG)"/>'
+    + '<path d="M88 130 Q150 125 212 130" fill="none" stroke="#d8cab0" stroke-width="2"/>'
+    + '<g class="float">'
+    +   '<rect x="-7" y="20" width="14" height="132" rx="7" fill="#fbfcfd" stroke="#b6c6d1" stroke-width="1.5"/>'
+    +   '<ellipse cx="0" cy="172" rx="17" ry="25" fill="#f2f7fa" stroke="#b6c6d1" stroke-width="1.5"/>'
+    +   '<ellipse cx="0" cy="176" rx="8" ry="12" fill="#e2ecf3"/>'
+    +   '<g class="ticks"></g>'
+    + '</g>';
+  svg.innerHTML = html;
+  var ticks = svg.querySelector('.ticks');
+  for (var v = V_TOP; v <= V_BOT; v++){
+    var y = yLocal(v);
+    var major = (v % 2 === 0);
+    var line = document.createElementNS(NS,'line');
+    line.setAttribute('x1', major ? -9 : -5);
+    line.setAttribute('x2', major ? 9 : 5);
+    line.setAttribute('y1', y);
+    line.setAttribute('y2', y);
+    line.setAttribute('stroke', major ? '#5c6f7c' : '#93a5b1');
+    line.setAttribute('stroke-width', major ? 1.4 : 0.8);
+    ticks.appendChild(line);
+    if (major){
+      var t = document.createElementNS(NS,'text');
+      t.setAttribute('x', 13);
+      t.setAttribute('y', y + 3.5);
+      t.setAttribute('font-size', '9');
+      t.setAttribute('fill', '#41525e');
+      t.setAttribute('font-family', 'system-ui, sans-serif');
+      t.textContent = String(v);
+      ticks.appendChild(t);
+    }
+  }
+  host.innerHTML = '';
+  host.appendChild(svg);
+  return {
+    svg: svg,
+    set: function(lr){
+      var v = Math.max(V_TOP + 1, Math.min(V_BOT - 1, lr));
+      var ty = SURFACE - yLocal(v);
+      svg.querySelector('.float').setAttribute('transform','translate(150,' + ty + ')');
+    }
+  };
+}
+
+/* ---------- steps renderer ---------- */
+function stepsFor(lr, tempVal, unit){
+  var F = (unit === 'C') ? cToF(tempVal) : tempVal;
+  F = round(F, 4);
+  var diff = round(F - 60, 4);
+  var corr = round(diff * 0.1, 4);
+  var clr = clrFrom(lr, F);
+  var sg = sgFrom(clr);
+  var out = [];
+  if (unit === 'C'){
+    out.push(['١. حوّل الحرارة من سنتي لفهرنهايت',
+      fmt(tempVal) + ' °C × 9 ÷ 5 + 32 = ' + fmt(F) + ' °F']);
+  } else {
+    out.push(['١. الحرارة بالفهرنهايت', fmt(F) + ' °F (مفيش تحويل)']);
+  }
+  out.push(['٢. الفرق عن ٦٠°ف', fmt(F) + ' − 60 = ' + (diff > 0 ? '+' : '') + fmt(diff)]);
+  out.push([diff >= 0 ? '٣. فوق ٦٠ ← نضيف ٠.١ لكل درجة' : '٣. تحت ٦٠ ← نطرح ٠.١ لكل درجة',
+    fmt(diff) + ' × 0.1 = ' + (corr > 0 ? '+' : '') + fmt(corr)]);
+  out.push(['٤. CLR = LR + التصحيح',
+    fmt(lr) + (corr >= 0 ? ' + ' : ' − ') + fmt(Math.abs(corr)) + ' = ' + fmt(clr)]);
+  out.push(['٥. Sp. Gr. = CLR ÷ 1000 + 1',
+    fmt(clr) + ' ÷ 1000 + 1 = ' + fmt(sg)]);
+  return {F:F, diff:diff, corr:corr, clr:clr, sg:sg, rows:out};
+}
+
+function renderSteps(ol, rows){
+  ol.innerHTML = '';
+  for (var i = 0; i < rows.length; i++){
+    var li = document.createElement('li');
+    var a = document.createElement('span'); a.className = 'lbl'; a.textContent = rows[i][0];
+    var b = document.createElement('span'); b.className = 'calc'; b.setAttribute('dir','ltr'); b.textContent = rows[i][1];
+    li.appendChild(a); li.appendChild(b);
+    ol.appendChild(li);
+  }
+}
+
+/* ---------- input parsing & grading ---------- */
+function parseNum(str){
+  if (str === null || str === undefined) return null;
+  var s = String(str).trim()
+    .replace(/[\u0660-\u0669]/g, function(d){ return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); })
+    .replace(/[\u06F0-\u06F9]/g, function(d){ return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); })
+    .replace(/[\u066B,\u060C]/g, '.')
+    .replace(/\s|\u00A0/g, '');
+  if (!/^-?\d*\.?\d+$/.test(s)) return null;
+  var n = parseFloat(s);
+  return isFinite(n) ? n : null;
+}
+function normSG(n){
+  if (n === null) return null;
+  return n > 2 ? n / 1000 : n;
+}
+function grade(q, clrAns, sgAns){
+  var clrOK = (clrAns !== null) && Math.abs(clrAns - q.clr) <= 0.051;
+  var sg = normSG(sgAns);
+  var sgOK = (sg !== null) && Math.abs(sg - q.sg) <= 0.0006;
+  return {clrOK: clrOK, sgOK: sgOK};
+}
+
+/* ---------- question generator ---------- */
+function makeQuestion(){
+  var type = pick(TYPES);
+  var m = MILK[type];
+  var base = (m.max > m.min) ? randInt(Math.round(m.min*1000), Math.round(m.max*1000)) : Math.round(m.avg*1000);
+  var r = Math.random(), clr;
+  if (r < 0.16) clr = base - randInt(3,6);        /* مية مضافة */
+  else if (r < 0.30) clr = base + randInt(2,4);   /* فرز */
+  else clr = base;
+  clr = Math.max(19, Math.min(44, clr));
+  var useC = Math.random() < 0.5;
+  var F = useC ? pick(C_TEMPS) : pick(F_TEMPS);
+  var lr = round(clr - (F - 60) * 0.1, 2);
+  return {type:type, F:F, useC:useC, C:Math.round(fToC(F)), lr:lr, clr:clr, sg:sgFrom(clr)};
+}
+
+/* ---------- practice UI ---------- */
+var q = null, answered = false, score = {ok:0, total:0};
+var qLacto = buildInstrument(document.getElementById('q-lacto'));
+var elType = document.getElementById('q-type');
+var elTemp = document.getElementById('q-temp');
+var elLR = document.getElementById('q-lr');
+var elClr = document.getElementById('ans-clr');
+var elSg = document.getElementById('ans-sg');
+var elFb = document.getElementById('q-feedback');
+var elSteps = document.getElementById('q-steps');
+var elVerdict = document.getElementById('q-verdict');
+var elScore = document.getElementById('q-score');
+
+function newQuestion(){
+  q = makeQuestion();
+  answered = false;
+  elType.textContent = MILK[q.type].name;
+  elTemp.textContent = q.useC ? (q.C + '°م') : (q.F + '°ف');
+  elLR.textContent = fmt(q.lr, 2);
+  qLacto.set(q.lr);
+  elClr.value = '';
+  elSg.value = '';
+  elFb.className = '';
+  elFb.textContent = '';
+  elSteps.className = 'steps hide';
+  elSteps.innerHTML = '';
+  elVerdict.textContent = '';
+  elScore.textContent = score.total ? ('النتيجة: ' + score.ok + ' صح من ' + score.total) : '';
+}
+
+document.getElementById('btn-check').addEventListener('click', function(){
+  if (!q) return;
+  if (answered){ newQuestion(); return; }
+  var clrAns = parseNum(elClr.value);
+  var sgAns = parseNum(elSg.value);
+  if (clrAns === null || sgAns === null){
+    elFb.className = 'fb part';
+    elFb.textContent = 'اكتب رقمين صحيحين في الخانتين الأول (CLR والكثافة).';
+    return;
+  }
+  answered = true;
+  score.total++;
+  var g = grade(q, clrAns, sgAns);
+  var st = stepsFor(q.lr, q.F, 'F');
+  if (g.clrOK && g.sgOK){
+    score.ok++;
+    elFb.className = 'fb ok';
+    elFb.textContent = 'صح ✓ القراءة المصححة والكثافة الاتنين مظبوطين.';
+  } else if (g.clrOK){
+    elFb.className = 'fb part';
+    elFb.textContent = 'الـ CLR صح ✓ بس الكثافة غلط. الكثافة = CLR ÷ 1000 + 1.';
+  } else if (g.sgOK){
+    elFb.className = 'fb part';
+    elFb.textContent = 'الكثافة صح ✓ بس الـ CLR غلط. راجع تصحيح الحرارة.';
+  } else {
+    elFb.className = 'fb bad';
+    elFb.textContent = 'غلط. بص على الخطوات وشوف فين الفرق.';
+  }
+  var rows = st.rows.slice();
+  if (q.useC) rows.unshift(['٠. الحرارة المعطاة', q.C + ' °C']);
+  renderSteps(elSteps, rows);
+  elSteps.className = 'steps';
+  elVerdict.textContent = interpret(st.sg, q.type).text;
+  elScore.textContent = 'النتيجة: ' + score.ok + ' صح من ' + score.total;
+  document.getElementById('btn-check').textContent = 'سؤال جديد';
+});
+document.getElementById('btn-new').addEventListener('click', function(){
+  document.getElementById('btn-check').textContent = 'صحّح';
+  newQuestion();
+});
+
+/* ---------- guided UI ---------- */
+var gLacto = buildInstrument(document.getElementById('g-lacto'));
+var gType = document.getElementById('g-type');
+var gTemp = document.getElementById('g-temp');
+var gTempTxt = document.getElementById('g-temp-txt');
+var gLR = document.getElementById('g-lr');
+var gSteps = document.getElementById('g-steps');
+var gVerdict = document.getElementById('g-verdict');
+
+(function fillTypes(){
+  var keys = ['cow','buffalo','sheep','goat','camel','human'];
+  for (var i = 0; i < keys.length; i++){
+    var o = document.createElement('option');
+    o.value = keys[i];
+    o.textContent = MILK[keys[i]].name;
+    gType.appendChild(o);
+  }
+})();
+
+function updateGuided(){
+  var key = gType.value || 'cow';
+  var c = parseInt(gTemp.value, 10);
+  var F = round(cToF(c), 4);
+  gTempTxt.textContent = c + '°م = ' + fmt(F) + '°ف';
+  var lr = lrFrom(MILK[key].avg, F);
+  gLR.textContent = fmt(lr, 2);
+  gLacto.set(lr);
+  var st = stepsFor(lr, c, 'C');
+  renderSteps(gSteps, st.rows);
+  gVerdict.textContent = interpret(st.sg, key).text;
+}
+gType.addEventListener('change', updateGuided);
+gTemp.addEventListener('input', updateGuided);
+
+/* calculator */
+var cLR = document.getElementById('c-lr');
+var cTemp = document.getElementById('c-temp');
+var cUnit = document.getElementById('c-unit');
+var cSteps = document.getElementById('c-steps');
+var cVerdict = document.getElementById('c-verdict');
+function updateCalc(){
+  var lr = parseNum(cLR.value);
+  var t = parseNum(cTemp.value);
+  if (lr === null || t === null){
+    cSteps.innerHTML = '<li><span class="lbl">اكتب القراءة والحرارة</span></li>';
+    cVerdict.textContent = '';
+    return;
+  }
+  var st = stepsFor(lr, t, cUnit.value);
+  renderSteps(cSteps, st.rows);
+  var key = gType.value || 'cow';
+  cVerdict.textContent = interpret(st.sg, key).text;
+}
+cLR.addEventListener('input', updateCalc);
+cTemp.addEventListener('input', updateCalc);
+cUnit.addEventListener('change', updateCalc);
+
+/* ---------- reference table ---------- */
+(function fillTable(){
+  var body = document.getElementById('tbl-body');
+  var rows = [
+    ['cow','بقر','1.028 – 1.034','1.032'],
+    ['buffalo','جاموس','1.033 – 1.036','1.034'],
+    ['sheep','غنم','≈ 1.039','1.039'],
+    ['goat','ماعز','≈ 1.028','1.028'],
+    ['camel','جمل','≈ 1.030','1.030'],
+    ['human','إنسان','≈ 1.032','1.032']
+  ];
+  for (var i = 0; i < rows.length; i++){
+    var tr = document.createElement('tr');
+    tr.innerHTML = '<td>' + rows[i][1] + '</td><td class="num">' + rows[i][2] + '</td><td class="num">' + rows[i][3] + '</td>';
+    body.appendChild(tr);
+  }
+})();
+
+/* ---------- tabs ---------- */
+var tabBtns = document.querySelectorAll('.tabs button');
+for (var i = 0; i < tabBtns.length; i++){
+  tabBtns[i].addEventListener('click', function(){
+    var name = this.getAttribute('data-tab');
+    for (var j = 0; j < tabBtns.length; j++){
+      tabBtns[j].classList.toggle('active', tabBtns[j] === this);
+      document.getElementById('tab-' + tabBtns[j].getAttribute('data-tab'))
+        .classList.toggle('hide', tabBtns[j].getAttribute('data-tab') !== name);
+    }
+  });
+}
+
+/* ---------- self check ---------- */
+function selfCheck(){
+  var fails = [], n = 0;
+  function eq(a, b, tol, label){ n++; if (!(Math.abs(a-b) <= tol)) fails.push(label); }
+  eq(clrFrom(30, 65), 30.5, 1e-9, 'CLR 30 عند 65°ف');
+  eq(clrFrom(30, 55), 29.5, 1e-9, 'CLR 30 عند 55°ف');
+  eq(sgFrom(30.5), 1.0305, 1e-9, 'الكثافة من 30.5');
+  eq(lrFrom(1.032, 60), 32, 1e-9, 'LR عند 60°ف');
+  eq(lrFrom(1.032, 70), 31, 1e-9, 'الحرارة الأعلى = قراءة أقل');
+  eq(lrFrom(1.032, 50), 33, 1e-9, 'الحرارة الأقل = قراءة أعلى');
+  eq(cToF(20), 68, 1e-9, '20°م = 68°ف');
+  eq(cToF(30), 86, 1e-9, '30°م = 86°ف');
+  eq(parseNum('٣٠٫٥'), 30.5, 1e-9, 'قراءة الأرقام العربية');
+  eq(normSG(parseNum('1032')), 1.032, 1e-9, 'قبول 1032 ككثافة');
+
+  var rt = true;
+  for (var i = 0; i < 200; i++){
+    var sg = 1.020 + Math.random() * 0.026;
+    var F = 40 + Math.random() * 60;
+    if (Math.abs(sgFrom(clrFrom(lrFrom(sg, F), F)) - sg) > 0.00005) rt = false;
+  }
+  n++; if (!rt) fails.push('الذهاب والعودة 200 مرة');
+
+  var gen = true, strict = true;
+  for (var k = 0; k < 400; k++){
+    var qq = makeQuestion();
+    if (qq.sg < 1.018 || qq.sg > 1.046) gen = false;
+    if (qq.lr < 15 || qq.lr > 45) gen = false;
+    if (Math.abs(clrFrom(qq.lr, qq.F) - qq.clr) > 1e-6) gen = false;
+    var g1 = grade(qq, qq.clr, qq.sg);
+    if (!(g1.clrOK && g1.sgOK)) strict = false;
+    if (grade(qq, qq.clr + 0.2, qq.sg).clrOK) strict = false;
+    if (grade(qq, qq.clr, qq.sg + 0.002).sgOK) strict = false;
+    if (grade(qq, qq.clr, qq.sg - 0.002).sgOK) strict = false;
+  }
+  n++; if (!gen) fails.push('أرقام التمرين في المدى المعقول');
+  n++; if (!strict) strict = false, fails.push('التصحيح بيرفض الغلط');
+
+  var el = document.getElementById('selfcheck');
+  if (fails.length === 0){
+    el.textContent = 'تمام ✓ (' + n + ' فحص)';
+    el.style.color = '#1a7f55';
+  } else {
+    el.textContent = 'فيه مشكلة: ' + fails.join(' / ');
+    el.style.color = '#c0392b';
+  }
+  return fails.length === 0;
+}
+
+/* ---------- boot ---------- */
+newQuestion();
+updateGuided();
+updateCalc();
+selfCheck();
+if (window.console && console.log) console.log('selfcheck pass:', selfCheck());
+})();
+</script>
+</body>
+</html>
