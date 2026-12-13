@@ -27,7 +27,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d151d;color:#eef3f7;
   padding:9px 10px calc(env(safe-area-inset-bottom,0px) + 9px);
   background:linear-gradient(transparent,#0d151df2 38%)}
 #bar button{flex:1;min-height:44px;border-radius:12px;border:1px solid #2c465a;background:#16242f;
-  color:#e8f1f7;font-size:13.5px;font-weight:600;font-family:inherit;padding:0 6px}
+  color:#e8f1f7;font-size:12.5px;font-weight:600;font-family:inherit;padding:0 4px}
 #bar button:active{background:#22384a}
 #bar #b-result{background:#1b4a6b;border-color:#2f6f9c;color:#dff0ff}
 #bar #b-sound{flex:0 0 46px;font-size:16px}
@@ -89,6 +89,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d151d;color:#eef3f7;
 </div>
 <footer id="bar">
   <button id="b-result">النتيجة</button>
+  <button id="b-picker">التجارب</button>
   <button id="b-wash">اغسل</button>
   <button id="b-new">عينة جديدة</button>
   <button id="b-sound">🔊</button>
@@ -100,6 +101,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d151d;color:#eef3f7;
   <div>المعمل ثنائي الأبعاد شغال عادي:</div>
   <a href="../">افتح معمل اللاكتوميتر 2D</a>
 </div>
+<script src="data/materials.js"></script>
+<script src="data/recipes.js"></script>
 <script src="three.min.js"></script>
 <script>
 (function(){
@@ -164,29 +167,111 @@ function makeSample(){
   return {type:type, clr:clr, sg:sgFrom(clr), tempC:pick([10,15,20,25,30,35])};
 }
 
+/* ================= materials & recipes (loaded from data/) ================= */
+var MATERIALS = ((window.LAB_MATERIALS && window.LAB_MATERIALS.materials) || []).slice();
+var BASE_REACTIONS = (window.LAB_MATERIALS && window.LAB_MATERIALS.reactions) || [];
+var RECIPES = (window.LAB_RECIPES || []).slice();
+var CUSTOM_MATS = [], CUSTOM_RX = [];
+function loadCustom(){
+  try{
+    var raw = localStorage.getItem('lab3d.materials');
+    if(!raw) return;
+    var o = JSON.parse(raw) || {};
+    CUSTOM_MATS = o.materials || [];
+    CUSTOM_RX = o.reactions || [];
+  }catch(e){ CUSTOM_MATS = []; CUSTOM_RX = []; }
+}
+loadCustom();
+MATERIALS = MATERIALS.concat(CUSTOM_MATS);
+var REACTIONS = BASE_REACTIONS.concat(CUSTOM_RX);
+var REAGENTS = {}, REAG_ORDER = [];
+function indexMaterials(){
+  REAGENTS = {}; REAG_ORDER = [];
+  MATERIALS.forEach(function(m){
+    REAGENTS[m.id] = {name:m.name, cap:(m.cap || '#888888'), label:[m.label || m.name],
+      color:(m.color || '#eeeeee'), opacity:(m.opacity === undefined ? 1 : m.opacity),
+      state:(m.state || 'liquid'), type:(m.type || 'reagent')};
+    REAG_ORDER.push(m.id);
+  });
+}
+indexMaterials();
+var MAT_CACHE = {}, COL_CACHE = {};
+function colorMat(hex){
+  if(COL_CACHE[hex]) return COL_CACHE[hex];
+  var m = new T.MeshPhongMaterial({color:new T.Color(hex || '#8a6a4a'), shininess:40});
+  COL_CACHE[hex] = m;
+  return m;
+}
+var MAT_CACHE = {};
+function matFor(id){
+  if(MAT_CACHE[id]) return MAT_CACHE[id];
+  var m = REAGENTS[id] || {color:'#eeeeee', opacity:1};
+  var mat = new T.MeshPhongMaterial({
+    color: new T.Color(m.color), shininess: 80, specular: 0xffffff,
+    transparent: m.opacity < 1, opacity: m.opacity, depthWrite: m.opacity >= 1
+  });
+  MAT_CACHE[id] = mat;
+  return mat;
+}
+function saveCustom(){
+  try{
+    localStorage.setItem('lab3d.materials', JSON.stringify({materials:CUSTOM_MATS, reactions:CUSTOM_RX}));
+  }catch(e){}
+}
+
 /* ================= state ================= */
-function emptyTube(){ return {milk:0, water:0, fecl3:0, acid:0, order:[], valid:false, ring:0, curdled:false}; }
+function emptyVessel(){
+  return {mix:{}, order:[], ring:0, curdled:false, boiled:false, clot:null,
+          clock:0, decolorMin:null, decolor:0};
+}
+function vVol(v, k){ return v.mix[k] || 0; }
+function vTotal(v){ var s = 0; for(var k in v.mix) s += v.mix[k]; return s; }
+function vContents(v){
+  var out = [];
+  for(var i=0;i<REAG_ORDER.length;i++){
+    var k = REAG_ORDER[i], ml = vVol(v, k);
+    if(ml > 0.001) out.push({r:k, ml:ml});
+  }
+  return out;
+}
+function makeSampleFull(){
+  var s = makeSample();
+  var r = Math.random();
+  if(r < 0.30) s.acidity = rnd(0.12 + Math.random()*0.04, 2);
+  else if(r < 0.60) s.acidity = rnd(0.20 + Math.random()*0.02, 2);
+  else s.acidity = rnd(0.22 + Math.random()*0.09, 2);
+  var b = Math.random();
+  if(b < 0.30) s.decolorMin = randInt(330, 470);
+  else if(b < 0.58) s.decolorMin = randInt(120, 320);
+  else if(b < 0.84) s.decolorMin = randInt(30, 118);
+  else s.decolorMin = randInt(6, 29);
+  return s;
+}
 var S = {
-  sample: makeSample(),
+  sample: makeSampleFull(),
   cyl: {milk:0, water:0, tempC:20, lacto:false, thermo:false},
-  tubes: {a: emptyTube(), b: emptyTube()},
+  tubes: {a: emptyVessel(), b: emptyVessel()},
   posTube: 'a',
   pip: {set:5, liq:null, ml:0},
   held: null,
   busy: false,
   sound: true,
-  verdict: null,
-  corrected: null
+  recipe: null
 };
-var LIQNAME = {milk:'لبن', water:'مية', fecl3:'كلوريد حديديك ١٠٪', acid:'حمض جيربر'};
 var ACTNAME = {
   'bottle:milk':'زجاجة لبن', 'bottle:water':'زجاجة مية',
   'bottle:fecl3':'كلوريد حديديك ١٠٪', 'bottle:acid':'حمض جيربر',
+  'bottle:methylene':'أزرق الميثيلين', 'bottle:alcohol':'كحول إيثيلي ٦٠٪',
   lacto:'اللاكتوميتر', thermo:'الترمومتر', pipette:'البيبيت',
   cylinder:'الأسطوانة المتدرجة', 'tube:a':'أنبوبة أ', 'tube:b':'أنبوبة ب',
   burner:'الموقد', ice:'حمام الثلج'
 };
-function tubeName(id){ return id==='a' ? 'أ' : 'ب'; }
+function tubeName(id){ return id === 'a' ? 'أ' : 'ب'; }
+function vesselsOf(r){
+  if(!r) return [];
+  if(r.kind === 'density') return ['cyl'];
+  return (r.bench.tubes >= 2) ? ['a','b'] : ['a'];
+}
 function cylVolume(){ return S.cyl.milk + S.cyl.water; }
 function cylSg(){
   var v = cylVolume();
@@ -194,9 +279,8 @@ function cylSg(){
   var sgMilk = sgFrom(S.sample.clr);
   return (S.cyl.milk*sgMilk + S.cyl.water*1.0) / v;
 }
-function cylClr(){ var sg = cylSg(); return sg===null ? null : (sg-1)*1000; }
-function cylLR(){ var c = cylClr(); return c===null ? null : lrFrom(c, cToF(S.cyl.tempC)); }
-function tubeTotal(t){ return t.milk + t.water + t.fecl3 + t.acid; }
+function cylClr(){ var sg = cylSg(); return sg === null ? null : (sg-1)*1000; }
+function cylLR(){ var c = cylClr(); return c === null ? null : lrFrom(c, cToF(S.cyl.tempC)); }
 
 /* ================= renderer, scene, camera ================= */
 var cv = $('c'), renderer = null, scene, camera, W = 1, H = 1, DPR = 1;
@@ -221,7 +305,7 @@ scene = new T.Scene();
 scene.background = new T.Color(0x0c141c);
 scene.fog = new T.Fog(0x0c141c, 7, 16);
 camera = new T.PerspectiveCamera(56, 1, 0.03, 40);
-var rig = {target:new T.Vector3(-0.05, 0.99, 0.00), yaw:0.0, pitch:0.66, dist:2.25};
+var rig = {target:new T.Vector3(-0.10, 0.99, 0.00), yaw:0.0, pitch:0.70, dist:1.95};
 
 /* lights */
 scene.add(new T.HemisphereLight(0xe8f4ff, 0x22303a, 0.62));
@@ -255,6 +339,8 @@ var MAT = {
   water:   phong(0xd9eef7, {op:0.42, shin:110, spec:0xffffff, dw:false}),
   fecl3:   phong(0xe6a13c, {op:0.85, shin:90, spec:0xffddaa}),
   acid:    phong(0xf2ecd8, {op:0.55, shin:100, spec:0xffffff}),
+  methylene: phong(0x2445c8, {op:0.92, shin:90, spec:0x9fb8ff}),
+  alcohol: phong(0xeaf4f8, {op:0.35, shin:110, spec:0xffffff}),
   purple:  new T.MeshPhongMaterial({color:0x7b2ff2, emissive:0x5b1bb8, emissiveIntensity:0.9,
              transparent:true, opacity:0, shininess:80}),
   flame:   new T.MeshBasicMaterial({color:0xffb347, transparent:true, opacity:0.85}),
@@ -428,7 +514,7 @@ function makeBottle(liq, lines, capCol, liquidMat){
 }
 function makeCylinder(){
   var g = new T.Group(), R = 0.0158, H = 0.235;
-  var glass = cyl(R, R, H, MAT.glass, 24, true); glass.position.y = H/2 + 0.006; g.add(glass);
+  var glass = cyl(R, R, H, MAT.glass, 24, true); glass.position.y = H/2 + 0.006; glass.userData.glass = true; g.add(glass);
   var bot = cyl(R, R, 0.006, MAT.glass, 24); bot.position.y = 0.006; g.add(bot);
   var base = cyl(0.027, 0.029, 0.014, MAT.glass2, 20); base.position.y = 0.007; g.add(base);
   var lg = new T.CylinderGeometry(R*0.92, R*0.92, 0.19, 24); lg.translate(0, 0.095, 0);
@@ -508,7 +594,7 @@ function makeTube(){
   var glass = new T.Mesh(new T.LatheGeometry(pts, 20),
     new T.MeshPhongMaterial({color:0xe8f5ff, transparent:true, opacity:0.18, shininess:120,
       specular:0xffffff, side:T.DoubleSide, depthWrite:false}));
-  glass.castShadow = true; g.add(glass);
+  glass.userData.glass = true; g.add(glass);
   var acidGeo = new T.CylinderGeometry(r*0.9, r*0.9, 0.09, 18); acidGeo.translate(0, 0.045, 0);
   var acid = new T.Mesh(acidGeo, MAT.acid); acid.position.y = r; acid.scale.y = 0.001; g.add(acid);
   var milkGeo = new T.CylinderGeometry(r*0.9, r*0.9, 0.09, 18); milkGeo.translate(0, 0.045, 0);
@@ -550,13 +636,17 @@ function makeIce(){
 }
 
 /* ================= build everything on the bench ================= */
-var TUBES = {};
+var TUBES = {}, RACK = null, BOTTLE_SLOTS = [-0.42, -0.30, -0.18, -0.06, 0.06, 0.18];
 function buildItems(){
-  OBJ['bottle:milk']  = reg(place(makeBottle('milk', ['حليب خام'], 0x2f7fd0, MAT.milk), -0.46, -0.19), 'bottle:milk');
-  OBJ['bottle:water'] = reg(place(makeBottle('water', ['H₂O'], 0x8fb6cf, MAT.water), -0.35, -0.19), 'bottle:water');
-  OBJ['bottle:fecl3'] = reg(place(makeBottle('fecl3', ['FeCl₃ 10%'], 0xd08a2f, MAT.fecl3), -0.24, -0.19), 'bottle:fecl3');
-  OBJ['bottle:acid']  = reg(place(makeBottle('acid', ['H₂SO₄'], 0xb03a3a, MAT.acid), -0.13, -0.19), 'bottle:acid');
-  ['bottle:milk','bottle:water','bottle:fecl3','bottle:acid'].forEach(function(k){ scene.add(OBJ[k]); });
+  MATERIALS.forEach(function(m){
+    var k = m.id, rg = REAGENTS[k];
+    var g = (m.type === 'tool') ? makeGenericTool() : makeBottle(k, rg.label, rg.cap, matFor(k));
+    place(g, 0, -0.245);
+    scene.add(g);
+    reg(g, 'bottle:' + k);
+    var bl = blob(0.10, 0.10, 0, -0.245, 'bottle:' + k);
+    OBJ['bottle:' + k].userData.blob = bl;
+  });
 
   var cyl3 = makeCylinder(); cyl3.scale.setScalar(K); cyl3.position.set(-0.36, BENCH_Y, 0.10); scene.add(cyl3);
   OBJ.cylinder = cyl3; reg(cyl3, 'cylinder');
@@ -570,28 +660,94 @@ function buildItems(){
   var pip = makePipette(); place(pip, 0.27, 0.02, BENCH_Y + 0.003, Math.PI/2);
   scene.add(pip); reg(pip, 'pipette');
 
-  var rack = makeRack(); rack.scale.setScalar(K); rack.position.set(0.15, BENCH_Y, -0.17); scene.add(rack);
+  RACK = makeRack(); RACK.scale.setScalar(K); RACK.position.set(0.15, BENCH_Y, -0.10); scene.add(RACK);
   ['a','b'].forEach(function(id, i){
     var tb = makeTube();
     tb.scale.setScalar(K);
-    tb.position.set(0.15 + (i? 0.05 : -0.05), BENCH_Y + 0.014, -0.17);
+    tb.position.set(0.15 + (i ? 0.05 : -0.05), BENCH_Y + 0.014, -0.10);
     scene.add(tb); TUBES[id] = tb; reg(tb, 'tube:' + id);
   });
 
   var burn = makeBurner(); burn.scale.setScalar(K); burn.position.set(0.44, BENCH_Y, -0.12); scene.add(burn); reg(burn, 'burner');
   var ice = makeIce(); ice.scale.setScalar(K); ice.position.set(0.44, BENCH_Y, 0.16); scene.add(ice); reg(ice, 'ice');
 
-  blob(0.10,0.10,-0.46,-0.19,'bottle:milk');
-  blob(0.10,0.10,-0.35,-0.19,'bottle:water');
-  blob(0.10,0.10,-0.24,-0.19,'bottle:fecl3');
-  blob(0.10,0.10,-0.13,-0.19,'bottle:acid');
-  blob(0.11,0.11,-0.36, 0.10,'cylinder');
-  blob(0.06,0.30,-0.15, 0.09,'lacto');
-  blob(0.05,0.30, 0.02, 0.09,'thermo');
-  blob(0.04,0.32, 0.27, 0.09,'pipette');
-  blob(0.24,0.12, 0.15,-0.17,'tube:a');
-  blob(0.14,0.14, 0.44,-0.12,'burner');
-  blob(0.15,0.15, 0.44, 0.16,'ice');
+  blob(0.11, 0.11, -0.36,  0.10, 'cylinder');
+  blob(0.06, 0.30, -0.15,  0.09, 'lacto');
+  blob(0.05, 0.30,  0.02,  0.09, 'thermo');
+  blob(0.04, 0.32,  0.27,  0.09, 'pipette');
+  blob(0.24, 0.12,  0.15, -0.10, 'tube:a');
+  blob(0.24, 0.12,  0.15, -0.10, 'tube:b');
+  blob(0.14, 0.14,  0.44, -0.12, 'burner');
+  blob(0.15, 0.15,  0.44,  0.16, 'ice');
+}
+
+function makeGenericTool(){
+  var g = new T.Group();
+  var rod = cyl(0.006, 0.006, 0.14, MAT.metal, 10); rod.position.y = 0.07; g.add(rod);
+  var handle = cyl(0.011, 0.011, 0.05, MAT.dark, 12); handle.position.y = 0.165; g.add(handle);
+  var base = cyl(0.028, 0.03, 0.012, MAT.dark, 16); base.position.y = 0.006; g.add(base);
+  return g;
+}
+
+/* يظبّط الطربيزة على وصفة: الأدوات اللي مش في التجربة تختفي */
+function applyRecipe(r){
+  S.recipe = r;
+  var vis = function(act, on){ if(OBJ[act]) OBJ[act].visible = !!on; };
+  var bottles = (r.bench.bottles === 'ALL')
+    ? MATERIALS.filter(function(m){ return m.on !== false; }).map(function(m){ return m.id; })
+    : (r.bench.bottles || []);
+  bottles = bottles.slice(0, BOTTLE_SLOTS.length);
+  REAG_ORDER.forEach(function(k){ vis('bottle:' + k, false); });
+  bottles.forEach(function(k, i){
+    var act = 'bottle:' + k, o = OBJ[act];
+    if(!o) return;
+    var x = BOTTLE_SLOTS[i] || (BOTTLE_SLOTS[0] + i*0.12);
+    o.position.set(x, BENCH_Y, -0.245);
+    HOMES[act].p.set(x, BENCH_Y, -0.245);
+    o.quaternion.copy(HOMES[act].q);
+    if(o.userData.blob) o.userData.blob.position.set(x, BENCH_Y + 0.0015, -0.245);
+    o.visible = true;
+  });
+  vis('cylinder', r.bench.cylinder); vis('lacto', r.bench.lacto);
+  vis('thermo', r.bench.thermo); vis('burner', r.bench.burner);
+  vis('ice', r.bench.ice); vis('pipette', r.bench.pipette);
+  var nt = r.bench.tubes || 0;
+  if(RACK) RACK.visible = nt > 0;
+  vis('tube:a', nt >= 1); vis('tube:b', nt >= 2);
+  washAll();
+  updateTitle();
+  frameRecipe();
+}
+function frameRecipe(){
+  scene.updateMatrixWorld(true);
+  rig.yaw = 0;
+  var pts = [];
+  Object.keys(OBJ).forEach(function(k){
+    var o = OBJ[k];
+    if(!o || !o.visible) return;
+    var b = new T.Box3().setFromObject(o);
+    if(b.isEmpty()) return;
+    pts.push(new T.Vector3(b.min.x, b.min.y, b.min.z), new T.Vector3(b.max.x, b.max.y, b.max.z));
+  });
+  if(!pts.length) return;
+  var minX = Infinity, maxX = -Infinity;
+  pts.forEach(function(pt){ minX = Math.min(minX, pt.x); maxX = Math.max(maxX, pt.x); });
+  rig.target.set((minX+maxX)/2, BENCH_Y + 0.06, 0.02);
+  var d = 1.0, ok = false;
+  for(; d <= 3.4; d += 0.04){
+    rig.dist = d; updateCam(); camera.updateMatrixWorld();
+    ok = pts.every(function(pt){
+      var q = pt.clone().project(camera);
+      var sx = (q.x*0.5 + 0.5)*W;
+      return q.z < 1 && sx > 24 && sx < W - 24;
+    });
+    if(ok) break;
+  }
+  rig.dist = clamp(d, 1.0, 3.4);
+}
+function updateTitle(){
+  var r = S.recipe;
+  $('t1').textContent = r ? ('المعمل الافتراضي — ' + r.name) : 'المعمل الافتراضي';
 }
 
 /* ================= tweens ================= */
@@ -676,6 +832,11 @@ function shakeHeld(){
 }
 
 /* ================= visuals from state ================= */
+var COL = {
+  milk: new T.Color(0xfdfaf0), cream: new T.Color(0xf6efdc), blue: new T.Color(0x2445c8),
+  white: new T.Color(0xf7f5ec), curd: new T.Color(0x9a7a52), clot: new T.Color(0xf0e3c0),
+  alcohol: new T.Color(0xeaf4f8)
+};
 function syncCylinder(volOverride){
   var v = (volOverride === undefined) ? cylVolume() : volOverride;
   var maxH = 0.19, h = clamp(mlToH(v), 0, maxH);
@@ -684,28 +845,74 @@ function syncCylinder(volOverride){
   u.liq.scale.y = Math.max(0.0005, h/maxH);
   u.men.visible = v > 0.4;
   u.men.position.y = 0.009 + h;
-  u.liq.material = S.cyl.water > 0 && S.cyl.milk <= 0 ? MAT.water : MAT.milk;
+  u.liq.material = matFor((S.cyl.water > 0 && S.cyl.milk <= 0) ? 'water' : 'milk');
+}
+function tubeColor(v){
+  if(v.tint) return new T.Color(v.tint);
+  var meth = vVol(v,'methylene');
+  if(meth > 0.01) return COL.blue.clone().lerp(COL.white, clamp(v.decolor,0,1));
+  if(v.curdled) return COL.curd.clone();
+  if(v.clot) return COL.clot.clone();
+  if(vVol(v,'fecl3') > 0.01) return COL.cream.clone();
+  if(vVol(v,'alcohol') > 0.01 && vVol(v,'milk') <= 0.01) return COL.alcohol.clone();
+  return COL.milk.clone();
 }
 function syncTube(id){
-  var t = S.tubes[id], o = TUBES[id], u = o.userData;
+  var v = S.tubes[id], o = TUBES[id], u = o.userData;
+  if(!u.ownM){ u.milk.material = u.milk.material.clone(); u.acid.material = u.acid.material.clone(); u.ownM = true; }
   var perMl = 0.0065;
-  var acidH = clamp(t.acid*perMl, 0, 0.088);
-  var restH = clamp((t.milk + t.water)*perMl, 0, 0.088 - acidH);
-  u.acid.visible = t.acid > 0.02;
+  var acidMl = vVol(v,'acid');
+  var restMl = vTotal(v) - acidMl;
+  var acidH = clamp(acidMl*perMl, 0, 0.088);
+  var restH = clamp(restMl*perMl, 0, 0.088 - acidH);
+  u.acid.visible = acidMl > 0.02;
   u.acid.scale.y = Math.max(0.0005, acidH/0.09);
   u.acid.position.y = u.r;
-  u.milk.visible = (t.milk + t.water) > 0.02;
+  u.milk.visible = restMl > 0.02;
   u.milk.scale.y = Math.max(0.0005, restH/0.09);
   u.milk.position.y = u.r + acidH;
-  u.milk.material = t.curdled ? MAT.wood : MAT.milk;
-  var show = t.ring > 0.01;
-  u.ring.visible = show;
+  u.milk.material.color.copy(tubeColor(v));
+  u.ring.visible = v.ring > 0.01;
   u.ring.position.y = u.r + acidH;
-  u.ring.material.opacity = t.ring;
+  u.ring.material.opacity = v.ring;
+  if(u.clotM) u.clotM.visible = !!v.clot;
+  if(!u.precipM){
+    var pm = new T.Mesh(new T.ConeGeometry(0.0062, 0.013, 10), colorMat('#8a6a4a'));
+    pm.position.y = u.r + 0.006; pm.visible = false;
+    u.precipM = pm; TUBES[id].add(pm);
+  }
+  u.precipM.visible = !!v.precip;
+  if(v.precip) u.precipM.material = colorMat(v.precipColor || '#8a6a4a');
+  if(!u.bubbles){
+    u.bubbles = [];
+    for(var bi=0; bi<4; bi++){
+      var sp = new T.Mesh(new T.SphereGeometry(0.0016, 6, 5), colorMat('#ffffff'));
+      sp.visible = false; TUBES[id].add(sp); u.bubbles.push(sp);
+    }
+  }
+  var bubbling = v.bubbles && (performance.now() - v.bubbles < 2600);
+  u.bubbles.forEach(function(sp, ii){
+    sp.visible = !!bubbling;
+    if(bubbling){
+      var t = (performance.now() - v.bubbles)/2600;
+      sp.position.set(Math.sin(ii*2.1 + t*8)*0.003, u.r + 0.006 + ((t*3 + ii*0.2) % 1) * 0.02, Math.cos(ii*1.7 + t*8)*0.003);
+    }
+  });
+}
+function clotMesh(id){
+  var u = TUBES[id].userData;
+  if(u.clotM) return u.clotM;
+  var g = new T.Group();
+  for(var i=0;i<6;i++){
+    var s = new T.Mesh(new T.SphereGeometry(0.0022 + Math.random()*0.0022, 7, 5), MAT.wood);
+    s.position.set((Math.random()-0.5)*0.009, 0.008 + i*0.009, (Math.random()-0.5)*0.009);
+    g.add(s);
+  }
+  g.visible = false; u.clotM = g; TUBES[id].add(g);
+  return g;
 }
 function syncLacto(){
   var o = OBJ.lacto;
-  o.visible = true;
   if(!S.cyl.lacto) return;
   var cx = OBJ.cylinder.position.x, cz = OBJ.cylinder.position.z;
   var vol = cylVolume();
@@ -713,15 +920,10 @@ function syncLacto(){
   var surface = bottom + mlToH(vol)*K;
   var lr = cylLR();
   o.rotation.set(0, 0, 0.03);
-  if(lr === null || vol < 12){
-    o.position.set(cx, bottom, cz);
-    o.userData.resting = true;
-    return;
-  }
+  if(lr === null || vol < 12){ o.position.set(cx, bottom, cz); return; }
   var f = clamp((lr - 16)/30, 0.03, 1.0);
   var y = surface - o.userData.stemBottom*K - f*o.userData.stemH*K;
-  if(y < bottom + 0.002){ y = bottom + 0.002; o.userData.resting = true; }
-  else o.userData.resting = false;
+  if(y < bottom + 0.002) y = bottom + 0.002;
   o.position.set(cx, y, cz);
 }
 function syncThermo(){
@@ -738,7 +940,62 @@ function syncPipette(){
   o.userData.liq.visible = !!S.pip.liq && S.pip.ml > 0.05;
   o.userData.liq.scale.y = clamp(S.pip.ml/10, 0.05, 1);
 }
-function syncAll(){ syncCylinder(); syncLacto(); syncThermo(); syncTube('a'); syncTube('b'); syncPipette(); updateStatus(); }
+function syncAll(){
+  if(OBJ.cylinder.visible) { syncCylinder(); syncLacto(); syncThermo(); }
+  if(TUBES.a.visible) syncTube('a');
+  if(TUBES.b.visible) syncTube('b');
+  if(OBJ.pipette.visible) syncPipette();
+  updateStatus();
+}
+
+/* ================= rules engine ================= */
+function orderOK(v, order){
+  if(!order || !order.length) return true;
+  var idx = order.map(function(r){ return v.order.indexOf(r); });
+  for(var i=0;i<idx.length;i++){
+    if(idx[i] < 0) return false;
+    if(i && idx[i] < idx[i-1]) return false;
+  }
+  return true;
+}
+function facts(id){
+  var v = S.tubes[id], r = S.recipe;
+  var f = {boiled: !!v.boiled, clot: !!v.clot, decolorMin: (v.decolorMin === null ? null : v.decolorMin),
+           pos: (id === S.posTube), total: vTotal(v)};
+  REAG_ORDER.forEach(function(k){ f[k] = vVol(v, k); });
+  f.hasAll = (r && r.protocol ? r.protocol : []).every(function(st){ return vVol(v, st.r) >= st.ml*0.5; });
+  f.orderOK = orderOK(v, r && r.order);
+  return f;
+}
+function evalRule(expr, f){
+  if(!expr) return false;
+  return String(expr).split('&&').every(function(part){
+    part = part.trim();
+    if(part.charAt(0) === '!'){ return !truthy(f[part.slice(1).trim()]); }
+    var m = part.match(/^([A-Za-z_][\w]*)\s*(<=|>=|==|!=|<|>)\s*(.+)$/);
+    if(!m) return truthy(f[part]);
+    var lhs = f[m[1]], rhs = /^-?\d+(\.\d+)?$/.test(m[3].trim()) ? parseFloat(m[3]) : (m[3].trim() === 'null' ? null : f[m[3].trim()]);
+    if(lhs === undefined || rhs === undefined) return false;
+    if(lhs === null || rhs === null) return (m[2] === '==' && lhs === rhs) || (m[2] === '!=' && lhs !== rhs);
+    switch(m[2]){
+      case '<': return lhs < rhs; case '>': return lhs > rhs;
+      case '<=': return lhs <= rhs; case '>=': return lhs >= rhs;
+      case '==': return lhs == rhs; case '!=': return lhs != rhs;
+    }
+    return false;
+  });
+}
+function truthy(x){ return !(x === null || x === undefined || x === false || x === 0); }
+function verdictFor(id){
+  var r = S.recipe;
+  if(!r || r.kind !== 'tube') return null;
+  var f = facts(id);
+  var rules = r.rules || [];
+  for(var i=0;i<rules.length;i++){
+    if(evalRule(rules[i].when, f)) return {cls: rules[i].v, text: rules[i].t, f: f};
+  }
+  return {cls: '', text: 'مفيش نتيجة.', f: f};
+}
 
 /* ================= actions ================= */
 function doAct(act){
@@ -764,7 +1021,7 @@ function doAct(act){
   }
   if(kind === 'cylinder'){ onCylinder(); return; }
   if(kind === 'tube'){ onTube(arg); return; }
-  if(kind === 'burner'){ changeTemp(5); return; }
+  if(kind === 'burner'){ onBurner(); return; }
   if(kind === 'ice'){ changeTemp(-5); return; }
 }
 function onCylinder(){
@@ -782,6 +1039,18 @@ function onTube(id){
   if(S.held){ shakeHeld(); return; }
   beep(620, 0.05); flashLabel('tube:' + id);
 }
+function onBurner(){
+  var r = S.recipe;
+  if(r && r.boil){
+    var ids = vesselsOf(r).filter(function(x){ return x !== 'cyl'; });
+    var target = null;
+    for(var i=0;i<ids.length;i++){ if(vVol(S.tubes[ids[i]],'milk') > 0.3){ target = ids[i]; break; } }
+    if(!target){ beep(200, 0.1); return; }
+    boilTube(target);
+    return;
+  }
+  changeTemp(5);
+}
 function changeTemp(d){
   var t = clamp(S.cyl.tempC + d, 5, 45);
   if(t === S.cyl.tempC) return;
@@ -792,8 +1061,25 @@ function changeTemp(d){
     anim(1.4, function(p){ fl.scale.set(1, 0.6 + 0.7*Math.sin(p*Math.PI), 1); },
       function(){ fl.visible = false; fl.scale.set(1,1,1); });
     beep(300, 0.12);
-  } else { beep(420, 0.12); }
+  } else beep(420, 0.12);
   syncAll(); buzz(12);
+}
+function boilTube(id){
+  var v = S.tubes[id], r = S.recipe;
+  if(v.boiled){ flashLabel('tube:' + id); return; }
+  S.busy = true;
+  var fl = OBJ.burner.userData.flame;
+  fl.visible = true;
+  anim(2.6, function(p){ fl.scale.set(1, 0.55 + 0.75*Math.abs(Math.sin(p*Math.PI*3)), 1); },
+    function(){
+      fl.visible = false; fl.scale.set(1,1,1);
+      v.boiled = true;
+      v.clot = (S.sample.acidity >= (r.clotAt || 0.23));
+      if(v.clot) clotMesh(id);
+      S.busy = false;
+      syncAll(); beep(v.clot ? 320 : 700, 0.14); buzz(20);
+    });
+  beep(280, 0.2);
 }
 function installLacto(){
   S.busy = true;
@@ -808,12 +1094,11 @@ function installLacto(){
     anim(0.85, function(p){
       var vol = cylVolume();
       var bottom = BENCH_Y + 0.009;
-      var surface = bottom + mlToH(vol);
+      var surface = bottom + mlToH(vol)*K;
       var lr = cylLR();
       var f = (lr === null || vol < 12) ? 0.03 : clamp((lr - 16)/30, 0.03, 1);
       var yEnd = (lr === null || vol < 12) ? bottom : Math.max(bottom + 0.002, surface - o.userData.stemBottom*K - f*o.userData.stemH*K);
-      var yStart = BENCH_Y + 0.30;
-      o.position.y = lerp(yStart, yEnd, p);
+      o.position.y = lerp(BENCH_Y + 0.30, yEnd, p);
       o.position.x = cx; o.position.z = cz;
     }, function(){ S.busy = false; syncAll(); beep(640, 0.09); buzz(14); });
   });
@@ -823,15 +1108,13 @@ function installThermo(){
   var o = OBJ.thermo, from = o.position.clone();
   S.cyl.thermo = true; S.held = null; updateHeldBar();
   var end = new T.Vector3(OBJ.cylinder.position.x + 0.006, BENCH_Y + 0.022, OBJ.cylinder.position.z + 0.007);
-  anim(0.8, function(p){
-    o.position.lerpVectors(from, end, p);
-    o.quaternion.slerp(new T.Quaternion(), p);
-  }, function(){ S.busy = false; syncAll(); beep(620, 0.09); buzz(14); });
+  anim(0.8, function(p){ o.position.lerpVectors(from, end, p); o.quaternion.slerp(new T.Quaternion(), p); },
+    function(){ S.busy = false; syncAll(); beep(620, 0.09); buzz(14); });
 }
 function makeStream(liq){
   var g = new T.CylinderGeometry(0.0021, 0.0016, 1, 8, 1, true);
   g.translate(0, 0.5, 0);
-  var mat = (liq === 'milk') ? MAT.milk : (liq === 'water' ? MAT.water : (liq === 'fecl3' ? MAT.fecl3 : MAT.acid));
+  var mat = matFor(liq);
   var m = new T.Mesh(g, mat);
   m.castShadow = false; m.userData.liq = liq;
   scene.add(m);
@@ -880,7 +1163,7 @@ function pour(liq, amount){
 function aspirate(liq){
   var o = OBJ.pipette;
   S.pip.liq = liq; S.pip.ml = S.pip.set;
-  o.userData.liq.material = (liq === 'milk') ? MAT.milk : (liq === 'water' ? MAT.water : (liq === 'fecl3' ? MAT.fecl3 : MAT.acid));
+  o.userData.liq.material = matFor(liq);
   syncPipette(); updateHeldBar(); flashLabel('pipette');
   beep(560, 0.07); buzz(10);
 }
@@ -917,52 +1200,109 @@ function dispenseTo(target){
     });
   });
 }
+function checkReactions(id, added){
+  var v = S.tubes[id];
+  var present = Object.keys(v.mix).filter(function(k){ return v.mix[k] > 0.01 && k !== added; });
+  REACTIONS.forEach(function(rx){
+    var hit = (rx.a === added && present.indexOf(rx.b) >= 0) || (rx.b === added && present.indexOf(rx.a) >= 0);
+    if(!hit) return;
+    v.reactions = v.reactions || [];
+    for(var i=0;i<v.reactions.length;i++){
+      if(v.reactions[i].a === rx.a && v.reactions[i].b === rx.b) return;
+    }
+    v.reactions.push(rx);
+    if(rx.effect === 'color' && rx.color) v.tint = rx.color;
+    if(rx.effect === 'precipitate'){ v.precip = true; if(rx.color) v.precipColor = rx.color; }
+    if(rx.effect === 'bubbles' || rx.effect === 'heat') v.bubbles = performance.now();
+  });
+}
 function addLiquidTo(target, liq, ml){
   if(target === 'cylinder'){
-    if(liq === 'milk') S.cyl.milk += ml; else if(liq === 'water') S.cyl.water += ml;
+    if(liq === 'milk') S.cyl.milk += ml;
+    else if(liq === 'water') S.cyl.water += ml;
     return;
   }
-  var t = S.tubes[target];
-  t.order.push(liq);
-  if(liq === 'milk') t.milk += ml;
-  else if(liq === 'water') t.water += ml;
-  else if(liq === 'fecl3') t.fecl3 += ml;
-  else t.acid += ml;
-  evaluateTube(target, t);
+  var v = S.tubes[target];
+  v.mix[liq] = rnd(vVol(v, liq) + ml, 2);
+  v.order.push(liq);
+  checkReactions(target, liq);
+  evaluateVessel(target);
 }
-function evaluateTube(id, t){
-  var iM = t.order.indexOf('milk'), iF = t.order.indexOf('fecl3'), iA = t.order.indexOf('acid');
-  t.valid = (t.milk > 0 && t.fecl3 > 0 && t.acid > 0 && iM >= 0 && iF > iM && iA > iF);
-  t.curdled = (t.acid > 0 && (iF < 0 || iA < iF) && t.milk > 0);
-  if(t.valid && id === S.posTube){
-    anim(1.4, function(p){ t.ring = 0.9*p; syncTube(id); }, function(){ buzz(30); beep(760, 0.14); });
-  } else {
-    t.ring = 0;
-    syncTube(id);
+function evaluateVessel(id){
+  var v = S.tubes[id], r = S.recipe;
+  if(!r || r.kind !== 'tube'){ syncTube(id); return; }
+  var f = facts(id);
+  if(r.id === 'apt'){
+    v.clot = (f.orderOK && f.hasAll) ? (S.sample.acidity >= (r.clotAt || 0.21)) : null;
+    if(v.clot) clotMesh(id);
   }
+  if(r.id === 'cob' && v.boiled){
+    v.clot = (S.sample.acidity >= (r.clotAt || 0.23));
+    if(v.clot) clotMesh(id);
+  }
+  if(r.id === 'formalin'){
+    var iM = v.order.indexOf('milk'), iF = v.order.indexOf('fecl3'), iA = v.order.indexOf('acid');
+    var valid = (vVol(v,'milk') > 0 && vVol(v,'fecl3') > 0 && vVol(v,'acid') > 0 && iM >= 0 && iF > iM && iA > iF);
+    v.curdled = (vVol(v,'acid') > 0 && (iF < 0 || iA < iF) && vVol(v,'milk') > 0);
+    if(valid && id === S.posTube && vVol(v,'acid') > 0 && v.ring < 0.05){
+      anim(1.4, function(p){ v.ring = 0.9*p; syncTube(id); },
+        function(){ buzz(30); beep(760, 0.14); });
+    } else if(!valid){ v.ring = 0; }
+  }
+  syncTube(id);
+}
+function tickVessels(dt){
+  var r = S.recipe;
+  if(!r || !r.clock) return;
+  vesselsOf(r).forEach(function(id){
+    if(id === 'cyl') return;
+    var v = S.tubes[id];
+    if(vVol(v,'methylene') <= 0.01) return;
+    var f = facts(id);
+    if(!f.orderOK) return;
+    if(v.decolorMin !== null) return;
+    v.clock += dt * 20;
+    v.decolor = clamp(v.clock / Math.max(1, S.sample.decolorMin), 0, 1);
+    if(v.decolor >= 1){
+      v.decolorMin = S.sample.decolorMin;
+      beep(700, 0.14); buzz(24);
+    }
+    syncTube(id);
+  });
 }
 
 /* ================= HUD ================= */
-function updateStatus(){
-  var bits = [];
+function statusText(){
+  var bits = [], r = S.recipe;
   if(S.held) bits.push('في إيدك: ' + ACTNAME[S.held]);
-  var v = cylVolume();
-  if(v <= 0.5) bits.push('الأسطوانة فاضية');
-  else {
-    var s = 'الأسطوانة: ';
-    if(S.cyl.milk > 0.5) s += fa(S.cyl.milk, 0) + ' مل لبن';
-    if(S.cyl.water > 0.5) s += (S.cyl.milk > 0.5 ? ' + ' : '') + fa(S.cyl.water, 0) + ' مل مية';
-    s += ' · ' + fa(S.cyl.tempC, 0) + '°م';
-    if(S.cyl.lacto) s += ' · اللاكتوميتر جوه';
-    if(S.cyl.thermo) s += ' · الترمومتر جوه';
-    bits.push(s);
+  if(r && r.kind === 'density'){
+    var v = cylVolume();
+    if(v <= 0.5) bits.push('الأسطوانة فاضية');
+    else {
+      var s = 'الأسطوانة: ';
+      if(S.cyl.milk > 0.5) s += fa(S.cyl.milk, 0) + ' مل لبن';
+      if(S.cyl.water > 0.5) s += (S.cyl.milk > 0.5 ? ' + ' : '') + fa(S.cyl.water, 0) + ' مل مية';
+      s += ' · ' + fa(S.cyl.tempC, 0) + '°م';
+      if(S.cyl.lacto) s += ' · اللاكتوميتر جوه';
+      if(S.cyl.thermo) s += ' · الترمومتر جوه';
+      bits.push(s);
+    }
+  } else if(r){
+    vesselsOf(r).forEach(function(id){
+      var v = S.tubes[id], tot = vTotal(v);
+      var nm = (r.bench.tubes >= 2) ? ('أنبوبة ' + tubeName(id)) : 'الأنبوبة';
+      if(tot <= 0.05){ bits.push(nm + ': فاضية'); return; }
+      var parts = vContents(v).map(function(c){ return fa(c.ml, 1) + ' مل ' + REAGENTS[c.r].name; });
+      var extra = '';
+      if(v.decolorMin !== null) extra = ' · اختفى اللون بعد ' + fa(v.decolorMin, 0) + ' دقيقة';
+      else if(vVol(v,'methylene') > 0.01) extra = ' · ' + fa(v.clock, 0) + ' دقيقة';
+      if(v.boiled) extra += (v.clot ? ' · اتغلى واتكتّل' : ' · اتغلى');
+      bits.push(nm + ': ' + parts.join(' + ') + extra);
+    });
   }
-  ['a','b'].forEach(function(id){
-    var t = S.tubes[id], tot = tubeTotal(t);
-    if(tot > 0.05) bits.push('أنبوبة ' + tubeName(id) + ': ' + fa(tot, 1) + ' مل');
-  });
-  $('status').textContent = bits.join(' · ');
+  return bits.join(' · ') || 'الطربيزة جاهزة';
 }
+function updateStatus(){ $('status').textContent = statusText(); }
 function updateHeldBar(){
   var bar = $('held');
   if(!S.held){ bar.classList.add('hide'); return; }
@@ -970,10 +1310,8 @@ function updateHeldBar(){
   $('heldname').textContent = ACTNAME[S.held] || '';
   if(S.held === 'pipette'){
     $('pipctl').classList.remove('hide');
-    $('pipml').textContent = S.pip.ml > 0.01 ? (fa(S.pip.ml,1) + ' مل ' + LIQNAME[S.pip.liq]) : (fa(S.pip.set,1) + ' مل');
-  } else $('pipctl').classList.add('hide');
+    $('pipml').textContent = S.pip.ml > 0.01 ? (fa(S.pip.ml,1) + ' مل ' + REAGENTS[S.pip.liq].name) : (fa(S.pip.set,1) + ' مل');  } else $('pipctl').classList.add('hide');
 }
-function updateStatusHeld(){ updateStatus(); updateHeldBar(); }
 
 /* ---- floating labels ---- */
 var LB = {};
@@ -989,10 +1327,10 @@ function flashLabel(act){
     var lr = cylLR();
     txt = (lr === null || cylVolume() < 12) ? 'القراءة: —' : 'القراءة: ' + fa(lr, 2);
   } else if(act === 'thermo') txt = 'الحرارة: ' + fa(S.cyl.tempC, 0) + '°م';
-  else if(act === 'pipette') txt = S.pip.ml > 0.01 ? (fa(S.pip.ml,1) + ' مل ' + LIQNAME[S.pip.liq]) : 'البيبيت فاضي';
+  else if(act === 'pipette') txt = S.pip.ml > 0.01 ? (fa(S.pip.ml,1) + ' مل ' + REAGENTS[S.pip.liq].name) : 'البيبيت فاضي';
   else if(act.indexOf('tube:') === 0){
-    var id = act.split(':')[1], t = S.tubes[id];
-    txt = 'أنبوبة ' + tubeName(id) + ': ' + fa(tubeTotal(t),1) + ' مل';
+    var id = act.split(':')[1], v = S.tubes[id];
+    txt = 'أنبوبة ' + tubeName(id) + ': ' + fa(vTotal(v),1) + ' مل';
   } else txt = ACTNAME[act] || '';
   el.textContent = txt;
   el._act = act;
@@ -1011,30 +1349,32 @@ function placeLabel(el, world, dy){
   el.style.top = p.y.toFixed(1) + 'px';
 }
 function updateLabels(){
-  var cylTop = new T.Vector3(OBJ.cylinder.position.x, BENCH_Y + 0.255, OBJ.cylinder.position.z);
-  if(S.cyl.lacto || S.cyl.thermo){
+  var r = S.recipe;
+  if(OBJ.cylinder.visible && (S.cyl.lacto || S.cyl.thermo)){
     var lr = cylLR(), txt = '';
     if(S.cyl.lacto) txt = (lr === null || cylVolume() < 12) ? 'القراءة: —' : ('القراءة <b>' + fa(lr,2) + '</b>');
     if(S.cyl.thermo) txt += (txt ? ' · ' : '') + fa(S.cyl.tempC,0) + '°م';
     LB.cyl.innerHTML = txt;
-    placeLabel(LB.cyl, cylTop, 0.055);
+    placeLabel(LB.cyl, new T.Vector3(OBJ.cylinder.position.x, BENCH_Y + 0.255, OBJ.cylinder.position.z), 0.055);
   } else LB.cyl.style.display = 'none';
 
   ['a','b'].forEach(function(id){
-    var t = S.tubes[id], el = LB[id], tot = tubeTotal(t);
-    if(tot > 0.05){
-      el.innerHTML = fa(tot,1) + ' مل';
-      placeLabel(el, new T.Vector3(TUBES[id].position.x, BENCH_Y + 0.13, TUBES[id].position.z), 0);
-    } else el.style.display = 'none';
+    var v = S.tubes[id], el = LB[id], tot = vTotal(v);
+    if(!TUBES[id].visible || tot <= 0.05){ el.style.display = 'none'; return; }
+    var txt = fa(tot, 1) + ' مل';
+    if(v.decolorMin !== null) txt = 'اختفى بعد ' + fa(v.decolorMin, 0) + ' د';
+    else if(vVol(v,'methylene') > 0.01) txt = fa(v.clock, 0) + ' د';
+    else if(v.boiled) txt = v.clot ? 'اتكتّل' : 'اتغلى';
+    el.innerHTML = txt;
+    placeLabel(el, new T.Vector3(TUBES[id].position.x, BENCH_Y + 0.14, TUBES[id].position.z), 0);
   });
 
   if(flashUntil > performance.now() && LB.flash._act){
-    var a = LB.flash._act;
-    var o = OBJ[a];
-    if(o){
+    var a = LB.flash._act, o = OBJ[a];
+    if(o && o.visible){
       var b = new T.Box3().setFromObject(o), c = b.getCenter(new T.Vector3());
       placeLabel(LB.flash, c, b.max.y - c.y + 0.03);
-    }
+    } else LB.flash.style.display = 'none';
   } else LB.flash.style.display = 'none';
 }
 
@@ -1081,38 +1421,45 @@ cv.addEventListener('pointermove', function(e){
     return;
   }
   if(dragInfo){
-    var dx = e.clientX - dragInfo.x, dy = e.clientY - dragInfo.y;
-    dragInfo.moved = Math.max(dragInfo.moved, Math.hypot(dx, dy));
-    rig.yaw = clamp(dragInfo.yaw + dx*0.006, -0.95, 0.95);
-    rig.pitch = clamp(dragInfo.pitch + dy*0.0045, 0.16, 1.15);
+    var dx2 = e.clientX - dragInfo.x, dy2 = e.clientY - dragInfo.y;
+    dragInfo.moved = Math.max(dragInfo.moved, Math.hypot(dx2, dy2));
+    rig.yaw = clamp(dragInfo.yaw + dx2*0.006, -0.95, 0.95);
+    rig.pitch = clamp(dragInfo.pitch + dy2*0.0045, 0.16, 1.15);
   }
 });
 function endPointer(e){
-  var was = pointers[e.pointerId];
   delete pointers[e.pointerId];
   if(pcount() === 0){
     if(dragInfo && dragInfo.moved < 9 && tapInfo && (Date.now()-tapInfo.t) < 700){
       onTap(tapInfo.x, tapInfo.y);
     }
-    dragInfo = null; tapInfo = null; pinchStart = 0;
-  } else if(pcount() === 1){ pinchStart = 0; dragInfo = null; tapInfo = null; }
+    dragInfo = null; tapInfo = null; pinchStart = 0; panPrev = null;
+  } else if(pcount() === 1){ pinchStart = 0; dragInfo = null; tapInfo = null; panPrev = null; }
 }
 cv.addEventListener('pointerup', endPointer);
 cv.addEventListener('pointercancel', endPointer);
 
 var raycaster = new T.Raycaster();
+function visibleChain(o){
+  while(o){ if(o.visible === false) return false; o = o.parent; }
+  return true;
+}
 function onTap(cx, cy){
   var rect = cv.getBoundingClientRect();
   var nx = ((cx - rect.left)/rect.width)*2 - 1;
   var ny = -((cy - rect.top)/rect.height)*2 + 1;
   raycaster.setFromCamera(new T.Vector2(nx, ny), camera);
   var hits = raycaster.intersectObjects(pickables, false);
-  var acts = [];
+  var solid = [], glassy = [];
   for(var i=0;i<hits.length;i++){
     var a = hits[i].object.userData.act;
     if(!a || a === S.held) continue;
-    if(acts.indexOf(a) < 0) acts.push(a);
+    if(!visibleChain(hits[i].object)) continue;
+    var list = hits[i].object.userData.glass ? glassy : solid;
+    if(list.indexOf(a) < 0) list.push(a);
   }
+  var acts = solid.slice();
+  for(var gi=0; gi<glassy.length; gi++){ if(acts.indexOf(glassy[gi]) < 0) acts.push(glassy[gi]); }
   if(!acts.length){ if(S.held) putBack(); return; }
   var chosen = acts[0];
   if(S.held){
@@ -1122,20 +1469,19 @@ function onTap(cx, cy){
   doAct(chosen);
 }
 
-/* ================= wash / new sample ================= */
+/* ================= wash / sample ================= */
 function washAll(){
   S.cyl.milk = 0; S.cyl.water = 0;
-  S.tubes.a = emptyTube(); S.tubes.b = emptyTube();
+  S.tubes.a = emptyVessel(); S.tubes.b = emptyVessel();
   S.pip.ml = 0; S.pip.liq = null;
   if(S.cyl.lacto){ S.cyl.lacto = false; putBack('lacto'); }
   if(S.cyl.thermo){ S.cyl.thermo = false; putBack('thermo'); }
-  if(S.held){ putBack(); }
-  S.verdict = null;
+  if(S.held) putBack();
   syncAll();
   beep(320, 0.1); buzz(14);
 }
 function newSampleAction(){
-  S.sample = makeSample();
+  S.sample = makeSampleFull();
   S.posTube = Math.random() < 0.5 ? 'a' : 'b';
   S.cyl.tempC = S.sample.tempC;
   washAll();
@@ -1143,9 +1489,8 @@ function newSampleAction(){
 }
 
 /* ================= verdict sheet ================= */
-function showSheet(){
-  var h = '<h2>ورقة النتيجة</h2>';
-  h += '<h3>١ · اللاكتوميتر — كثافة اللبن</h3>';
+function sheetDensity(){
+  var h = '';
   var v = cylVolume();
   if(v < 12 || !S.cyl.lacto){
     h += '<div class="res bad">مفيش قراءة. الجهاز لازم يطفو في لبن جوه الأسطوانة.</div>';
@@ -1158,22 +1503,63 @@ function showSheet(){
     h += '<div class="in"><button id="btn-corr">صحّح</button></div>';
     h += '<div class="fb" id="fb-corr">التصحيح: CLR = LR + (ف − ٦٠) × ٠.١ · الكثافة = CLR ÷ ١٠٠٠ + ١</div>';
   }
-  h += '<h3>٢ · اختبار الفورمالين (هيبنر)</h3>';
-  ['a','b'].forEach(function(id){
-    var t = S.tubes[id], tot = tubeTotal(t);
+  return h;
+}
+function sheetTube(){
+  var r = S.recipe, h = '';
+  var ids = vesselsOf(r);
+  var both = ids.length > 1;
+  var anyValid = true, allDone = true;
+  ids.forEach(function(id){
+    var v = S.tubes[id], tot = vTotal(v);
+    var nm = both ? ('أنبوبة ' + tubeName(id)) : 'الأنبوبة';
     if(tot < 0.05){
-      h += '<div class="res">أنبوبة ' + tubeName(id) + ': فاضية — مفيش نتيجة.</div>';
-      return;
+      h += '<div class="res">' + nm + ': فاضية — مفيش نتيجة.</div>';
+      allDone = false; return;
     }
-    var vols = 'لبن ' + fa(t.milk,1) + ' · مية ' + fa(t.water,1) + ' · FeCl₃ ' + fa(t.fecl3,1) + ' · حمض ' + fa(t.acid,1) + ' مل';
-    var cls, res;
-    if(!t.valid){ cls = 'bad'; res = 'مفيش نتيجة موثوقة — الخطوات مش بالترتيب الصح'; }
-    else if(id === S.posTube){ cls = 'pos'; res = 'حلقة بنفسجية ← فيه فورمالين'; }
-    else { cls = 'neg'; res = 'مفيش حلقة ← سليمة'; }
-    h += '<div class="res ' + cls + '"><b>أنبوبة ' + tubeName(id) + '</b><br>' + vols + '<br>' + res + '</div>';
+    var vols = vContents(v).map(function(c){ return REAGENTS[c.r].name + ' ' + fa(c.ml,1); }).join(' · ');
+    var vd = verdictFor(id);
+    var cls = ({good:'neg', fair:'neg', pos:'pos', neg:'neg', bad:'bad', vbad:'bad', wait:'bad'})[vd.cls] || '';
+    h += '<div class="res ' + cls + '"><b>' + nm + '</b><br>' + vols + ' مل<br>' + vd.text;
+    if(r.id === 'mbrt' && v.decolorMin !== null) h += '<br><span class="k">زمن الاختزال المسجّل: ' + fa(v.decolorMin,0) + ' دقيقة</span>';
+    if(v.reactions && v.reactions.length){
+      h += '<div style="margin-top:5px">';
+      v.reactions.forEach(function(rx){ h += '<div class="k" style="color:#9fd0ee">• ' + (rx.text || '') + '</div>'; });
+      h += '</div>';
+    }
+    h += '</div>';
+    if(vd.cls === 'bad') anyValid = false;
+    if(vd.cls === 'wait') allDone = false;
   });
-  var both = S.tubes.a.valid && S.tubes.b.valid && tubeTotal(S.tubes.a) > 0 && tubeTotal(S.tubes.b) > 0;
-  if(both) h += '<div class="row"><b>الخلاصة:</b> العينة اللي فيها فورمالين هي أنبوبة ' + tubeName(S.posTube) + '.</div>';
+  if(r.id === 'formalin' && both && allDone && anyValid){
+    h += '<div class="row"><b>الخلاصة:</b> العينة اللي فيها فورمالين هي أنبوبة ' + tubeName(S.posTube) + '.</div>';
+  }
+  if(r.protocol){
+    h += '<div class="row" style="margin-top:8px"><span class="k">الخطوات في الملف:</span> ' +
+      r.protocol.map(function(st){ return REAGENTS[st.r].name + ' ' + fa(st.ml,1) + ' مل'; }).join(' → ') + '</div>';
+    var dev = [];
+    ids.forEach(function(id){
+      var v = S.tubes[id];
+      if(vTotal(v) < 0.05) return;
+      r.protocol.forEach(function(st){
+        var got = vVol(v, st.r);
+        if(got > 0.01 && Math.abs(got - st.ml) > Math.max(0.3, st.ml*0.2))
+          dev.push(REAGENTS[st.r].name + ' ' + fa(got,1) + ' بدل ' + fa(st.ml,1));
+      });
+    });
+    if(dev.length) h += '<div class="row" style="color:#ffb4a2"><span class="k">الأحجام مختلفة عن الملف:</span> ' + dev.join(' · ') + '</div>';
+  }
+  return h;
+}
+function showSheet(){
+  var r = S.recipe;
+  var h = '<h2>ورقة النتيجة — ' + (r ? r.name : '') + '</h2>';
+  if(r && r.kind === 'density'){
+    h += '<h3>' + r.topic + '</h3>' + sheetDensity();
+  } else if(r){
+    h += '<h3>' + r.topic + '</h3>' + sheetTube();
+    if(r.notes) h += '<div class="row" style="margin-top:8px"><span class="k">ملاحظة:</span> ' + r.notes + '</div>';
+  }
   h += '<button class="close" id="btn-close">قفل</button>';
   $('sheetin').innerHTML = h;
   $('sheet').classList.remove('hide');
@@ -1210,9 +1596,130 @@ function gradeCorrection(){
     fb.innerHTML = 'التصحيح: CLR = LR + (ف − ٦٠) × ٠.١<br>' + line;
   }
 }
+function showPicker(){
+  var h = '<h2>التجارب</h2>';
+  h += '<div class="in"><button id="btn-mats">المواد والكواشف ＋</button></div>';
+  RECIPES.forEach(function(r, i){
+    var on = (S.recipe && S.recipe.id === r.id);
+    h += '<div class="res ' + (on ? 'pos' : '') + '" data-pick="' + r.id + '" style="cursor:pointer">' +
+         '<b>' + r.name + '</b><br><span class="k">' + r.topic + '</span></div>';
+  });
+  h += '<button class="close" id="btn-close">قفل</button>';
+  $('sheetin').innerHTML = h;
+  $('sheet').classList.remove('hide');
+  $('btn-close').addEventListener('click', function(){ $('sheet').classList.add('hide'); });
+  $('btn-mats').addEventListener('click', showMaterials);
+  Array.prototype.forEach.call($('sheetin').querySelectorAll('[data-pick]'), function(el){
+    el.addEventListener('click', function(){
+      var id = el.getAttribute('data-pick');
+      var r = RECIPES.filter(function(x){ return x.id === id; })[0];
+      $('sheet').classList.add('hide');
+      if(r){ applyRecipe(r); beep(700, 0.1); }
+    });
+  });
+}
+
+
+/* ================= material editor ================= */
+function addMaterialObject(m){
+  var k = m.id, rg = REAGENTS[k];
+  if(OBJ['bottle:' + k]) return;
+  var g = (m.type === 'tool') ? makeGenericTool() : makeBottle(k, rg.label, rg.cap, matFor(k));
+  place(g, 0, -0.245);
+  scene.add(g);
+  reg(g, 'bottle:' + k);
+  var bl = blob(0.10, 0.10, 0, -0.245, 'bottle:' + k);
+  OBJ['bottle:' + k].userData.blob = bl;
+  OBJ['bottle:' + k].visible = false;
+}
+function removeMaterial(id){
+  var act = 'bottle:' + id, o = OBJ[act];
+  MATERIALS = MATERIALS.filter(function(m){ return m.id !== id; });
+  CUSTOM_MATS = CUSTOM_MATS.filter(function(m){ return m.id !== id; });
+  CUSTOM_RX = CUSTOM_RX.filter(function(r){ return r.a !== id && r.b !== id; });
+  REACTIONS = BASE_REACTIONS.concat(CUSTOM_RX);
+  indexMaterials();
+  if(o){
+    scene.remove(o);
+    delete OBJ[act]; delete HOMES[act];
+    pickables = pickables.filter(function(pm){ return pm.userData.act !== act; });
+  }
+  saveCustom();
+  if(S.recipe) applyRecipe(S.recipe);
+}
+var EFFECTS = {
+  color:{n:'تغيّر لون'}, precipitate:{n:'راسب'}, bubbles:{n:'فقاعات'},
+  heat:{n:'حرارة'}, none:{n:'مفيش تغيير'}
+};
+function showMaterials(){
+  var h = '<h2>المواد والكواشف</h2>';
+  h += '<div class="row"><span class="k">المواد الجاهزة في </span><code>data/materials.js</code>' +
+       '<span class="k"> — واللي تضيفه بيتخزن على الجهاز.</span></div>';
+  MATERIALS.forEach(function(m){
+    var custom = !m.builtin;
+    h += '<div class="res" style="display:flex;align-items:center;gap:8px">' +
+         '<span style="width:16px;height:16px;border-radius:4px;background:' + (m.color||'#ccc') + ';border:1px solid #46627a"></span>' +
+         '<span style="flex:1;min-width:0"><b>' + m.name + '</b><br><span class="k">' +
+         ({tool:'أداة', reagent:'كاشف', material:'مادة'}[m.type] || 'كاشف') + ' · ' +
+         ({liquid:'سايل', powder:'بودرة'}[m.state] || 'سايل') + '</span></span>' +
+         (custom ? '<button data-del="' + m.id + '" style="min-height:32px;border-radius:8px;border:1px solid #6b3030;background:#2a1414;color:#ffb4a2;font-family:inherit;padding:0 10px">حذف</button>' : '') +
+         '</div>';
+  });
+  h += '<h3>＋ مادة جديدة</h3>';
+  h += '<div class="in"><input id="mm-name" placeholder="الاسم (مثال: يود)" maxlength="24"></div>';
+  h += '<div class="in"><select id="mm-type" style="flex:1;height:40px;border-radius:10px;border:1px solid #33506a;background:#0a141c;color:#eaf4fb;font-family:inherit;padding:0 8px">' +
+       '<option value="reagent">كاشف</option><option value="material">مادة</option><option value="tool">أداة</option></select>' +
+       '<select id="mm-state" style="flex:1;height:40px;border-radius:10px;border:1px solid #33506a;background:#0a141c;color:#eaf4fb;font-family:inherit;padding:0 8px">' +
+       '<option value="liquid">سايل</option><option value="powder">بودرة</option></select></div>';
+  h += '<div class="in"><span class="k" style="flex:0 0 62px">اللون</span><input id="mm-color" type="color" value="#7ec9ff" style="flex:1;height:40px;border-radius:10px;border:1px solid #33506a;background:#0a141c;padding:2px"></div>';
+  h += '<h3>لما يختلط بمادة تانية</h3>';
+  h += '<div class="in"><select id="mm-target" style="flex:1;height:40px;border-radius:10px;border:1px solid #33506a;background:#0a141c;color:#eaf4fb;font-family:inherit;padding:0 8px">' +
+       '<option value="">— اختار مادة —</option>' +
+       MATERIALS.map(function(m){ return '<option value="' + m.id + '">' + m.name + '</option>'; }).join('') + '</select>' +
+       '<select id="mm-effect" style="flex:1;height:40px;border-radius:10px;border:1px solid #33506a;background:#0a141c;color:#eaf4fb;font-family:inherit;padding:0 8px">' +
+       Object.keys(EFFECTS).map(function(k){ return '<option value="' + k + '">' + EFFECTS[k].n + '</option>'; }).join('') + '</select></div>';
+  h += '<div class="in"><span class="k" style="flex:0 0 62px">لون النتيجة</span><input id="mm-ecolor" type="color" value="#8a6a4a" style="flex:1;height:40px;border-radius:10px;border:1px solid #33506a;background:#0a141c;padding:2px"></div>';
+  h += '<div class="in"><input id="mm-text" placeholder="نص النتيجة اللي يظهر" maxlength="90"></div>';
+  h += '<div class="in"><button id="mm-save">احفظ المادة</button></div>';
+  h += '<div class="fb" id="mm-fb"></div>';
+  h += '<button class="close" id="btn-close">قفل</button>';
+  $('sheetin').innerHTML = h;
+  $('sheet').classList.remove('hide');
+  $('btn-close').addEventListener('click', function(){ $('sheet').classList.add('hide'); });
+  Array.prototype.forEach.call($('sheetin').querySelectorAll('[data-del]'), function(el){
+    el.addEventListener('click', function(){
+      removeMaterial(el.getAttribute('data-del'));
+      showMaterials();
+    });
+  });
+  $('mm-save').addEventListener('click', function(){
+    var name = ($('mm-name').value || '').trim();
+    var fb = $('mm-fb');
+    if(!name){ fb.className = 'fb bad'; fb.textContent = 'اكتب اسم المادة.'; return; }
+    var id = 'u' + Date.now().toString(36);
+    var m = {
+      id:id, name:name, type:$('mm-type').value, state:$('mm-state').value,
+      color:$('mm-color').value, cap:$('mm-color').value, label:name,
+      opacity: ($('mm-state').value === 'liquid' ? 0.85 : 1), on:true, builtin:false
+    };
+    CUSTOM_MATS.push(m); MATERIALS.push(m); indexMaterials(); addMaterialObject(m);
+    var target = $('mm-target').value, effect = $('mm-effect').value;
+    if(target && effect && effect !== 'none'){
+      var rx = {a:id, b:target, effect:effect, color:$('mm-ecolor').value, text:($('mm-text').value || '').trim()};
+      CUSTOM_RX.push(rx); REACTIONS.push(rx);
+    }
+    saveCustom();
+    if(S.recipe) applyRecipe(S.recipe);
+    beep(760, 0.12);
+    showMaterials();
+    var fb2 = $('mm-fb');
+    if(fb2){ fb2.className = 'fb ok'; fb2.textContent = 'اتحفظت «' + name + '». هتلاقيها في «معمل حر».'; }
+  });
+}
 
 /* ================= buttons ================= */
 $('b-result').addEventListener('click', showSheet);
+$('b-picker').addEventListener('click', showPicker);
 $('b-wash').addEventListener('click', function(){ washAll(); });
 $('b-new').addEventListener('click', function(){ newSampleAction(); });
 $('b-sound').addEventListener('click', function(){
@@ -1250,10 +1757,11 @@ function frame(t){
   updReturning(dt);
   updateCam();
   updateHeld(dt);
+  tickVessels(dt);
   updateLabels();
   for(var bi=0; bi<blobs.length; bi++){
     var b = blobs[bi], ob = OBJ[b.userData.act], hb = HOMES[b.userData.act];
-    b.visible = !!(ob && hb && ob.position.distanceTo(hb.p) < 0.06);
+    b.visible = !!(ob && hb && ob.visible && ob.position.distanceTo(hb.p) < 0.06);
   }
   renderer.render(scene, camera);
   frames++;
@@ -1270,8 +1778,7 @@ function init(){
   resize();
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', function(){ setTimeout(resize, 250); });
-  S.cyl.tempC = S.sample.tempC;
-  syncAll();
+  applyRecipe(RECIPES[0]);
   updateHeldBar();
   updateCam();
   renderer.render(scene, camera);
@@ -1283,17 +1790,21 @@ function init(){
     setTimeout(function(){ h.style.display = 'none'; }, 700);
   }, 6500);
 
-  /* debug / test hook */
   window.__lab = {
-    acts: function(){ return Object.keys(OBJ); },
+    recipes: function(){ return RECIPES.map(function(r){ return r.id; }); },
+    pick: function(id){ var r = RECIPES.filter(function(x){ return x.id === id; })[0]; if(r) applyRecipe(r); },
     state: function(){
-      return {cyl:{milk:S.cyl.milk, water:S.cyl.water, tempC:S.cyl.tempC, lacto:S.cyl.lacto, thermo:S.cyl.thermo},
+      return {recipe:S.recipe && S.recipe.id, cyl:{milk:S.cyl.milk, water:S.cyl.water, tempC:S.cyl.tempC, lacto:S.cyl.lacto, thermo:S.cyl.thermo},
         tubes:JSON.parse(JSON.stringify(S.tubes)), held:S.held, pip:{set:S.pip.set, ml:S.pip.ml, liq:S.pip.liq},
         sample:S.sample, posTube:S.posTube, busy:S.busy, fps:rnd(fps,1), frames:frames,
-        lr:cylLR(), clr:cylClr(), sg:cylSg()};
+        lr:cylLR(), clr:cylClr(), sg:cylSg(),
+        rig:{yaw:rnd(rig.yaw,3), pitch:rnd(rig.pitch,3), dist:rnd(rig.dist,3), tx:rnd(rig.target.x,3)},
+        vis:Object.keys(OBJ).filter(function(k){ return OBJ[k].visible; }),
+        W:W, H:H,
+        verdicts:{a:verdictFor('a'), b:verdictFor('b')}};
     },
     screenOf: function(act){
-      var o = OBJ[act]; if(!o) return null;
+      var o = OBJ[act]; if(!o || !o.visible) return null;
       var b = new T.Box3().setFromObject(o), c = b.getCenter(new T.Vector3());
       var p = projPoint(c);
       return {x:Math.round(p.x), y:Math.round(p.y), ok:p.ok};
@@ -1303,7 +1814,6 @@ function init(){
     rig: rig
   };
 
-  /* scripted run for automated checks: ?test=tap:bottle:milk;wait:400;... */
   if(/[?&]test=/.test(location.search)){
     var seq = decodeURIComponent((location.search.match(/[?&]test=([^&]*)/) || [])[1] || '');
     var steps = seq.split(';'), si = 0;
@@ -1322,10 +1832,11 @@ function init(){
         logStep('tap ' + v + ' @' + (p ? (p.x + ',' + p.y) : 'none'));
         if(p) onTap(p.x, p.y);
       } else if(k === 'do'){ doAct(v); }
+      else if(k === 'pick'){ window.__lab.pick(v); logStep('pick ' + v); }
       else if(k === 'wait'){
         var n = Math.round(+v/16);
         for(var fi=0; fi<n; fi++){
-          updTweens(0.016); updReturning(0.016); updateCam(); updateHeld(0.016);
+          updTweens(0.016); updReturning(0.016); updateCam(); updateHeld(0.016); tickVessels(0.016);
         }
       }
       else if(k === 'state'){ logStep('STATE ' + JSON.stringify(window.__lab.state())); }
