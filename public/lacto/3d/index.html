@@ -1,0 +1,1273 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d151d">
+<meta name="mobile-web-app-capable" content="yes">
+<title>المعمل الافتراضي — الألبان</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0d151d;color:#eef3f7;
+  font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;overscroll-behavior:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hide{display:none!important}
+#top{position:fixed;top:0;right:0;left:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 8px;
+  background:linear-gradient(#0d151de6,#0d151d99 60%,transparent);pointer-events:none;z-index:5}
+#t1{font-size:13px;font-weight:700;letter-spacing:.2px;color:#9fd0ee}
+#status{font-size:12.5px;line-height:1.5;color:#dfe8ef;margin-top:2px;min-height:19px}
+#labels{position:fixed;inset:0;pointer-events:none;z-index:4}
+.lab{position:absolute;transform:translate(-50%,-100%);background:#0b141be8;border:1px solid #2e4a5e;
+  border-radius:9px;padding:3px 7px;font-size:11.5px;line-height:1.35;color:#eaf4fb;white-space:nowrap;
+  box-shadow:0 4px 14px #0006}
+.lab b{color:#8fe3c4;font-weight:700}
+.lab.violet{border-color:#8b5cf6;color:#efe6ff}
+#bar{position:fixed;bottom:0;right:0;left:0;z-index:6;display:flex;gap:7px;align-items:center;
+  padding:9px 10px calc(env(safe-area-inset-bottom,0px) + 9px);
+  background:linear-gradient(transparent,#0d151df2 38%)}
+#bar button{flex:1;min-height:44px;border-radius:12px;border:1px solid #2c465a;background:#16242f;
+  color:#e8f1f7;font-size:13.5px;font-weight:600;font-family:inherit;padding:0 6px}
+#bar button:active{background:#22384a}
+#bar #b-result{background:#1b4a6b;border-color:#2f6f9c;color:#dff0ff}
+#bar #b-sound{flex:0 0 46px;font-size:16px}
+#held{position:fixed;right:10px;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 66px);z-index:6;
+  display:flex;align-items:center;gap:8px;background:#101c26ee;border:1px solid #2b4659;border-radius:14px;
+  padding:7px 10px}
+#held .nm{font-size:12.5px;font-weight:700;color:#bfe4ff;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#held .sub{font-size:11px;color:#9db4c4;font-weight:500}
+#held button{min-height:34px;border-radius:9px;border:1px solid #33506a;background:#1b2c3a;color:#dceaf4;
+  font-family:inherit;font-size:13px;font-weight:700;padding:0 10px}
+#pipctl{display:flex;align-items:center;gap:4px}
+#pipctl b{font-size:12.5px;color:#ffd9a8;min-width:52px;text-align:center;font-variant-numeric:tabular-nums}
+#sheet{position:fixed;inset:0;z-index:9;background:#050b10cc;display:flex;align-items:flex-end;justify-content:center}
+.sheet-in{width:100%;max-height:88%;overflow:auto;-webkit-overflow-scrolling:touch;background:#0f1a23;
+  border-top:1px solid #2b4659;border-radius:18px 18px 0 0;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 16px)}
+.sheet-in h2{margin:0 0 10px;font-size:15px;color:#9fd0ee}
+.sheet-in h3{margin:14px 0 6px;font-size:13px;color:#cfe6f5}
+.row{font-size:12.5px;line-height:1.7;color:#dbe7ef}
+.row .k{color:#8fa8b8}
+.res{border:1px solid #2b4659;border-radius:11px;padding:8px 10px;margin:6px 0;background:#0c1620;font-size:12.5px;line-height:1.65}
+.res.pos{border-color:#7c3aed;background:#1a1230}
+.res.neg{border-color:#2f6b52;background:#0d1f1a}
+.res.bad{border-color:#7a5a2a;background:#1d1a10}
+.in{display:flex;gap:6px;align-items:center;margin:7px 0}
+.in input{flex:1;min-width:0;height:40px;border-radius:10px;border:1px solid #33506a;background:#0a141c;
+  color:#eaf4fb;font-family:inherit;font-size:14px;padding:0 10px;text-align:center}
+.in input::placeholder{color:#5d7387}
+.in button{min-height:40px;border-radius:10px;border:1px solid #2f6f9c;background:#1b4a6b;color:#dff0ff;
+  font-family:inherit;font-size:13px;font-weight:700;padding:0 14px}
+.fb{font-size:12.5px;line-height:1.6;margin-top:6px}
+.fb.ok{color:#7ee2b8}.fb.bad{color:#ffb4a2}
+#sheet .close{width:100%;margin-top:14px;min-height:44px;border-radius:12px;border:1px solid #33506a;
+  background:#16242f;color:#e8f1f7;font-family:inherit;font-size:14px;font-weight:700}
+#load{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:14px;background:#0d151d;font-size:13px;color:#9fd0ee}
+.sp{width:34px;height:34px;border-radius:50%;border:3px solid #1d3346;border:3px solid #1d3346;border-top-color:#4fa8e0;
+  animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+#err{position:fixed;inset:0;z-index:21;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:14px;background:#0d151d;padding:24px;text-align:center;font-size:13.5px;line-height:1.7;color:#cfe0ec}
+#err a{color:#7ec9ff;font-size:14px;font-weight:700}
+#hint{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);z-index:4;pointer-events:none;
+  background:#0b141bd9;border:1px solid #2e4a5e;border-radius:12px;padding:9px 13px;font-size:12.5px;
+  color:#cfe2ef;text-align:center;line-height:1.6;transition:opacity .6s;max-width:78%}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="labels"></div>
+<header id="top">
+  <div id="t1">المعمل الافتراضي — 3D</div>
+  <div id="status">…</div>
+</header>
+<div id="hint">اسحب بإصبعك تلف وتشوف المعمل<br>دوس على أي أداة تشيلها في إيدك</div>
+<div id="held" class="hide">
+  <span class="nm" id="heldname"></span>
+  <div id="pipctl" class="hide"><button id="pipminus">−</button><b id="pipml">٥ مل</b><button id="pipplus">+</button></div>
+  <button id="heldback">رجّع</button>
+</div>
+<footer id="bar">
+  <button id="b-result">النتيجة</button>
+  <button id="b-wash">اغسل</button>
+  <button id="b-new">عينة جديدة</button>
+  <button id="b-sound">🔊</button>
+</footer>
+<div id="sheet" class="hide"><div class="sheet-in" id="sheetin"></div></div>
+<div id="load"><div class="sp"></div><div id="loadtxt">بيتحمّل المعمل…</div></div>
+<div id="err" class="hide">
+  <div>المتصفح مش قادر يشغّل الرسم ثلاثي الأبعاد (WebGL).</div>
+  <div>المعمل ثنائي الأبعاد شغال عادي:</div>
+  <a href="../">افتح معمل اللاكتوميتر 2D</a>
+</div>
+<script src="three.min.js"></script>
+<script>
+(function(){
+'use strict';
+var T = window.THREE;
+var $ = function(id){ return document.getElementById(id); };
+if(!T){ $('load').classList.add('hide'); $('err').classList.remove('hide'); return; }
+
+/* ================= helpers ================= */
+var ARD = '٠١٢٣٤٥٦٧٨٩';
+function ar(s){ return String(s).replace(/[0-9]/g, function(d){ return ARD[+d]; }); }
+function rnd(n,d){ var f = Math.pow(10,d); return Math.round(n*f)/f; }
+function fmt(n,d){ d = (d===undefined?1:d); var s = Number(rnd(n,d)).toFixed(d);
+  if(s.indexOf('.')>-1) s = s.replace(/0+$/,'').replace(/\.$/,''); return s; }
+function fa(n,d){ return ar(fmt(n,d)); }
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+function easeInOut(p){ return p<0.5 ? 2*p*p : 1-Math.pow(-2*p+2,2)/2; }
+function easeOut(p){ return 1-Math.pow(1-p,3); }
+function pick(a){ return a[Math.floor(Math.random()*a.length)]; }
+function randInt(a,b){ return a+Math.floor(Math.random()*(b-a+1)); }
+function parseNum(s){
+  if(s===null||s===undefined) return null;
+  var t = String(s).trim()
+    .replace(/[\u0660-\u0669]/g, function(d){ return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); })
+    .replace(/[\u06F0-\u06F9]/g, function(d){ return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); })
+    .replace(/[٠-٩]/g, function(d){ return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); })
+    .replace(/[۰-۹]/g, function(d){ return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); })
+    .replace(/[٫،,]/g,'.').replace(/\s/g,'');
+  if(!/^-?\d*\.?\d+$/.test(t)) return null;
+  return parseFloat(t);
+}
+
+/* ================= chemistry (same numbers as the 2D lab) ================= */
+var MILK = {
+  cow:     {name:'بقر',   min:1.028, max:1.034},
+  buffalo: {name:'جاموس', min:1.033, max:1.036},
+  sheep:   {name:'غنم',   min:1.039, max:1.039},
+  goat:    {name:'ماعز',  min:1.028, max:1.028},
+  camel:   {name:'جمل',   min:1.030, max:1.030}
+};
+var TYPES = ['cow','buffalo','sheep','goat','camel'];
+function cToF(c){ return c*9/5+32; }
+function clrFrom(lr,f){ return rnd(lr + (f-60)*0.1, 4); }
+function sgFrom(clr){ return rnd(clr/1000 + 1, 6); }
+function lrFrom(clr,f){ return rnd(clr - (f-60)*0.1, 3); }
+function interpret(sg, key){
+  var m = MILK[key] || MILK.cow;
+  var tol = (m.max - m.min) < 0.0001 ? 0.0015 : 0.0005;
+  var range = fmt(m.min,3) + (m.max>m.min ? '–'+fmt(m.max,3) : '');
+  if(sg < m.min - tol) return {kind:'water', text:'الكثافة '+fmt(sg,4)+' أقل من مدى '+m.name+' ('+range+') → احتمال مية مضافة.'};
+  if(sg > m.max + tol) return {kind:'skim',  text:'الكثافة '+fmt(sg,4)+' أعلى من مدى '+m.name+' ('+range+') → احتمال فرز (شيل دهن).'};
+  return {kind:'ok', text:'الكثافة '+fmt(sg,4)+' داخل مدى '+m.name+' ('+range+') → طبيعي.'};
+}
+function newSample(){
+  var type = pick(TYPES), m = MILK[type];
+  var base = rnd(((m.min+m.max)/2 - 1)*1000, 1), r = Math.random(), clr;
+  if(r < 0.20) clr = base - randInt(3,6);
+  else if(r < 0.36) clr = base + randInt(2,4);
+  else clr = base;
+  clr = clamp(clr, 19, 44);
+  return {type:type, clr:clr, sg:sgFrom(clr), tempC:pick([10,15,20,25,30,35])};
+}
+
+/* ================= state ================= */
+function emptyTube(){ return {milk:0, water:0, fecl3:0, acid:0, order:[], valid:false, ring:0, curdled:false}; }
+var S = {
+  sample: newSample(),
+  cyl: {milk:0, water:0, tempC:20, lacto:false, thermo:false},
+  tubes: {a: emptyTube(), b: emptyTube()},
+  posTube: 'a',
+  pip: {set:5, liq:null, ml:0},
+  held: null,
+  busy: false,
+  sound: true,
+  verdict: null,
+  corrected: null
+};
+var LIQNAME = {milk:'لبن', water:'مية', fecl3:'كلوريد حديديك ١٠٪', acid:'حمض جيربر'};
+var ACTNAME = {
+  'bottle:milk':'زجاجة لبن', 'bottle:water':'زجاجة مية',
+  'bottle:fecl3':'كلوريد حديديك ١٠٪', 'bottle:acid':'حمض جيربر',
+  lacto:'اللاكتوميتر', thermo:'الترمومتر', pipette:'البيبيت',
+  cylinder:'الأسطوانة المتدرجة', 'tube:a':'أنبوبة أ', 'tube:b':'أنبوبة ب',
+  burner:'الموقد', ice:'حمام الثلج'
+};
+function tubeName(id){ return id==='a' ? 'أ' : 'ب'; }
+function cylVolume(){ return S.cyl.milk + S.cyl.water; }
+function cylSg(){
+  var v = cylVolume();
+  if(v <= 0) return null;
+  var sgMilk = sgFrom(S.sample.clr);
+  return (S.cyl.milk*sgMilk + S.cyl.water*1.0) / v;
+}
+function cylClr(){ var sg = cylSg(); return sg===null ? null : (sg-1)*1000; }
+function cylLR(){ var c = cylClr(); return c===null ? null : lrFrom(c, cToF(S.cyl.tempC)); }
+function tubeTotal(t){ return t.milk + t.water + t.fecl3 + t.acid; }
+
+/* ================= renderer, scene, camera ================= */
+var cv = $('c'), renderer = null, scene, camera;
+try {
+  renderer = new T.WebGLRenderer({canvas:cv, antialias:true, alpha:false, powerPreference:'high-performance'});
+} catch(e){ renderer = null; }
+if(!renderer){ $('load').classList.add('hide'); $('err').classList.remove('hide'); return; }
+
+function resize(){
+  W = cv.clientWidth || window.innerWidth;
+  H = cv.clientHeight || window.innerHeight;
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  renderer.setPixelRatio(DPR);
+  renderer.setSize(W, H, false);
+  camera.aspect = W/H;
+  camera.updateProjectionMatrix();
+}
+renderer.outputEncoding = T.sRGBEncoding;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+
+scene = new T.Scene();
+scene.background = new T.Color(0x0c141c);
+scene.fog = new T.Fog(0x0c141c, 7, 16);
+camera = new T.PerspectiveCamera(56, 1, 0.03, 40);
+var rig = {target:new T.Vector3(-0.02, 0.99, 0), yaw:0.06, pitch:0.62, dist:2.45};
+
+/* lights */
+scene.add(new T.HemisphereLight(0xdff0ff, 0x1b2028, 0.75));
+var sun = new T.DirectionalLight(0xfff3e0, 1.05);
+sun.position.set(-2.2, 4.0, 2.6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024,1024);
+sun.shadow.camera.left = -2.2; sun.shadow.camera.right = 2.2;
+sun.shadow.camera.top = 2.2; sun.shadow.camera.bottom = -2.2;
+sun.shadow.camera.near = 0.5; sun.shadow.camera.far = 9;
+sun.shadow.bias = -0.0009;
+scene.add(sun);
+var lamp = new T.PointLight(0xffe6bd, 0.85, 5.5, 2);
+lamp.position.set(0.15, 2.05, 0.15);
+scene.add(lamp);
+var fill = new T.DirectionalLight(0x9fd0ff, 0.35);
+fill.position.set(2.4, 2.0, -1.4);
+scene.add(fill);
+
+/* ================= materials ================= */
+function phong(c, o){
+  o = o || {};
+  return new T.MeshPhongMaterial({
+    color:c, shininess:(o.shin===undefined?40:o.shin),
+    specular:(o.spec===undefined?0x333333:o.spec),
+    transparent:!!o.op, opacity:(o.op===undefined?1:o.op),
+    side:(o.side||T.FrontSide), depthWrite:(o.dw===undefined?true:o.dw),
+    emissive:(o.em||0x000000), emissiveIntensity:(o.emi===undefined?1:o.emi)
+  });
+}
+var MAT = {
+  glass:   phong(0xdff1ff, {op:0.16, shin:120, spec:0xffffff, side:T.DoubleSide, dw:false}),
+  glass2:  phong(0xeaf6ff, {op:0.10, shin:120, spec:0xffffff, side:T.DoubleSide, dw:false}),
+  bench:   phong(0xb98a52, {shin:26, spec:0x2a2a2a}),
+  benchTop:phong(0xc99a5f, {shin:34, spec:0x333333}),
+  metal:   phong(0x9fb0bd, {shin:120, spec:0xdddddd}),
+  dark:    phong(0x2b3742, {shin:20}),
+  wood:    phong(0x8a5f36, {shin:14}),
+  milk:    phong(0xfdfaf0, {shin:60, spec:0x777777}),
+  water:   phong(0xd9eef7, {op:0.42, shin:110, spec:0xffffff, dw:false}),
+  fecl3:   phong(0xe6a13c, {op:0.85, shin:90, spec:0xffddaa}),
+  acid:    phong(0xf2ecd8, {op:0.55, shin:100, spec:0xffffff}),
+  purple:  new T.MeshPhongMaterial({color:0x7b2ff2, emissive:0x5b1bb8, emissiveIntensity:0.9,
+             transparent:true, opacity:0, shininess:80}),
+  flame:   new T.MeshBasicMaterial({color:0xffb347, transparent:true, opacity:0.85}),
+  ice:     phong(0xbfe6f5, {op:0.7, shin:120, spec:0xffffff}),
+  white:   phong(0xf2f5f7, {shin:60}),
+  red:     phong(0xd2352c, {shin:70}),
+  label:   phong(0xf7f4ec, {shin:10}),
+  wall:    phong(0x2a3a46, {shin:6}),
+  wall2:   phong(0x233240, {shin:6})
+};
+
+/* ================= geometry helpers ================= */
+function mesh(geo, mat, x, y, z){
+  var m = new T.Mesh(geo, mat);
+  if(x!==undefined) m.position.set(x,y,z);
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+function box(w,h,d, mat, x,y,z){ return mesh(new T.BoxGeometry(w,h,d), mat, x,y,z); }
+function cyl(rt,rb,h, mat, seg, open){
+  return mesh(new T.CylinderGeometry(rt, rb, h, seg||20, 1, !!open), mat);
+}
+function tubeGeo(r, h, seg){
+  var g = new T.CylinderGeometry(r, r, h, seg||20, 1, true);
+  g.translate(0, h/2, 0);
+  return g;
+}
+function labelTex(lines, bg, fg, wpx, hpx){
+  var c = document.createElement('canvas');
+  c.width = wpx || 128; c.height = hpx || 64;
+  var x = c.getContext('2d');
+  x.fillStyle = bg || '#f7f4ec'; x.fillRect(0,0,c.width,c.height);
+  x.strokeStyle = 'rgba(0,0,0,.18)'; x.lineWidth = 3; x.strokeRect(1.5,1.5,c.width-3,c.height-3);
+  x.fillStyle = fg || '#1d2a33'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  var n = lines.length, size = Math.min(26, 46/n);
+  for(var i=0;i<n;i++){
+    x.font = 'bold ' + (i? size*0.72 : size) + 'px system-ui,-apple-system,sans-serif';
+    x.fillText(lines[i], c.width/2, c.height*(i+0.5)/n);
+  }
+  var t = new T.CanvasTexture(c);
+  t.anisotropy = 4; t.encoding = T.sRGBEncoding;
+  return t;
+}
+
+/* ================= room ================= */
+function buildRoom(){
+  var floorTex = (function(){
+    var c = document.createElement('canvas'); c.width = c.height = 128;
+    var x = c.getContext('2d');
+    x.fillStyle = '#33414d'; x.fillRect(0,0,128,128);
+    x.strokeStyle = '#3c4c59'; x.lineWidth = 4;
+    x.strokeRect(0,0,128,128);
+    x.fillStyle = '#37464f';
+    for(var i=0;i<40;i++){ x.fillRect(Math.random()*128, Math.random()*128, 3, 3); }
+    var t = new T.CanvasTexture(c);
+    t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(5,5);
+    t.encoding = T.sRGBEncoding;
+    return t;
+  })();
+  var floor = new T.Mesh(new T.PlaneGeometry(11,11), new T.MeshPhongMaterial({map:floorTex, shininess:8}));
+  floor.rotation.x = -Math.PI/2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  var back = box(6.2, 3.2, 0.08, MAT.wall, 0, 1.6, -2.35);
+  back.receiveShadow = true; scene.add(back);
+  var left = box(0.08, 3.2, 4.8, MAT.wall2, -3.05, 1.6, 0);
+  left.receiveShadow = true; scene.add(left);
+  var right = box(0.08, 3.2, 4.8, MAT.wall2, 3.05, 1.6, 0);
+  right.receiveShadow = true; scene.add(right);
+  var ceil = box(6.2, 0.08, 4.8, MAT.dark, 0, 3.2, 0);
+  scene.add(ceil);
+
+  /* window on the back wall */
+  var win = new T.Mesh(new T.PlaneGeometry(1.5, 1.0),
+    new T.MeshBasicMaterial({color:0xbfe3ff}));
+  win.position.set(-1.05, 1.95, -2.30);
+  scene.add(win);
+  var frameMat = phong(0xe8eef2, {shin:40});
+  scene.add(box(1.62, 0.07, 0.09, frameMat, -1.05, 2.47, -2.29));
+  scene.add(box(1.62, 0.07, 0.09, frameMat, -1.05, 1.43, -2.29));
+  scene.add(box(0.07, 1.10, 0.09, frameMat, -1.85, 1.95, -2.29));
+  scene.add(box(0.07, 1.10, 0.09, frameMat, -0.25, 1.95, -2.29));
+  scene.add(box(0.05, 1.04, 0.06, frameMat, -1.05, 1.95, -2.29));
+
+  /* shelf with jars on the back wall */
+  var shelf = box(1.5, 0.05, 0.26, MAT.wood, 1.35, 1.75, -2.18);
+  scene.add(shelf);
+  var jarCols = [0xe6d9b8, 0xc9d9c0, 0xdfc2c2, 0xcdd6e4];
+  for(var i=0;i<4;i++){
+    var j = cyl(0.052, 0.052, 0.16, phong(jarCols[i], {shin:70}), 16);
+    j.position.set(0.85 + i*0.33, 1.855, -2.18);
+    scene.add(j);
+    var cap = cyl(0.055, 0.055, 0.022, MAT.dark, 16);
+    cap.position.set(0.85 + i*0.33, 1.95, -2.18);
+    scene.add(cap);
+  }
+
+  /* pendant lamp above the bench */
+  var cord = cyl(0.006, 0.006, 0.55, MAT.dark, 8);
+  cord.position.set(0.15, 2.9, 0.15); scene.add(cord);
+  var shade = mesh(new T.ConeGeometry(0.22, 0.18, 22, 1, true), phong(0x2f4657, {shin:60, side:T.DoubleSide}), 0.15, 2.55, 0.15);
+  scene.add(shade);
+  var bulb = new T.Mesh(new T.SphereGeometry(0.045, 12, 10), new T.MeshBasicMaterial({color:0xfff0cc}));
+  bulb.position.set(0.15, 2.5, 0.15); scene.add(bulb);
+}
+
+/* ================= bench ================= */
+var BENCH_Y = 0.95;
+function buildBench(){
+  var top = box(1.28, 0.055, 0.66, MAT.benchTop, 0, BENCH_Y - 0.0275, 0);
+  top.receiveShadow = true; scene.add(top);
+  var apron = box(1.24, 0.07, 0.60, MAT.bench, 0, BENCH_Y - 0.09, 0);
+  scene.add(apron);
+  var lx = [-0.58, 0.58], lz = [-0.26, 0.26];
+  for(var i=0;i<2;i++) for(var j=0;j<2;j++){
+    var leg = box(0.06, BENCH_Y - 0.13, 0.06, MAT.bench, lx[i], (BENCH_Y-0.13)/2, lz[j]);
+    scene.add(leg);
+  }
+  var shelf = box(1.14, 0.03, 0.5, MAT.wood, 0, 0.30, 0);
+  scene.add(shelf);
+  /* a stool, so the room reads as a place someone works in */
+  var seat = cyl(0.17, 0.17, 0.05, MAT.wood, 18);
+  seat.position.set(0.05, 0.62, 1.05); scene.add(seat);
+  var pole = cyl(0.035, 0.045, 0.60, MAT.metal, 12);
+  pole.position.set(0.05, 0.31, 1.05); scene.add(pole);
+  var foot = cyl(0.16, 0.18, 0.03, MAT.metal, 18);
+  foot.position.set(0.05, 0.015, 1.05); scene.add(foot);
+}
+
+/* ================= instruments ================= */
+var OBJ = {}, pickables = [], HOMES = {};
+function reg(g, act){
+  g.traverse(function(o){ if(o.isMesh){ o.userData.act = act; pickables.push(o); } });
+  OBJ[act] = g;
+  HOMES[act] = {p:g.position.clone(), q:g.quaternion.clone()};
+  return g;
+}
+function place(g, x, z, y, rotX){
+  g.position.set(x, y===undefined ? BENCH_Y : y, z);
+  if(rotX) g.rotation.x = rotX;
+  return g;
+}
+function makeBottle(liq, lines, capCol, liquidMat){
+  var g = new T.Group(), r = 0.023, h = 0.105;
+  var body = cyl(r, r, h, MAT.glass, 20, true); body.position.y = h/2; g.add(body);
+  var bot = cyl(r, r, 0.005, MAT.glass, 20); bot.position.y = 0.0025; g.add(bot);
+  var sh = mesh(new T.CylinderGeometry(0.0095, r, 0.026, 20, 1, true), MAT.glass); sh.position.y = h + 0.013; g.add(sh);
+  var nk = cyl(0.0095, 0.0095, 0.024, MAT.glass, 14, true); nk.position.y = h + 0.026 + 0.012; g.add(nk);
+  var cap = cyl(0.0115, 0.0115, 0.016, phong(capCol, {shin:70}), 14); cap.position.y = h + 0.026 + 0.031; g.add(cap);
+  var lm = cyl(r*0.93, r*0.93, h*0.84, liquidMat, 20); lm.position.y = h*0.84/2 + 0.006; g.add(lm);
+  var band = mesh(new T.CylinderGeometry(r*1.012, r*1.012, 0.062, 20, 1, true),
+    new T.MeshPhongMaterial({map:labelTex(lines), side:T.DoubleSide, shininess:8}));
+  band.position.y = h*0.48; g.add(band);
+  g.userData.spout = new T.Vector3(0, h + 0.026 + 0.04, 0);
+  g.userData.liq = liq;
+  return g;
+}
+function makeCylinder(){
+  var g = new T.Group(), R = 0.0158, H = 0.235;
+  var glass = cyl(R, R, H, MAT.glass, 24, true); glass.position.y = H/2 + 0.006; g.add(glass);
+  var bot = cyl(R, R, 0.006, MAT.glass, 24); bot.position.y = 0.006; g.add(bot);
+  var base = cyl(0.027, 0.029, 0.014, MAT.glass2, 20); base.position.y = 0.007; g.add(base);
+  var lg = new T.CylinderGeometry(R*0.92, R*0.92, 0.19, 24); lg.translate(0, 0.095, 0);
+  var liq = new T.Mesh(lg, MAT.milk); liq.position.y = 0.009; liq.castShadow = false;
+  g.add(liq);
+  var men = new T.Mesh(new T.TorusGeometry(R*0.90, 0.0016, 8, 22), MAT.milk);
+  men.rotation.x = Math.PI/2; men.position.y = 0.009; g.add(men);
+  for(var v=20; v<=80; v+=20){
+    var ring = new T.Mesh(new T.TorusGeometry(R*1.002, 0.0009, 6, 24), MAT.dark);
+    ring.rotation.x = Math.PI/2; ring.position.y = 0.009 + mlToH(v); g.add(ring);
+  }
+  g.userData.liq = liq; g.userData.men = men;
+  g.userData.surfaceY = function(){ return 0.009 + mlToH(cylVolume()); };
+  return g;
+}
+function mlToH(ml){ return ml * 0.00183; }
+function makeLacto(){
+  var g = new T.Group(), bR = 0.0095, bH = 0.030;
+  var bulb = mesh(new T.SphereGeometry(bR, 18, 12), MAT.glass2);
+  bulb.scale.y = bH / (2*bR) * 1.02; bulb.position.y = bH/2; g.add(bulb);
+  var w = cyl(0.0062, 0.0062, 0.009, MAT.dark, 12); w.position.y = 0.005; g.add(w);
+  var stemH = 0.12;
+  var stem = mesh(new T.CylinderGeometry(0.0024, 0.0024, stemH, 12, 1, true),
+    new T.MeshPhongMaterial({map:labelTex(['46'], '#fbfdfe', '#20303a', 8, 8), shininess:80}));
+  stem.material = new T.MeshPhongMaterial({map: stemTexture(), shininess:70, side:T.DoubleSide});
+  stem.position.y = bH + stemH/2; g.add(stem);
+  var top = mesh(new T.SphereGeometry(0.0026, 10, 8), MAT.white);
+  top.position.y = bH + stemH; g.add(top);
+  g.userData.stemBottom = bH; g.userData.stemH = stemH;
+  return g;
+}
+function stemTexture(){
+  var c = document.createElement('canvas'); c.width = 64; c.height = 512;
+  var x = c.getContext('2d');
+  x.fillStyle = '#f8fbfd'; x.fillRect(0,0,64,512);
+  for(var v=16; v<=46; v++){
+    var y = 512 - (v-16)/30*512;
+    var major = (v % 5 === 0);
+    x.strokeStyle = major ? '#22323c' : '#7e909c';
+    x.lineWidth = major ? 4 : 2;
+    x.beginPath(); x.moveTo(64, y); x.lineTo(major?30:44, y); x.stroke();
+    if(major){
+      x.fillStyle = '#22323c'; x.font = 'bold 26px system-ui,sans-serif';
+      x.textAlign = 'left'; x.textBaseline = 'middle';
+      x.save(); x.translate(4, y); x.rotate(-Math.PI/2); x.fillText(String(v), -10, 0); x.restore();
+    }
+  }
+  var t = new T.CanvasTexture(c); t.anisotropy = 4; t.encoding = T.sRGBEncoding;
+  return t;
+}
+function makeThermo(){
+  var g = new T.Group(), r = 0.0038, h = 0.155;
+  var glass = cyl(r, r, h, MAT.glass, 12, true); glass.position.y = h/2; g.add(glass);
+  var bulb = mesh(new T.SphereGeometry(0.0052, 12, 10), MAT.red); bulb.position.y = 0.005; g.add(bulb);
+  var col = cyl(0.0016, 0.0016, 0.13, MAT.red, 8); col.position.y = 0.006 + 0.065; g.add(col);
+  var tip = mesh(new T.SphereGeometry(r, 10, 8), MAT.glass2); tip.position.y = h; g.add(tip);
+  g.userData.col = col; g.userData.colMax = 0.13;
+  return g;
+}
+function makePipette(){
+  var g = new T.Group(), r = 0.0026, h = 0.16;
+  var body = cyl(r, r*0.75, h, MAT.glass, 12, true); body.position.y = h/2; g.add(body);
+  var bulb = mesh(new T.SphereGeometry(0.0075, 14, 10), MAT.glass2);
+  bulb.scale.y = 1.5; bulb.position.y = h*0.72; g.add(bulb);
+  var plunger = cyl(0.0022, 0.0022, 0.03, MAT.dark, 8); plunger.position.y = h + 0.018; g.add(plunger);
+  var knob = cyl(0.0055, 0.0055, 0.008, MAT.dark, 10); knob.position.y = h + 0.036; g.add(knob);
+  var lg = new T.CylinderGeometry(r*0.8, r*0.8, 0.06, 10); lg.translate(0, 0.03, 0);
+  var liq = new T.Mesh(lg, MAT.water); liq.position.y = 0.004; liq.visible = false; g.add(liq);
+  g.userData.liq = liq; g.userData.tip = new T.Vector3(0, 0, 0);
+  return g;
+}
+function makeTube(){
+  var g = new T.Group(), r = 0.0078, h = 0.10;
+  var pts = [new T.Vector2(0.0001, 0)];
+  for(var i=0;i<=8;i++){ var a = Math.PI*(i/8); pts.push(new T.Vector2(r*Math.sin(a), r*(1-Math.cos(a)))); }
+  pts.push(new T.Vector2(r, h));
+  var glass = new T.Mesh(new T.LatheGeometry(pts, 20),
+    new T.MeshPhongMaterial({color:0xe8f5ff, transparent:true, opacity:0.18, shininess:120,
+      specular:0xffffff, side:T.DoubleSide, depthWrite:false}));
+  glass.castShadow = true; g.add(glass);
+  var acidGeo = new T.CylinderGeometry(r*0.9, r*0.9, 0.09, 18); acidGeo.translate(0, 0.045, 0);
+  var acid = new T.Mesh(acidGeo, MAT.acid); acid.position.y = r; acid.scale.y = 0.001; g.add(acid);
+  var milkGeo = new T.CylinderGeometry(r*0.9, r*0.9, 0.09, 18); milkGeo.translate(0, 0.045, 0);
+  var milk = new T.Mesh(milkGeo, MAT.milk); milk.position.y = r; milk.scale.y = 0.001; g.add(milk);
+  var ring = new T.Mesh(new T.TorusGeometry(r*0.82, 0.0022, 8, 20), MAT.purple.clone());
+  ring.rotation.x = Math.PI/2; ring.position.y = r; ring.visible = false; g.add(ring);
+  g.userData.acid = acid; g.userData.milk = milk; g.userData.ring = ring; g.userData.r = r;
+  return g;
+}
+function makeRack(){
+  var g = new T.Group();
+  g.add(box(0.115, 0.014, 0.05, MAT.wood, 0, 0.007, 0));
+  g.add(box(0.115, 0.012, 0.012, MAT.wood, 0, 0.055, -0.019));
+  g.add(box(0.115, 0.012, 0.012, MAT.wood, 0, 0.055, 0.019));
+  g.add(box(0.012, 0.055, 0.05, MAT.wood, -0.055, 0.03, 0));
+  g.add(box(0.012, 0.055, 0.05, MAT.wood, 0.055, 0.03, 0));
+  return g;
+}
+function makeBurner(){
+  var g = new T.Group();
+  var base = cyl(0.038, 0.042, 0.022, MAT.metal, 18); base.position.y = 0.011; g.add(base);
+  var neck = cyl(0.011, 0.011, 0.05, MAT.metal, 12); neck.position.y = 0.047; g.add(neck);
+  var head = cyl(0.016, 0.013, 0.014, MAT.metal, 12); head.position.y = 0.079; g.add(head);
+  var flame = mesh(new T.ConeGeometry(0.014, 0.075, 12), MAT.flame, 0, 0.122, 0);
+  flame.visible = false; flame.castShadow = false; g.add(flame);
+  g.userData.flame = flame;
+  return g;
+}
+function makeIce(){
+  var g = new T.Group();
+  var bucket = cyl(0.045, 0.038, 0.062, MAT.metal, 18, true); bucket.position.y = 0.031; g.add(bucket);
+  var bottom = cyl(0.038, 0.038, 0.006, MAT.metal, 18); bottom.position.y = 0.003; g.add(bottom);
+  var water = cyl(0.039, 0.039, 0.03, MAT.water, 18); water.position.y = 0.018; g.add(water);
+  for(var i=0;i<4;i++){
+    var c = box(0.016, 0.014, 0.016, MAT.ice, (i%2-0.5)*0.024, 0.042 + (i>1?0.006:0), (Math.floor(i/2)-0.5)*0.024);
+    c.rotation.y = i*0.7; g.add(c);
+  }
+  return g;
+}
+
+/* ================= build everything on the bench ================= */
+var TUBES = {};
+function buildItems(){
+  OBJ['bottle:milk']  = reg(place(makeBottle('milk', ['حليب خام'], 0x2f7fd0, MAT.milk), -0.58, -0.19), 'bottle:milk');
+  OBJ['bottle:water'] = reg(place(makeBottle('water', ['H₂O'], 0x8fb6cf, MAT.water), -0.44, -0.19), 'bottle:water');
+  OBJ['bottle:fecl3'] = reg(place(makeBottle('fecl3', ['FeCl₃ 10%'], 0xd08a2f, MAT.fecl3), -0.30, -0.19), 'bottle:fecl3');
+  OBJ['bottle:acid']  = reg(place(makeBottle('acid', ['H₂SO₄'], 0xb03a3a, MAT.acid), -0.16, -0.19), 'bottle:acid');
+  ['bottle:milk','bottle:water','bottle:fecl3','bottle:acid'].forEach(function(k){ scene.add(OBJ[k]); });
+
+  var cyl3 = makeCylinder(); cyl3.position.set(-0.44, BENCH_Y, 0.10); scene.add(cyl3);
+  OBJ.cylinder = cyl3; reg(cyl3, 'cylinder');
+
+  var lacto = makeLacto(); place(lacto, -0.19, 0.05, BENCH_Y + 0.010, Math.PI/2);
+  scene.add(lacto); reg(lacto, 'lacto');
+
+  var th = makeThermo(); place(th, 0.01, 0.05, BENCH_Y + 0.004, Math.PI/2);
+  scene.add(th); reg(th, 'thermo');
+
+  var pip = makePipette(); place(pip, 0.34, 0.02, BENCH_Y + 0.003, Math.PI/2);
+  scene.add(pip); reg(pip, 'pipette');
+
+  var rack = makeRack(); rack.position.set(0.19, BENCH_Y, -0.17); scene.add(rack);
+  ['a','b'].forEach(function(id, i){
+    var tb = makeTube();
+    tb.position.set(0.19 + (i? 0.032 : -0.032), BENCH_Y + 0.014, -0.17);
+    scene.add(tb); TUBES[id] = tb; reg(tb, 'tube:' + id);
+  });
+
+  var burn = makeBurner(); burn.position.set(0.56, BENCH_Y, -0.13); scene.add(burn); reg(burn, 'burner');
+  var ice = makeIce(); ice.position.set(0.56, BENCH_Y, 0.16); scene.add(ice); reg(ice, 'ice');
+}
+
+/* ================= tweens ================= */
+var tweens = [];
+function anim(dur, fn, done){ tweens.push({t:0, dur:dur, fn:fn, done:done}); }
+function updTweens(dt){
+  for(var i=tweens.length-1; i>=0; i--){
+    var tw = tweens[i]; tw.t += dt;
+    var p = clamp(tw.t/tw.dur, 0, 1);
+    tw.fn(easeInOut(p), p);
+    if(p >= 1){ tweens.splice(i,1); if(tw.done) tw.done(); }
+  }
+}
+
+/* ================= audio / haptics ================= */
+var AC = null;
+function beep(freq, dur){
+  if(!S.sound) return;
+  try{
+    if(!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.value = 0.045;
+    o.connect(g); g.connect(AC.destination);
+    o.start(); o.stop(AC.currentTime + (dur||0.08));
+  }catch(e){}
+}
+function buzz(ms){ if(!S.sound) return; try{ if(navigator.vibrate) navigator.vibrate(ms); }catch(e){} }
+
+/* ================= hold / release ================= */
+var HOLD_OFF = {
+  'bottle:milk':{x:0.20,y:-0.15,z:-0.52}, 'bottle:water':{x:0.20,y:-0.15,z:-0.52},
+  'bottle:fecl3':{x:0.20,y:-0.15,z:-0.52}, 'bottle:acid':{x:0.20,y:-0.15,z:-0.52},
+  lacto:{x:0.17,y:-0.10,z:-0.42}, thermo:{x:0.17,y:-0.10,z:-0.42},
+  pipette:{x:0.16,y:-0.11,z:-0.40}
+};
+var _hp = new T.Vector3(), _hq = new T.Quaternion(), _he = new T.Euler();
+function holdPoint(act, out){
+  var o = HOLD_OFF[act] || {x:0.18,y:-0.13,z:-0.45};
+  out.set(o.x, o.y, o.z).applyMatrix4(camera.matrixWorld);
+  return out;
+}
+var returning = [];
+function putBack(act){
+  var a = act || S.held;
+  if(!a) return;
+  var o = OBJ[a];
+  if(a === S.held) { S.held = null; updateHeldBar(); }
+  if(o && HOMES[a]) returning.push({o:o, act:a});
+  beep(360, 0.05);
+}
+function updReturning(dt){
+  for(var i=returning.length-1; i>=0; i--){
+    var r = returning[i], h = HOMES[r.act];
+    var k = 1 - Math.exp(-dt*11);
+    r.o.position.lerp(h.p, k);
+    r.o.quaternion.slerp(h.q, k);
+    if(r.o.position.distanceTo(h.p) < 0.0025){
+      r.o.position.copy(h.p); r.o.quaternion.copy(h.q);
+      returning.splice(i,1);
+    }
+  }
+}
+function updateHeld(dt){
+  if(!S.held || S.busy) return;
+  var o = OBJ[S.held]; if(!o) return;
+  holdPoint(S.held, _hp);
+  var k = 1 - Math.exp(-dt*14);
+  o.position.lerp(_hp, k);
+  _he.set(-0.30, 0, 0.10);
+  _hq.setFromEuler(_he).premultiply(camera.quaternion);
+  o.quaternion.slerp(_hq, k);
+}
+function shakeHeld(){
+  var a = S.held; if(!a) return;
+  var o = OBJ[a]; if(!o) return;
+  var base = o.position.clone();
+  beep(200, 0.09); buzz(18);
+  anim(0.34, function(p){
+    o.position.x = base.x + Math.sin(p*Math.PI*6) * 0.012 * (1-p);
+  }, function(){ o.position.copy(base); });
+}
+
+/* ================= visuals from state ================= */
+function syncCylinder(volOverride){
+  var v = (volOverride === undefined) ? cylVolume() : volOverride;
+  var maxH = 0.19, h = clamp(mlToH(v), 0, maxH);
+  var o = OBJ.cylinder, u = o.userData;
+  u.liq.visible = v > 0.4;
+  u.liq.scale.y = Math.max(0.0005, h/maxH);
+  u.men.visible = v > 0.4;
+  u.men.position.y = 0.009 + h;
+  u.liq.material = S.cyl.water > 0 && S.cyl.milk <= 0 ? MAT.water : MAT.milk;
+}
+function syncTube(id){
+  var t = S.tubes[id], o = TUBES[id], u = o.userData;
+  var perMl = 0.0065;
+  var acidH = clamp(t.acid*perMl, 0, 0.088);
+  var restH = clamp((t.milk + t.water)*perMl, 0, 0.088 - acidH);
+  u.acid.visible = t.acid > 0.02;
+  u.acid.scale.y = Math.max(0.0005, acidH/0.09);
+  u.acid.position.y = u.r;
+  u.milk.visible = (t.milk + t.water) > 0.02;
+  u.milk.scale.y = Math.max(0.0005, restH/0.09);
+  u.milk.position.y = u.r + acidH;
+  u.milk.material = t.curdled ? MAT.wood : MAT.milk;
+  var show = t.ring > 0.01;
+  u.ring.visible = show;
+  u.ring.position.y = u.r + acidH;
+  u.ring.material.opacity = t.ring;
+}
+function syncLacto(){
+  var o = OBJ.lacto;
+  o.visible = true;
+  if(!S.cyl.lacto) return;
+  var cx = OBJ.cylinder.position.x, cz = OBJ.cylinder.position.z;
+  var vol = cylVolume();
+  var bottom = BENCH_Y + 0.009;
+  var surface = bottom + mlToH(vol);
+  var lr = cylLR();
+  o.rotation.set(0, 0, 0.03);
+  if(lr === null || vol < 12){
+    o.position.set(cx, bottom, cz);
+    o.userData.resting = true;
+    return;
+  }
+  var f = clamp((lr - 16)/30, 0.03, 1.0);
+  var y = surface - o.userData.stemBottom - f*o.userData.stemH;
+  if(y < bottom + 0.002){ y = bottom + 0.002; o.userData.resting = true; }
+  else o.userData.resting = false;
+  o.position.set(cx, y, cz);
+}
+function syncThermo(){
+  var o = OBJ.thermo;
+  if(!S.cyl.thermo) return;
+  o.position.set(OBJ.cylinder.position.x + 0.006, BENCH_Y + 0.022, OBJ.cylinder.position.z + 0.007);
+  o.rotation.set(0, 0, 0.10);
+  var frac = clamp(S.cyl.tempC/50, 0.06, 1);
+  o.userData.col.scale.y = frac;
+  o.userData.col.position.y = 0.006 + (o.userData.colMax*frac)/2;
+}
+function syncPipette(){
+  var o = OBJ.pipette;
+  o.userData.liq.visible = !!S.pip.liq && S.pip.ml > 0.05;
+  o.userData.liq.scale.y = clamp(S.pip.ml/10, 0.05, 1);
+}
+function syncAll(){ syncCylinder(); syncLacto(); syncThermo(); syncTube('a'); syncTube('b'); syncPipette(); updateStatus(); }
+
+/* ================= actions ================= */
+function doAct(act){
+  if(S.busy || !act) return;
+  var p = act.split(':'), kind = p[0], arg = p[1];
+  if(kind === 'bottle'){
+    if(S.held === 'pipette'){ aspirate(arg); return; }
+    if(S.held === act){ putBack(); return; }
+    if(S.held) putBack();
+    S.held = act; updateHeldBar(); beep(520, 0.06); buzz(10); return;
+  }
+  if(kind === 'lacto' || kind === 'thermo'){
+    var inst = (kind === 'lacto') ? S.cyl.lacto : S.cyl.thermo;
+    if(inst){ beep(700, 0.05); flashLabel(kind); return; }
+    if(S.held === act){ putBack(); return; }
+    if(S.held) putBack();
+    S.held = act; updateHeldBar(); beep(560, 0.06); buzz(10); return;
+  }
+  if(kind === 'pipette'){
+    if(S.held === 'pipette'){ putBack(); return; }
+    if(S.held) putBack();
+    S.held = 'pipette'; updateHeldBar(); beep(600, 0.06); buzz(10); return;
+  }
+  if(kind === 'cylinder'){ onCylinder(); return; }
+  if(kind === 'tube'){ onTube(arg); return; }
+  if(kind === 'burner'){ changeTemp(5); return; }
+  if(kind === 'ice'){ changeTemp(-5); return; }
+}
+function onCylinder(){
+  var h = S.held;
+  if(!h){ flashLabel('cylinder'); return; }
+  if(h === 'bottle:milk'){ pour('milk', 80); return; }
+  if(h === 'bottle:water'){ pour('water', 25); return; }
+  if(h === 'lacto'){ installLacto(); return; }
+  if(h === 'thermo'){ installThermo(); return; }
+  if(h === 'pipette'){ dispenseTo('cylinder'); return; }
+  shakeHeld();
+}
+function onTube(id){
+  if(S.held === 'pipette'){ dispenseTo(id); return; }
+  if(S.held){ shakeHeld(); return; }
+  beep(620, 0.05); flashLabel('tube:' + id);
+}
+function changeTemp(d){
+  var t = clamp(S.cyl.tempC + d, 5, 45);
+  if(t === S.cyl.tempC) return;
+  S.cyl.tempC = t;
+  if(d > 0){
+    var fl = OBJ.burner.userData.flame;
+    fl.visible = true;
+    anim(1.4, function(p){ fl.scale.set(1, 0.6 + 0.7*Math.sin(p*Math.PI), 1); },
+      function(){ fl.visible = false; fl.scale.set(1,1,1); });
+    beep(300, 0.12);
+  } else { beep(420, 0.12); }
+  syncAll(); buzz(12);
+}
+function installLacto(){
+  S.busy = true;
+  var o = OBJ.lacto, from = o.position.clone(), fromQ = o.quaternion.clone();
+  var cx = OBJ.cylinder.position.x, cz = OBJ.cylinder.position.z;
+  S.cyl.lacto = true; S.held = null; updateHeldBar();
+  var targetQ = new T.Quaternion();
+  anim(0.75, function(p){
+    o.position.lerpVectors(from, new T.Vector3(cx, BENCH_Y + 0.30, cz), p);
+    o.quaternion.slerpQuaternions(fromQ, targetQ, p);
+  }, function(){
+    anim(0.85, function(p){
+      var vol = cylVolume();
+      var bottom = BENCH_Y + 0.009;
+      var surface = bottom + mlToH(vol);
+      var lr = cylLR();
+      var f = (lr === null || vol < 12) ? 0.03 : clamp((lr - 16)/30, 0.03, 1);
+      var yEnd = (lr === null || vol < 12) ? bottom : Math.max(bottom + 0.002, surface - o.userData.stemBottom - f*o.userData.stemH);
+      var yStart = BENCH_Y + 0.30;
+      o.position.y = lerp(yStart, yEnd, p);
+      o.position.x = cx; o.position.z = cz;
+    }, function(){ S.busy = false; syncAll(); beep(640, 0.09); buzz(14); });
+  });
+}
+function installThermo(){
+  S.busy = true;
+  var o = OBJ.thermo, from = o.position.clone();
+  S.cyl.thermo = true; S.held = null; updateHeldBar();
+  var end = new T.Vector3(OBJ.cylinder.position.x + 0.006, BENCH_Y + 0.022, OBJ.cylinder.position.z + 0.007);
+  anim(0.8, function(p){
+    o.position.lerpVectors(from, end, p);
+    o.quaternion.slerp(new T.Quaternion(), p);
+  }, function(){ S.busy = false; syncAll(); beep(620, 0.09); buzz(14); });
+}
+function makeStream(liq){
+  var g = new T.CylinderGeometry(0.0021, 0.0016, 1, 8, 1, true);
+  g.translate(0, 0.5, 0);
+  var mat = (liq === 'milk') ? MAT.milk : (liq === 'water' ? MAT.water : (liq === 'fecl3' ? MAT.fecl3 : MAT.acid));
+  var m = new T.Mesh(g, mat);
+  m.castShadow = false; m.userData.liq = liq;
+  scene.add(m);
+  return m;
+}
+function updateStream(m, topY){
+  var sp = new T.Vector3(0, 0.17, 0);
+  var w = OBJ['bottle:' + m.userData.liq].localToWorld(sp.clone());
+  m.position.set(w.x, Math.min(w.y, topY), w.z);
+  m.scale.y = Math.max(0.001, Math.abs(w.y - topY));
+}
+function pour(liq, amount){
+  var act = 'bottle:' + liq, o = OBJ[act];
+  var room = 95 - cylVolume();
+  amount = Math.min(amount, room);
+  if(amount <= 1){ shakeHeld(); return; }
+  S.busy = true;
+  var from = o.position.clone(), fromQ = o.quaternion.clone();
+  var over = new T.Vector3(OBJ.cylinder.position.x + 0.01, BENCH_Y + 0.30, OBJ.cylinder.position.z);
+  var tiltQ = new T.Quaternion().setFromEuler(new T.Euler(0, 0, -2.05));
+  var startVol = cylVolume();
+  anim(0.55, function(p){
+    o.position.lerpVectors(from, over, p);
+    o.quaternion.slerpQuaternions(fromQ, tiltQ, p);
+  }, function(){
+    var st = makeStream(liq);
+    anim(1.35, function(p){
+      var vol = startVol + amount*p;
+      var topY = BENCH_Y + 0.009 + mlToH(vol);
+      syncCylinder(vol);
+      updateStream(st, topY);
+    }, function(){
+      scene.remove(st);
+      if(liq === 'milk') S.cyl.milk += amount; else S.cyl.water += amount;
+      anim(0.55, function(p){
+        o.position.lerpVectors(over, from, p);
+        o.quaternion.slerpQuaternions(tiltQ, fromQ, p);
+      }, function(){
+        o.position.copy(from); o.quaternion.copy(fromQ);
+        S.held = null; S.busy = false; updateHeldBar();
+        syncAll(); beep(380, 0.12); buzz(16);
+      });
+    });
+  });
+}
+function aspirate(liq){
+  var o = OBJ.pipette;
+  S.pip.liq = liq; S.pip.ml = S.pip.set;
+  o.userData.liq.material = (liq === 'milk') ? MAT.milk : (liq === 'water' ? MAT.water : (liq === 'fecl3' ? MAT.fecl3 : MAT.acid));
+  syncPipette(); updateHeldBar(); flashLabel('pipette');
+  beep(560, 0.07); buzz(10);
+}
+function dispenseTo(target){
+  var liq = S.pip.liq, ml = S.pip.ml;
+  if(!liq || ml <= 0.01){ shakeHeld(); return; }
+  var o = OBJ.pipette;
+  S.busy = true;
+  var from = o.position.clone(), fromQ = o.quaternion.clone();
+  var obj = (target === 'cylinder') ? OBJ.cylinder : TUBES[target];
+  var yTop = BENCH_Y + (target === 'cylinder' ? 0.31 : 0.17);
+  var over = new T.Vector3(obj.position.x + (target === 'cylinder' ? 0.004 : 0.005), yTop, obj.position.z + 0.004);
+  var upQ = new T.Quaternion();
+  anim(0.55, function(p){
+    o.position.lerpVectors(from, over, p);
+    o.quaternion.slerpQuaternions(fromQ, upQ, p);
+  }, function(){
+    var st = makeStream(liq);
+    st.scale.y = 0.06;
+    anim(0.9, function(p){
+      st.position.set(over.x, over.y - 0.06 - 0.10*p, over.z);
+      st.scale.y = 0.10 + 0.02*Math.sin(p*Math.PI*4);
+    }, function(){
+      scene.remove(st);
+      S.pip.ml = 0; S.pip.liq = null; syncPipette();
+      addLiquidTo(target, liq, ml);
+      anim(0.45, function(p){
+        o.position.lerpVectors(over, from, p);
+        o.quaternion.slerpQuaternions(upQ, fromQ, p);
+      }, function(){
+        o.position.copy(from); o.quaternion.copy(fromQ);
+        S.busy = false; syncAll(); beep(430, 0.09); buzz(12);
+      });
+    });
+  });
+}
+function addLiquidTo(target, liq, ml){
+  if(target === 'cylinder'){
+    if(liq === 'milk') S.cyl.milk += ml; else if(liq === 'water') S.cyl.water += ml;
+    return;
+  }
+  var t = S.tubes[target];
+  t.order.push(liq);
+  if(liq === 'milk') t.milk += ml;
+  else if(liq === 'water') t.water += ml;
+  else if(liq === 'fecl3') t.fecl3 += ml;
+  else t.acid += ml;
+  evaluateTube(target, t);
+}
+function evaluateTube(id, t){
+  var iM = t.order.indexOf('milk'), iF = t.order.indexOf('fecl3'), iA = t.order.indexOf('acid');
+  t.valid = (t.milk > 0 && t.fecl3 > 0 && t.acid > 0 && iM >= 0 && iF > iM && iA > iF);
+  t.curdled = (t.acid > 0 && (iF < 0 || iA < iF) && t.milk > 0);
+  if(t.valid && id === S.posTube){
+    anim(1.4, function(p){ t.ring = 0.9*p; syncTube(id); }, function(){ buzz(30); beep(760, 0.14); });
+  } else {
+    t.ring = 0;
+    syncTube(id);
+  }
+}
+
+/* ================= HUD ================= */
+function updateStatus(){
+  var bits = [];
+  if(S.held) bits.push('في إيدك: ' + ACTNAME[S.held]);
+  var v = cylVolume();
+  if(v <= 0.5) bits.push('الأسطوانة فاضية');
+  else {
+    var s = 'الأسطوانة: ';
+    if(S.cyl.milk > 0.5) s += fa(S.cyl.milk, 0) + ' مل لبن';
+    if(S.cyl.water > 0.5) s += (S.cyl.milk > 0.5 ? ' + ' : '') + fa(S.cyl.water, 0) + ' مل مية';
+    s += ' · ' + fa(S.cyl.tempC, 0) + '°م';
+    if(S.cyl.lacto) s += ' · اللاكتوميتر جوه';
+    if(S.cyl.thermo) s += ' · الترمومتر جوه';
+    bits.push(s);
+  }
+  ['a','b'].forEach(function(id){
+    var t = S.tubes[id], tot = tubeTotal(t);
+    if(tot > 0.05) bits.push('أنبوبة ' + tubeName(id) + ': ' + fa(tot, 1) + ' مل');
+  });
+  $('status').textContent = bits.join(' · ');
+}
+function updateHeldBar(){
+  var bar = $('held');
+  if(!S.held){ bar.classList.add('hide'); return; }
+  bar.classList.remove('hide');
+  $('heldname').textContent = ACTNAME[S.held] || '';
+  if(S.held === 'pipette'){
+    $('pipctl').classList.remove('hide');
+    $('pipml').textContent = S.pip.ml > 0.01 ? (fa(S.pip.ml,1) + ' مل ' + LIQNAME[S.pip.liq]) : (fa(S.pip.set,1) + ' مل');
+  } else $('pipctl').classList.add('hide');
+}
+function updateStatusHeld(){ updateStatus(); updateHeldBar(); }
+
+/* ---- floating labels ---- */
+var LB = {};
+['cyl','a','b','flash'].forEach(function(k){
+  var d = document.createElement('div');
+  d.className = 'lab'; d.style.display = 'none';
+  $('labels').appendChild(d); LB[k] = d;
+});
+var flashUntil = 0;
+function flashLabel(act){
+  var el = LB.flash, txt = '';
+  if(act === 'lacto'){
+    var lr = cylLR();
+    txt = (lr === null || cylVolume() < 12) ? 'القراءة: —' : 'القراءة: ' + fa(lr, 2);
+  } else if(act === 'thermo') txt = 'الحرارة: ' + fa(S.cyl.tempC, 0) + '°م';
+  else if(act === 'pipette') txt = S.pip.ml > 0.01 ? (fa(S.pip.ml,1) + ' مل ' + LIQNAME[S.pip.liq]) : 'البيبيت فاضي';
+  else if(act.indexOf('tube:') === 0){
+    var id = act.split(':')[1], t = S.tubes[id];
+    txt = 'أنبوبة ' + tubeName(id) + ': ' + fa(tubeTotal(t),1) + ' مل';
+  } else txt = ACTNAME[act] || '';
+  el.textContent = txt;
+  el._act = act;
+  el.style.display = 'block';
+  flashUntil = performance.now() + 2400;
+}
+function projPoint(v){
+  var p = v.clone().project(camera);
+  return {x:(p.x*0.5+0.5)*W, y:(-p.y*0.5+0.5)*H, ok:(p.z < 1)};
+}
+function placeLabel(el, world, dy){
+  var p = projPoint(world.clone().add(new T.Vector3(0, dy||0, 0)));
+  if(!p.ok){ el.style.display = 'none'; return; }
+  el.style.display = 'block';
+  el.style.left = p.x.toFixed(1) + 'px';
+  el.style.top = p.y.toFixed(1) + 'px';
+}
+function updateLabels(){
+  var cylTop = new T.Vector3(OBJ.cylinder.position.x, BENCH_Y + 0.255, OBJ.cylinder.position.z);
+  if(S.cyl.lacto || S.cyl.thermo){
+    var lr = cylLR(), txt = '';
+    if(S.cyl.lacto) txt = (lr === null || cylVolume() < 12) ? 'القراءة: —' : ('القراءة <b>' + fa(lr,2) + '</b>');
+    if(S.cyl.thermo) txt += (txt ? ' · ' : '') + fa(S.cyl.tempC,0) + '°م';
+    LB.cyl.innerHTML = txt;
+    placeLabel(LB.cyl, cylTop, 0.055);
+  } else LB.cyl.style.display = 'none';
+
+  ['a','b'].forEach(function(id){
+    var t = S.tubes[id], el = LB[id], tot = tubeTotal(t);
+    if(tot > 0.05){
+      el.innerHTML = fa(tot,1) + ' مل';
+      placeLabel(el, new T.Vector3(TUBES[id].position.x, BENCH_Y + 0.13, TUBES[id].position.z), 0);
+    } else el.style.display = 'none';
+  });
+
+  if(flashUntil > performance.now() && LB.flash._act){
+    var a = LB.flash._act;
+    var o = OBJ[a];
+    if(o){
+      var b = new T.Box3().setFromObject(o), c = b.getCenter(new T.Vector3());
+      placeLabel(LB.flash, c, b.max.y - c.y + 0.03);
+    }
+  } else LB.flash.style.display = 'none';
+}
+
+/* ================= input ================= */
+var pointers = {}, dragInfo = null, pinchStart = 0, tapInfo = null;
+function pcount(){ return Object.keys(pointers).length; }
+function pdist(){
+  var k = Object.keys(pointers);
+  if(k.length < 2) return 0;
+  var a = pointers[k[0]], b = pointers[k[1]];
+  return Math.hypot(a.x-b.x, a.y-b.y);
+}
+cv.addEventListener('pointerdown', function(e){
+  try{ cv.setPointerCapture(e.pointerId); }catch(err){}
+  pointers[e.pointerId] = {x:e.clientX, y:e.clientY};
+  if(pcount() === 1){
+    dragInfo = {x:e.clientX, y:e.clientY, yaw:rig.yaw, pitch:rig.pitch, moved:0};
+    tapInfo = {x:e.clientX, y:e.clientY, t:Date.now()};
+  } else if(pcount() === 2){ pinchStart = pdist() || 1; dragInfo = null; tapInfo = null; }
+});
+cv.addEventListener('pointermove', function(e){
+  if(!pointers[e.pointerId]) return;
+  pointers[e.pointerId] = {x:e.clientX, y:e.clientY};
+  if(pcount() >= 2){
+    var d = pdist();
+    if(pinchStart > 0 && d > 0){ rig.dist = clamp(rig.dist * (pinchStart/d), 1.25, 4.4); }
+    pinchStart = d;
+    return;
+  }
+  if(dragInfo){
+    var dx = e.clientX - dragInfo.x, dy = e.clientY - dragInfo.y;
+    dragInfo.moved = Math.max(dragInfo.moved, Math.hypot(dx, dy));
+    rig.yaw = clamp(dragInfo.yaw + dx*0.006, -0.95, 0.95);
+    rig.pitch = clamp(dragInfo.pitch + dy*0.0045, 0.16, 1.15);
+  }
+});
+function endPointer(e){
+  var was = pointers[e.pointerId];
+  delete pointers[e.pointerId];
+  if(pcount() === 0){
+    if(dragInfo && dragInfo.moved < 9 && tapInfo && (Date.now()-tapInfo.t) < 700){
+      onTap(tapInfo.x, tapInfo.y);
+    }
+    dragInfo = null; tapInfo = null; pinchStart = 0;
+  } else if(pcount() === 1){ pinchStart = 0; dragInfo = null; tapInfo = null; }
+}
+cv.addEventListener('pointerup', endPointer);
+cv.addEventListener('pointercancel', endPointer);
+
+var raycaster = new T.Raycaster();
+function onTap(cx, cy){
+  var rect = cv.getBoundingClientRect();
+  var nx = ((cx - rect.left)/rect.width)*2 - 1;
+  var ny = -((cy - rect.top)/rect.height)*2 + 1;
+  raycaster.setFromCamera(new T.Vector2(nx, ny), camera);
+  var hits = raycaster.intersectObjects(pickables, false);
+  var acts = [];
+  for(var i=0;i<hits.length;i++){
+    var a = hits[i].object.userData.act;
+    if(!a || a === S.held) continue;
+    if(acts.indexOf(a) < 0) acts.push(a);
+  }
+  if(!acts.length){ if(S.held) putBack(); return; }
+  var chosen = acts[0];
+  if(S.held){
+    var pref = acts.filter(function(a){ return /^(cylinder|tube:|bottle:|burner|ice)/.test(a); });
+    if(pref.length) chosen = pref[0];
+  }
+  doAct(chosen);
+}
+
+/* ================= wash / new sample ================= */
+function washAll(){
+  S.cyl.milk = 0; S.cyl.water = 0;
+  S.tubes.a = emptyTube(); S.tubes.b = emptyTube();
+  S.pip.ml = 0; S.pip.liq = null;
+  if(S.cyl.lacto){ S.cyl.lacto = false; putBack('lacto'); }
+  if(S.cyl.thermo){ S.cyl.thermo = false; putBack('thermo'); }
+  if(S.held){ putBack(); }
+  S.verdict = null;
+  syncAll();
+  beep(320, 0.1); buzz(14);
+}
+function newSample(){
+  S.sample = newSample();
+  S.posTube = Math.random() < 0.5 ? 'a' : 'b';
+  S.cyl.tempC = S.sample.tempC;
+  washAll();
+  beep(700, 0.12);
+}
+
+/* ================= verdict sheet ================= */
+function showSheet(){
+  var h = '<h2>ورقة النتيجة</h2>';
+  h += '<h3>١ · اللاكتوميتر — كثافة اللبن</h3>';
+  var v = cylVolume();
+  if(v < 12 || !S.cyl.lacto){
+    h += '<div class="res bad">مفيش قراءة. الجهاز لازم يطفو في لبن جوه الأسطوانة.</div>';
+  } else {
+    var lr = cylLR(), F = cToF(S.cyl.tempC);
+    h += '<div class="row"><span class="k">الأسطوانة:</span> ' + fa(v,0) + ' مل · ' +
+         fa(S.cyl.tempC,0) + '°م (' + fa(F,0) + '°ف)</div>';
+    h += '<div class="row"><span class="k">القراءة على الجهاز (LR):</span> <b>' + fa(lr,2) + '</b></div>';
+    h += '<div class="in"><input id="in-clr" inputmode="decimal" placeholder="CLR"><input id="in-sg" inputmode="decimal" placeholder="الكثافة ١.٠٣٢"></div>';
+    h += '<div class="in"><button id="btn-corr">صحّح</button></div>';
+    h += '<div class="fb" id="fb-corr">التصحيح: CLR = LR + (ف − ٦٠) × ٠.١ · الكثافة = CLR ÷ ١٠٠٠ + ١</div>';
+  }
+  h += '<h3>٢ · اختبار الفورمالين (هيبنر)</h3>';
+  ['a','b'].forEach(function(id){
+    var t = S.tubes[id], tot = tubeTotal(t);
+    if(tot < 0.05){
+      h += '<div class="res">أنبوبة ' + tubeName(id) + ': فاضية — مفيش نتيجة.</div>';
+      return;
+    }
+    var vols = 'لبن ' + fa(t.milk,1) + ' · مية ' + fa(t.water,1) + ' · FeCl₃ ' + fa(t.fecl3,1) + ' · حمض ' + fa(t.acid,1) + ' مل';
+    var cls, res;
+    if(!t.valid){ cls = 'bad'; res = 'مفيش نتيجة موثوقة — الخطوات مش بالترتيب الصح'; }
+    else if(id === S.posTube){ cls = 'pos'; res = 'حلقة بنفسجية ← فيه فورمالين'; }
+    else { cls = 'neg'; res = 'مفيش حلقة ← سليمة'; }
+    h += '<div class="res ' + cls + '"><b>أنبوبة ' + tubeName(id) + '</b><br>' + vols + '<br>' + res + '</div>';
+  });
+  var both = S.tubes.a.valid && S.tubes.b.valid && tubeTotal(S.tubes.a) > 0 && tubeTotal(S.tubes.b) > 0;
+  if(both) h += '<div class="row"><b>الخلاصة:</b> العينة اللي فيها فورمالين هي أنبوبة ' + tubeName(S.posTube) + '.</div>';
+  h += '<button class="close" id="btn-close">قفل</button>';
+  $('sheetin').innerHTML = h;
+  $('sheet').classList.remove('hide');
+  $('btn-close').addEventListener('click', function(){ $('sheet').classList.add('hide'); });
+  var bc = $('btn-corr');
+  if(bc) bc.addEventListener('click', gradeCorrection);
+  buzz(20); beep(820, 0.1);
+}
+function gradeCorrection(){
+  var clrAns = parseNum($('in-clr').value), sgAns = parseNum($('in-sg').value);
+  var fb = $('fb-corr');
+  if(clrAns === null || sgAns === null){
+    fb.className = 'fb bad';
+    fb.textContent = 'اكتب رقمين في الخانتين الأول (CLR والكثافة).';
+    return;
+  }
+  var trueClr = cylClr(), trueSg = cylSg();
+  var okC = Math.abs(clrAns - trueClr) <= 0.06;
+  var okS = Math.abs(sgAns - trueSg) <= 0.0006;
+  var line = 'الصح: CLR = ' + fa(trueClr,2) + ' · الكثافة = ' + fmt(trueSg,4);
+  if(okC && okS){
+    var it = interpret(trueSg, S.sample.type);
+    fb.className = 'fb ok';
+    fb.innerHTML = 'صح ✓ — ' + line + '<br>' + it.text;
+    beep(900, 0.12); buzz(24);
+  } else if(okC){
+    fb.className = 'fb bad';
+    fb.innerHTML = 'الـ CLR صح ✓ بس الكثافة غلط. الكثافة = CLR ÷ ١٠٠٠ + ١.<br>' + line;
+  } else if(okS){
+    fb.className = 'fb bad';
+    fb.innerHTML = 'الكثافة صح ✓ بس الـ CLR غلط. راجع تصحيح الحرارة.<br>' + line;
+  } else {
+    fb.className = 'fb bad';
+    fb.innerHTML = 'التصحيح: CLR = LR + (ف − ٦٠) × ٠.١<br>' + line;
+  }
+}
+
+/* ================= buttons ================= */
+$('b-result').addEventListener('click', showSheet);
+$('b-wash').addEventListener('click', function(){ washAll(); });
+$('b-new').addEventListener('click', function(){ newSample(); });
+$('b-sound').addEventListener('click', function(){
+  S.sound = !S.sound;
+  $('b-sound').textContent = S.sound ? '🔊' : '🔇';
+  if(S.sound) beep(700, 0.08);
+});
+$('heldback').addEventListener('click', function(){ putBack(); });
+$('pipminus').addEventListener('click', function(){
+  S.pip.set = clamp(rnd(S.pip.set - 0.5, 1), 0.5, 10);
+  if(S.pip.ml > 0) S.pip.ml = S.pip.set;
+  syncPipette(); updateHeldBar();
+});
+$('pipplus').addEventListener('click', function(){
+  S.pip.set = clamp(rnd(S.pip.set + 0.5, 1), 0.5, 10);
+  if(S.pip.ml > 0) S.pip.ml = S.pip.set;
+  syncPipette(); updateHeldBar();
+});
+
+/* ================= loop ================= */
+var lastT = 0, fpsAcc = 0, fpsN = 0, fps = 60, frames = 0;
+function updateCam(){
+  var sp = Math.sin(rig.pitch), cp = Math.cos(rig.pitch);
+  camera.position.set(
+    rig.target.x + Math.sin(rig.yaw)*cp*rig.dist,
+    rig.target.y + sp*rig.dist,
+    rig.target.z + Math.cos(rig.yaw)*cp*rig.dist
+  );
+  camera.lookAt(rig.target);
+}
+function frame(t){
+  var dt = lastT ? Math.min(0.06, (t-lastT)/1000) : 0.016;
+  lastT = t;
+  updTweens(dt);
+  updReturning(dt);
+  updateCam();
+  updateHeld(dt);
+  updateLabels();
+  renderer.render(scene, camera);
+  frames++;
+  fpsAcc += dt; fpsN++;
+  if(fpsAcc > 0.6){ fps = fpsN/fpsAcc; fpsAcc = 0; fpsN = 0; }
+  requestAnimationFrame(frame);
+}
+
+/* ================= init ================= */
+function init(){
+  buildRoom();
+  buildBench();
+  buildItems();
+  resize();
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', function(){ setTimeout(resize, 250); });
+  S.cyl.tempC = S.sample.tempC;
+  syncAll();
+  updateHeldBar();
+  updateCam();
+  renderer.render(scene, camera);
+  $('load').classList.add('hide');
+  requestAnimationFrame(frame);
+  setTimeout(function(){
+    var h = $('hint');
+    h.style.opacity = '0';
+    setTimeout(function(){ h.style.display = 'none'; }, 700);
+  }, 6500);
+
+  /* debug / test hook */
+  window.__lab = {
+    acts: function(){ return Object.keys(OBJ); },
+    state: function(){
+      return {cyl:{milk:S.cyl.milk, water:S.cyl.water, tempC:S.cyl.tempC, lacto:S.cyl.lacto, thermo:S.cyl.thermo},
+        tubes:JSON.parse(JSON.stringify(S.tubes)), held:S.held, pip:{set:S.pip.set, ml:S.pip.ml, liq:S.pip.liq},
+        sample:S.sample, posTube:S.posTube, busy:S.busy, fps:rnd(fps,1),
+        lr:cylLR(), clr:cylClr(), sg:cylSg()};
+    },
+    screenOf: function(act){
+      var o = OBJ[act]; if(!o) return null;
+      var b = new T.Box3().setFromObject(o), c = b.getCenter(new T.Vector3());
+      var p = projPoint(c);
+      return {x:Math.round(p.x), y:Math.round(p.y), ok:p.ok};
+    },
+    tapAt: function(x,y){ onTap(x,y); },
+    do: function(act){ doAct(act); },
+    rig: rig
+  };
+}
+init();
+})();
+</script>
+</body>
+</html>
