@@ -322,32 +322,86 @@ function reqLib(){
   try{ return JSON.parse(localStorage.getItem('lab_requests') || '[]'); }catch(e){ return []; }
 }
 function saveReq(a){ try{ localStorage.setItem('lab_requests', JSON.stringify(a)); }catch(e){} }
+/* ---------- مسار إرسال الطلبات: بيتبعت لوحده ---------- */
+var REQ_EP = 'https://formsubmit.co/26aa56fe8575a6fc605ad85e019a5776';
+function userName(){
+  var n = '';
+  try{ n = localStorage.getItem('lab_user_name') || ''; }catch(e){}
+  return n || 'Demas';
+}
+function setUserName(n){ try{ localStorage.setItem('lab_user_name', String(n || '').slice(0, 40)); }catch(e){} }
+function reqPending(){ return reqLib().filter(function(r){ return !r.sent; }); }
 function updateReqBadge(){
-  var n = reqLib().length, el = $('b-reqs');
+  var n = reqPending().length, el = $('b-reqs');
   if(!el) return;
   el.innerHTML = 'طلباتي' + (n ? '<b>' + fa(n, 0) + '</b>' : '');
 }
+function queueRequest(name, exp){
+  var rq = reqLib();
+  var hit = rq.filter(function(x){ return norm(x.q) === norm(name); })[0];
+  if(hit){ if(!hit.sent){ hit.exp = exp || hit.exp; } }
+  else { rq.push({q:name, exp:exp || '', at:Date.now(), sent:false, tries:0}); }
+  saveReq(rq); updateReqBadge();
+  return flushRequests();
+}
+function flushRequests(){
+  var rq = reqLib();
+  var todo = rq.filter(function(r){ return !r.sent; });
+  if(!todo.length) return Promise.resolve({sent:0, pending:0});
+  var jobs = todo.map(function(r){
+    var fd = new FormData();
+    fd.append('name', userName());
+    fd.append('item', r.q);
+    fd.append('experiment', r.exp || '');
+    fd.append('_subject', 'طلب معمل الألبان — ' + r.q);
+    fd.append('_template', 'table');
+    fd.append('_captcha', 'false');
+    return fetch(REQ_EP, {method:'POST', mode:'no-cors', body:fd})
+      .then(function(){ r.sent = true; r.sentAt = Date.now(); r.tries = (r.tries || 0) + 1; })
+      .catch(function(){ r.tries = (r.tries || 0) + 1; });
+  });
+  return Promise.all(jobs).then(function(){
+    var cur = reqLib();
+    rq.forEach(function(r){
+      var c = cur.filter(function(x){ return norm(x.q) === norm(r.q); })[0];
+      if(c){ c.sent = r.sent; c.sentAt = r.sentAt; c.tries = r.tries; }
+    });
+    saveReq(cur); updateReqBadge();
+    return {sent: rq.filter(function(r){ return r.sent; }).length, pending: reqPending().length};
+  });
+}
 function reqText(){
   var rq = reqLib();
-  var lines = rq.map(function(r, i){ return (i+1) + '. ' + r.q; });
-  return 'طلبات مواد وأدوات من معمل الألبان (عايزها تتضاف):\n' + lines.join('\n');
+  var lines = rq.map(function(r, i){ return (i+1) + '. ' + r.q + (r.exp ? ' (' + r.exp + ')' : ''); });
+  return 'طلبات مواد وأدوات من معمل الألبان:\n' + lines.join('\n');
 }
 function showRequests(){
-  var rq = reqLib();
+  var rq = reqLib(), pend = reqPending().length;
   var h = '<h2>طلباتي</h2>';
+  h += '<div class="reqnote">الطلبات بتروح لـ Instinct لوحدها — دوسة واحدة. لو النت قطع بتتحفظ هنا وتبعت لوحدها أول ما يرجع.</div>';
+  h += '<div class="reqname" style="display:flex;gap:8px;align-items:center;margin:8px 0 10px">' +
+       '<span style="opacity:.8;font-size:13px">اسمك</span>' +
+       '<input id="req-name" value="' + userName().replace(/"/g,'&quot;') + '" ' +
+       'style="flex:1;padding:9px 10px;border-radius:10px;border:1px solid #35506a;background:#0d1a26;color:#e7f1f8;font:inherit">' +
+       '</div>';
   if(!rq.length){
-    h += '<div class="reqnote">مفيش طلبات لسه. من البحث، لما تدوس «مش لاقيها» الاسم بيتسجل هنا.</div>';
+    h += '<div class="reqnote">مفيش طلبات لسه. من البحث، لما تدوس «مش لاقيها» الاسم بيتبعت على طول.</div>';
   } else {
-    h += '<div class="reqnote">الأسماء دي محفوظة على الجهاز. دوس «ابعت لـ Instinct» وهيتبعتلك نص جاهز تبعته في الشات عشان يتضاف بخواصه الصح من الملف.</div>';
     rq.forEach(function(r, i){
-      h += '<div class="reqrow"><span class="rn">' + r.q + '</span>' +
+      var st = r.sent ? '<span class="reqok">اتبعت ✓</span>'
+                      : '<span class="reqwait">مستني النت</span>';
+      h += '<div class="reqrow"><span class="rn">' + r.q + '</span>' + st +
         '<button data-delreq="' + i + '">امسح</button></div>';
     });
-    h += '<button class="reqsend" id="reqshare">ابعت لـ Instinct</button>';
+    if(pend) h += '<button class="reqsend" id="reqretry">ابعت اللي مستني (' + fa(pend, 0) + ')</button>';
   }
   h += '<button class="close" id="btn-close">اقفل</button>';
   openSheet(h);
-  if($('reqshare')) $('reqshare').addEventListener('click', shareRequests);
+  var nm = $('req-name');
+  if(nm) nm.addEventListener('change', function(){ setUserName(this.value.trim()); });
+  if($('reqretry')) $('reqretry').addEventListener('click', function(){
+    flushRequests().then(function(){ showRequests(); hintMsg('اتبعت اللي كان مستني — تمام.'); });
+  });
   Array.prototype.forEach.call(document.querySelectorAll('[data-delreq]'), function(b){
     b.addEventListener('click', function(){
       var idx = parseInt(b.getAttribute('data-delreq'), 10);
@@ -356,36 +410,7 @@ function showRequests(){
     });
   });
 }
-function shareRequests(){
-  var txt = reqText();
-  var done = function(msg){ hintMsg(msg); beep(760, 0.09); };
-  if(navigator.share){
-    navigator.share({title:'طلبات معمل الألبان', text:txt}).then(function(){ done('اتبعت — تمام.'); })
-      .catch(function(){
-        copyReq(txt, done);
-      });
-    return;
-  }
-  copyReq(txt, done);
-}
-function copyReq(txt, done){
-  try{
-    if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(txt).then(function(){ done('اتنسخ النص — ابعتهولي في الشات هنا.'); },
-        function(){ fallbackCopy(txt, done); });
-      return;
-    }
-  }catch(e){}
-  fallbackCopy(txt, done);
-}
-function fallbackCopy(txt, done){
-  var ta = document.createElement('textarea');
-  ta.value = txt; ta.style.position = 'fixed'; ta.style.left = '-9999px';
-  document.body.appendChild(ta); ta.select();
-  try{ document.execCommand('copy'); done('اتنسخ النص — ابعتهولي في الشات هنا.'); }
-  catch(e){ done('انسخ الأسماء من القايمة وابعتها في الشات.'); }
-  document.body.removeChild(ta);
-}
+window.addEventListener('online', function(){ flushRequests(); });
 function registerUserMats(){
   userLib().forEach(function(u){
     if(!MAT[u.id]){ MAT[u.id] = {id:u.id, name:u.name, color:u.color || '#dfe8ee', cap:'#8a9aa5',
@@ -793,10 +818,12 @@ function searchRender(q){
   Array.prototype.forEach.call(box.querySelectorAll('[data-req]'), function(b){
     b.addEventListener('click', function(){
       var name = b.getAttribute('data-req');
-      var rq = reqLib();
-      if(!rq.some(function(x){ return norm(x.q) === norm(name); })) rq.push({q:name, at:Date.now()});
-      saveReq(rq); updateReqBadge(); beep(640, 0.08);
-      hintMsg('سجلت طلب «' + name + '» — دوس «طلباتي» فوق وابعتهم لـ Instinct.');
+      var exp = (S.recipe && S.recipe.name) ? S.recipe.name : 'بحث';
+      beep(640, 0.08); buzz(15);
+      queueRequest(name, exp).then(function(res){
+        if(res && res.pending) hintMsg('«' + name + '» اتحفظ — هيوصل أول ما النت يرجع.');
+        else hintMsg('اتبعت «' + name + '» لـ Instinct — تمام.');
+      });
     });
   });
 }
@@ -953,6 +980,8 @@ $('pplus').addEventListener('click', function(){ S.ml = clamp(rnd(S.ml + 0.5, 1)
 S.sample = newSample();
 if(RECIPES.length) applyRecipe(RECIPES[0]);
 renderCatalog();
+updateReqBadge();
+setTimeout(function(){ try{ flushRequests(); }catch(e){} }, 1500);
 if(!TESTMODE){
   var hsh = (location.hash || '').replace('#','');
   var hr = hsh ? RECIPES.filter(function(x){ return x.id === hsh; })[0] : null;
@@ -991,7 +1020,7 @@ if(/[?&]test=/.test(location.search)){
       else if(k === 'q'){ $('q').value = v; searchRender(v); pre.textContent += 'QRES ' + ($('qres').innerText || '').replace(/\n/g,' | ').slice(0, 400) + '\n'; }
       else if(k === 'add'){ var ab = document.querySelector('[data-add="' + v + '"]'); if(ab) ab.click(); pre.textContent += 'ADD ' + v + '\n'; }
       else if(k === 'reqs'){ showRequests(); }
-      else if(k === 'share'){ shareRequests(); }
+      else if(k === 'flush'){ flushRequests().then(function(r){ pre.textContent += 'FLUSH ' + JSON.stringify(r) + '\n'; }); }
       else if(k === 'req'){ var rb = document.querySelector('[data-req="' + v + '"]'); if(rb) rb.click(); pre.textContent += 'REQ ' + v + '\n'; }
       else if(k === 'load') window.__lab.load(v);
       else if(k === 'ml') window.__lab.setml(parseFloat(v));
