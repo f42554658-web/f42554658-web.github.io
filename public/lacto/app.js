@@ -818,7 +818,8 @@ function searchRender(q){
   Array.prototype.forEach.call(box.querySelectorAll('[data-req]'), function(b){
     b.addEventListener('click', function(){
       var name = b.getAttribute('data-req');
-      var exp = (S.recipe && S.recipe.name) ? S.recipe.name : 'بحث';
+      var onBench = $('bench') && !$('bench').classList.contains('hide');
+      var exp = (onBench && S.recipe && S.recipe.name) ? S.recipe.name : 'بحث';
       beep(640, 0.08); buzz(15);
       queueRequest(name, exp).then(function(res){
         if(res && res.pending) hintMsg('«' + name + '» اتحفظ — هيوصل أول ما النت يرجع.');
