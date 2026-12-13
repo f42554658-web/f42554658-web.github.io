@@ -31,9 +31,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d151d;color:#eef3f7;
 #bar button:active{background:#22384a}
 #bar #b-result{background:#1b4a6b;border-color:#2f6f9c;color:#dff0ff}
 #bar #b-sound{flex:0 0 46px;font-size:16px}
-#back2d{position:absolute;left:10px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:7;
-  display:inline-flex;align-items:center;min-height:32px;padding:0 11px;border-radius:9px;
-  background:#16242f;border:1px solid #33506a;color:#cfe6f7;text-decoration:none;font-size:12px;font-weight:800}
+#back2d{display:inline-flex;align-items:center;min-height:30px;padding:0 11px;border-radius:9px;
+  background:#16242f;border:1px solid #33506a;color:#cfe6f7;text-decoration:none;font-size:12px;
+  font-weight:800;margin-bottom:5px}
 #held{position:fixed;right:10px;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 66px);z-index:6;
   display:flex;align-items:center;gap:8px;background:#101c26ee;border:1px solid #2b4659;border-radius:14px;
   padding:7px 10px}
@@ -81,9 +81,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d151d;color:#eef3f7;
 <canvas id="c"></canvas>
 <div id="labels"></div>
 <header id="top">
+  <a id="back2d" href="../">↩ المعمل 2D</a>
   <div id="t1">المعمل الافتراضي — 3D</div>
   <div id="status">…</div>
-  <a id="back2d" href="../">↩ المعمل 2D</a>
 </header>
 <div id="hint">اسحب بإصبعك تلف وتشوف المعمل<br>دوس على أي أداة تشيلها في إيدك</div>
 <div id="held" class="hide">
@@ -615,8 +615,11 @@ function makeTube(){
   var men = new T.Mesh(new T.CircleGeometry(r*0.86, 18),
     new T.MeshPhongMaterial({color:0xffffff, side:T.DoubleSide, shininess:40}));
   men.rotation.x = -Math.PI/2; men.visible = false; g.add(men);
+  var foam = new T.Mesh(new T.CylinderGeometry(r*0.86, r*0.86, 0.004, 18),
+    new T.MeshPhongMaterial({color:0xffffff, transparent:true, opacity:0, shininess:30}));
+  foam.visible = false; g.add(foam);
   g.userData.acid = acid; g.userData.milk = milk; g.userData.ring = ring;
-  g.userData.men = men; g.userData.r = r;
+  g.userData.men = men; g.userData.foam = foam; g.userData.r = r;
   return g;
 }
 function makeRack(){
@@ -800,7 +803,7 @@ var HOLD_OFF = {
   pipette:{x:0.16,y:-0.11,z:-0.40},
   'tube:a':{x:0.0,y:-0.025,z:-0.40}, 'tube:b':{x:0.0,y:-0.025,z:-0.40}
 };
-var _hp = new T.Vector3(), _hq = new T.Quaternion(), _he = new T.Euler();
+var _hp = new T.Vector3(), _hq = new T.Quaternion(), _he = new T.Euler(), _whiteC = new T.Color(0xffffff);
 function heldTubeId(){
   return (S.held && S.held.indexOf('tube:') === 0) ? S.held.slice(5) : null;
 }
@@ -867,6 +870,7 @@ function mixHeld(){
   var v = S.tubes[id];
   if(vTotal(v) <= 0.05){ beep(220, 0.08); return false; }
   v.mixed = true; v.shakes = (v.shakes || 0) + 1;
+  v.slosh = 1; v.foam = 1;
   S.holdShake = 0.45;
   beep(210, 0.09); buzz(20);
   syncTube(id); updateStatus();
@@ -923,15 +927,12 @@ function syncTube(id){
   var acidH = clamp(acidMl*perMl, 0, 0.088);
   var restH = clamp(restMl*perMl, 0, 0.088 - acidH);
   u.acid.visible = acidMl > 0.02;
-  u.acid.scale.y = Math.max(0.0005, acidH/0.09);
-  u.acid.position.y = u.r;
   u.milk.visible = restMl > 0.02;
-  u.milk.scale.y = Math.max(0.0005, restH/0.09);
-  u.milk.position.y = u.r + acidH;
+  u.tAcid = acidH; u.tRest = restH;
+  if(u.acid.scale.y < 0.0015) u.acid.scale.y = Math.max(0.0005, acidH/0.09);
+  if(u.milk.scale.y < 0.0015) u.milk.scale.y = Math.max(0.0005, restH/0.09);
   u.milk.material.color.copy(tubeColor(v));
-  u.men.visible = restMl > 0.02;
-  u.men.position.y = u.r + acidH + restH;
-  u.men.material.color.copy(tubeColor(v)).lerp(new T.Color(0xffffff), 0.35);
+  u.men.material.color.copy(tubeColor(v)).lerp(_whiteC, 0.35);
   u.ring.visible = v.ring > 0.01;
   u.ring.position.y = u.r + acidH;
   u.ring.material.opacity = v.ring;
@@ -1315,6 +1316,38 @@ function evaluateVessel(id){
     } else if(!valid){ v.ring = 0; }
   }
   syncTube(id);
+}
+function smoothTubes(dt){
+  var now = performance.now()*0.001;
+  ['a','b'].forEach(function(id){
+    var o = TUBES[id]; if(!o || !o.visible) return;
+    var u = o.userData, v = S.tubes[id];
+    var k = 1 - Math.exp(-dt*9);
+    var aT = (u.tAcid || 0)/0.09, rT = (u.tRest || 0)/0.09;
+    u.acid.scale.y += (aT - u.acid.scale.y)*k;
+    u.milk.scale.y += (rT - u.milk.scale.y)*k;
+    var acidH = u.acid.scale.y*0.09, restH = u.milk.scale.y*0.09;
+    u.acid.position.y = u.r;
+    u.milk.position.y = u.r + acidH;
+    if(v.slosh > 0.001){
+      var wob = Math.sin(now*13)*v.slosh;
+      u.milk.position.x = wob*0.0035;
+      u.men.position.x = wob*0.0035;
+      u.men.rotation.z = wob*0.35;
+      u.foam.visible = v.foam > 0.02;
+      u.foam.material.opacity = Math.min(0.55, v.foam*0.7);
+      u.foam.position.set(wob*0.0035, u.r + acidH + restH, 0);
+      u.foam.scale.y = 1 + v.foam*0.8;
+    } else {
+      u.milk.position.x = 0; u.men.position.x = 0; u.men.rotation.z = 0;
+      if(u.foam.visible && v.foam <= 0.02) u.foam.visible = false;
+      if(u.foam.visible){ u.foam.material.opacity = Math.min(0.55, v.foam*0.7); u.foam.position.y = u.r + acidH + restH; }
+    }
+    u.men.visible = vTotal(v) > 0.02;
+    u.men.position.y = u.r + acidH + restH;
+    if(v.slosh > 0) v.slosh = Math.max(0, v.slosh - dt*1.7);
+    if(v.foam > 0) v.foam = Math.max(0, v.foam - dt*0.75);
+  });
 }
 function tickVessels(dt){
   var r = S.recipe;
@@ -1836,6 +1869,7 @@ function frame(t){
   updReturning(dt);
   updateCam();
   updateHeld(dt);
+  smoothTubes(dt);
   tickVessels(dt);
   updateLabels();
   for(var bi=0; bi<blobs.length; bi++){
@@ -1877,6 +1911,7 @@ function init(){
         tubes:JSON.parse(JSON.stringify(S.tubes)), held:S.held,
         holdZoom:rnd(S.holdZoom,2), holdRot:{x:rnd(S.holdRot.x,2), y:rnd(S.holdRot.y,2)}, pip:{set:S.pip.set, ml:S.pip.ml, liq:S.pip.liq},
         sample:S.sample, posTube:S.posTube, busy:S.busy, fps:rnd(fps,1), frames:frames,
+        calls:renderer.info.render.calls, tris:renderer.info.render.triangles,
         lr:cylLR(), clr:cylClr(), sg:cylSg(),
         rig:{yaw:rnd(rig.yaw,3), pitch:rnd(rig.pitch,3), dist:rnd(rig.dist,3), tx:rnd(rig.target.x,3)},
         vis:Object.keys(OBJ).filter(function(k){ return OBJ[k].visible; }),
@@ -1916,7 +1951,7 @@ function init(){
       else if(k === 'wait'){
         var n = Math.round(+v/16);
         for(var fi=0; fi<n; fi++){
-          updTweens(0.016); updReturning(0.016); updateCam(); updateHeld(0.016); tickVessels(0.016);
+          updTweens(0.016); updReturning(0.016); updateCam(); updateHeld(0.016); smoothTubes(0.016); tickVessels(0.016);
         }
       }
       else if(k === 'state'){ logStep('STATE ' + JSON.stringify(window.__lab.state())); }
