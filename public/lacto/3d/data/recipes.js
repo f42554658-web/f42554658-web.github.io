@@ -68,6 +68,20 @@ window.LAB_RECIPES = [
     notes:'كميات متساوية من اللبن وكحول إثيلي ٦٠٪، رج كويس، وبعدها شوف الترسيب.'
   },
   {
+    id:'freezing', kind:'tube', name:'نقطة التجمد — كشف الغش بالمياه', topic:'Topic 2 · الفحص الطبيعي (ص ١٤)',
+    bench:{bottles:['milk'], tubes:1, pipette:true, ice:true},
+    protocol:[{r:'milk',ml:5}],
+    read:function(s){ return LABK.rnd(s.freezing, 3); },
+    rules:[
+      {when:'total<5',        v:'bad',  t:'الأنبوبة محتاجة ٥ مل لبن.'},
+      {when:'reading==null',  v:'wait', t:'امسك الأنبوبة ودوس «اقرأ» عشان تقرأ الكريوسكوب.'},
+      {when:'reading>-0.53',  v:'bad',  t:'أعلى من الطبيعي (أقرب للصفر) ← مية مضافة. W% = (F.p − F.p′) ÷ F.p × ١٠٠.'},
+      {when:'reading<-0.57',  v:'bad',  t:'أقل من المدى الطبيعي ← راجع العينة.'},
+      {when:'reading>=-0.57', v:'neg',  t:'داخل المدى الطبيعي: −٠.٥٣ إلى −٠.٥٧، والمتوسط −٠.٥٥.'}
+    ],
+    notes:'جهاز Hortvet. العينة بتحسب نقطة تجمدها من نسبة المية المضافة بنفس معادلة الملف.'
+  },
+  {
     id:'free', kind:'tube', name:'معمل حر — موادك', topic:'من عندك',
     bench:{bottles:'ALL', tubes:2, pipette:true, burner:true, ice:true, cylinder:true, lacto:true, thermo:true},
     rules:[
