@@ -165,6 +165,7 @@ function vesselHTML(i){
     '<div class="vessel ' + shape + '" data-v="' + i + '">' +
       '<div class="liq" id="liq' + i + '"></div>' +
       '<div class="men" id="men' + i + '"></div>' +
+      '<div class="foam"></div>' +
       '<div class="ring" id="ring' + i + '"></div>' +
       '<div class="precip" id="precip' + i + '"></div>' +
     '</div>' +
@@ -192,12 +193,16 @@ function mixVessel(i){
   var v = S.vessels[i];
   if(vTotal(v) <= 0.05){ flash(i); return false; }
   v.shaken = true;
-  beep(240, 0.07);
+  beep(240, 0.07); buzz(18);
   syncAll();
   return true;
 }
 function shakeAnim(el){
-  if(!el || !el.animate) return;
+  if(!el) return;
+  el.classList.add('shaking');
+  clearTimeout(el._shk);
+  el._shk = setTimeout(function(){ el.classList.remove('shaking'); }, 900);
+  if(!el.animate) return;
   el.animate([{transform:'rotate(0deg)'},{transform:'rotate(-8deg)'},{transform:'rotate(8deg)'},
               {transform:'rotate(-5deg)'},{transform:'rotate(0deg)'}], {duration:420});
 }
@@ -206,7 +211,7 @@ function holdVessel(i){
   var nm = (r.vessels > 1) ? ('أنبوبة ' + (i ? 'ب' : 'أ')) : (r.vesselName || 'الأنبوبة');
   var h = '<h2>' + nm + '</h2>' +
     '<div class="hstage"><div class="vessel big ' + shape + '" id="bigv">' +
-      '<div class="liq" id="bigliq"></div><div class="men" id="bigmen"></div>' +
+      '<div class="liq" id="bigliq"></div><div class="men" id="bigmen"></div><div class="foam"></div>' +
       '<div class="ring" id="bigring"></div></div></div>' +
     '<div class="hrow"><button id="hshake">رج</button><button id="hclose">اقفل</button></div>' +
     '<div class="hinfo" id="hinfo"></div>';
@@ -325,11 +330,13 @@ function registerUserMats(){
 registerUserMats();
 
 function loadReagent(id){
+  buzz(8);
   S.loaded = {r:id, ml:S.ml};
   renderBottles(); updateStatus();
   beep(560, 0.05);
 }
 function pourInto(i){
+  buzz(10);
   if(!S.loaded){ flash(i); return; }
   var v = S.vessels[i], r = S.loaded.r, ml = S.loaded.ml;
   if(vTotal(v) + ml > capacity()){ flash(i); return; }
@@ -697,6 +704,7 @@ function wash(){
 
 /* ---------- audio ---------- */
 var AC = null;
+function buzz(ms){ try{ if(navigator.vibrate) navigator.vibrate(ms); }catch(e){} }
 function beep(freq, dur){
   try{
     if(!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
