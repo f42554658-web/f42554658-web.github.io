@@ -953,7 +953,11 @@ $('pplus').addEventListener('click', function(){ S.ml = clamp(rnd(S.ml + 0.5, 1)
 S.sample = newSample();
 if(RECIPES.length) applyRecipe(RECIPES[0]);
 renderCatalog();
-if(!TESTMODE) showHome();
+if(!TESTMODE){
+  var hsh = (location.hash || '').replace('#','');
+  var hr = hsh ? RECIPES.filter(function(x){ return x.id === hsh; })[0] : null;
+  if(hr) openRecipe(hr.id); else showHome();
+}
 window.__lab = {
   recipes: function(){ return RECIPES.map(function(r){ return r.id; }); },
   pick: function(id){ var r = RECIPES.filter(function(x){ return x.id === id; })[0]; if(r) applyRecipe(r); },
