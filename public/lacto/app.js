@@ -449,6 +449,56 @@ function evaluate(i){
   syncAll();
 }
 
+/* ---------- الصفحة الرئيسية: كتالوج التجارب ---------- */
+function renderCatalog(){
+  var host = $('catalog'); if(!host) return;
+  var groups = {}, order = [];
+  RECIPES.forEach(function(r){
+    var tp = r.topic || 'تجارب';
+    if(!groups[tp]){ groups[tp] = []; order.push(tp); }
+    groups[tp].push(r);
+  });
+  var h = '';
+  order.forEach(function(tp){
+    h += '<div class="tgrp"><h3>' + tp + '</h3>';
+    groups[tp].forEach(function(r){
+      var card = (r.kind === 'card');
+      h += '<div class="titem' + (S.recipe && S.recipe.id === r.id ? ' on' : '') + '" data-open="' + r.id + '">' +
+        '<span class="tk ' + (card ? 'c' : 'i') + '">' + (card ? 'إجراء' : 'تفاعلي') + '</span>' +
+        '<span class="tn">' + r.name + '</span>' +
+        '<span class="tp">' + (r.page || '') + '</span></div>';
+    });
+    h += '</div>';
+  });
+  host.innerHTML = h;
+  Array.prototype.forEach.call(host.querySelectorAll('[data-open]'), function(el){
+    el.addEventListener('click', function(){ openRecipe(el.getAttribute('data-open')); });
+  });
+  if($('homecount')) $('homecount').textContent = fa(RECIPES.length, 0) + ' تجربة — دوس على أي واحدة تفتحها';
+}
+function showHome(){
+  $('homeview').classList.remove('hide');
+  $('bench').classList.add('hide');
+  $('b-home').classList.add('hide');
+  if($('bar')) $('bar').classList.add('hide');
+  $('topic').textContent = 'معمل الألبان';
+  $('title').textContent = 'كل التجارب';
+  renderCatalog();
+  window.scrollTo({top:0});
+}
+function openRecipe(id){
+  var r = RECIPES.filter(function(x){ return x.id === id; })[0];
+  if(!r) return;
+  $('homeview').classList.add('hide');
+  $('bench').classList.remove('hide');
+  $('b-home').classList.remove('hide');
+  if($('bar')) $('bar').classList.remove('hide');
+  applyRecipe(r);
+  renderCatalog();
+  window.scrollTo({top:0});
+  beep(700, 0.08);
+}
+
 /* ---------- search: مواد + أدوات + تجارب ---------- */
 function norm(s){
   return String(s === undefined || s === null ? '' : s).toLowerCase()
@@ -555,8 +605,7 @@ function searchRender(q){
   Array.prototype.forEach.call(box.querySelectorAll('[data-open]'), function(b){
     b.addEventListener('click', function(){
       var r = RECIPES.filter(function(x){ return x.id === b.getAttribute('data-open'); })[0];
-      if(r){ applyRecipe(r); box.classList.add('hide'); $('q').value = ''; $('qclear').classList.add('hide');
-        window.scrollTo({top:0, behavior:'smooth'}); beep(700, 0.08); }
+      if(r){ openRecipe(r.id); box.classList.add('hide'); $('q').value = ''; $('qclear').classList.add('hide'); }
     });
   });
   Array.prototype.forEach.call(box.querySelectorAll('[data-add]'), function(b){
@@ -720,6 +769,7 @@ function beep(freq, dur){
 /* ---------- buttons ---------- */
 $('b-result').addEventListener('click', showSheet);
 $('b-pick').addEventListener('click', showPicker);
+$('b-home').addEventListener('click', showHome);
 $('q').addEventListener('input', function(){ searchRender(this.value); });
 $('q').addEventListener('search', function(){ searchRender(this.value); });
 $('qclear').addEventListener('click', function(){ $('q').value = ''; searchRender(''); $('q').blur(); });
@@ -731,6 +781,8 @@ $('pplus').addEventListener('click', function(){ S.ml = clamp(rnd(S.ml + 0.5, 1)
 /* ---------- init ---------- */
 S.sample = newSample();
 if(RECIPES.length) applyRecipe(RECIPES[0]);
+renderCatalog();
+if(!TESTMODE) showHome();
 window.__lab = {
   recipes: function(){ return RECIPES.map(function(r){ return r.id; }); },
   pick: function(id){ var r = RECIPES.filter(function(x){ return x.id === id; })[0]; if(r) applyRecipe(r); },
@@ -768,6 +820,8 @@ if(/[?&]test=/.test(location.search)){
       else if(k === 'ml') window.__lab.setml(parseFloat(v));
       else if(k === 'pour') window.__lab.pour(parseInt(v,10));
       else if(k === 'act'){ var an = c[2] ? parseInt(c[2],10) : 1; for(var n=0;n<an;n++) window.__lab.act(c[1]); }
+      else if(k === 'home'){ showHome(); }
+      else if(k === 'open'){ openRecipe(v); }
       else if(k === 'state') pre.textContent += 'STATE ' + JSON.stringify(window.__lab.state()) + '\n';
       else if(k === 'sheet') showSheet();
       else if(k === 'wait'){ /* actions here are synchronous */ }
