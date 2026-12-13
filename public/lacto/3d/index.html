@@ -31,6 +31,15 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d151d;color:#eef3f7;
 #bar button:active{background:#22384a}
 #bar #b-result{background:#1b4a6b;border-color:#2f6f9c;color:#dff0ff}
 #bar #b-sound{flex:0 0 46px;font-size:16px}
+.h3list{max-height:58vh;overflow:auto;margin-top:6px}
+.h3grp{font-size:11.5px;font-weight:900;color:#2f6f9c;margin:10px 0 4px}
+.h3item{display:flex;align-items:center;gap:8px;border:1px solid #2b4659;border-radius:10px;
+  padding:9px 10px;margin-bottom:5px;background:#0f1b25;cursor:pointer}
+.h3item .n3{flex:1;min-width:0;font-size:12.5px;font-weight:800;color:#dceaf4;line-height:1.35}
+.h3item .p3{font-size:10px;color:#8aa4b6;white-space:nowrap}
+.h3item .b3{font-size:9.5px;font-weight:900;border-radius:6px;padding:2px 6px;white-space:nowrap}
+.h3item .b3.ok{background:#123a2a;color:#7fe0b0;border:1px solid #2f6b52}
+.h3item .b3.d2{background:#3a2a12;color:#f0c07a;border:1px solid #6b5730}
 #back2d{display:inline-flex;align-items:center;min-height:30px;padding:0 11px;border-radius:9px;
   background:#16242f;border:1px solid #33506a;color:#cfe6f7;text-decoration:none;font-size:12px;
   font-weight:800;margin-bottom:5px}
@@ -89,6 +98,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d151d;color:#eef3f7;
 <div id="held" class="hide">
   <span class="nm" id="heldname"></span>
   <div id="pipctl" class="hide"><button id="pipminus">−</button><b id="pipml">٥ مل</b><button id="pipplus">+</button></div>
+  <span id="heldacts"></span>
   <button id="heldread" class="hide">اقرأ</button>
   <button id="heldshake" class="hide">رج</button>
   <button id="heldback">رجّع</button>
@@ -109,6 +119,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d151d;color:#eef3f7;
 </div>
 <script src="data/materials.js"></script>
 <script src="data/recipes.js"></script>
+<script src="data/only2d.js"></script>
 <script src="three.min.js"></script>
 <script>
 (function(){
@@ -252,6 +263,10 @@ function makeSampleFull(){
   else if(b < 0.58) s.decolorMin = randInt(120, 320);
   else if(b < 0.84) s.decolorMin = randInt(30, 118);
   else s.decolorMin = randInt(6, 29);
+  var m = MILK[s.type] || {};
+  s.fat = rnd(Math.max(1.6, (m.fat || 3.0) - 0.9 + Math.random()*2.0), 1);
+  s.catalase = rnd(0.4 + Math.random()*3.2, 1);
+  s.sediment = rnd(0.0005 + Math.random()*0.0045, 4);
   s.water = rnd(0 + Math.random()*22, 0);
   s.freezing = rnd(-0.55 * (1 - s.water/100), 3);
   return s;
@@ -868,6 +883,26 @@ function shakeHeld(){
   }, function(){ o.position.copy(base); });
 }
 
+function doHeldAct(id){
+  var tid = heldTubeId(), r = S.recipe;
+  if(!tid || !r) return false;
+  var v = S.tubes[tid];
+  if(vTotal(v) <= 0.05){ beep(220, 0.08); return false; }
+  if(id === 'spin'){
+    v.spun = true;
+    S.holdShake = 0.35;
+    beep(420, 0.12); buzz(20);
+  } else if(id === 'titrate'){
+    v.naoh = rnd((v.naoh || 0) + 0.1, 2);
+    var target = (r.titrateMl ? r.titrateMl(S.sample) : 1.5);
+    if(v.naoh >= target - 0.05) v.pink = true;
+    beep(v.pink ? 720 : 520, 0.05); buzz(6);
+  } else {
+    return false;
+  }
+  syncTube(tid); updateStatus();
+  return true;
+}
 function readHeld(){
   try{
   var id = heldTubeId(), r = S.recipe;
@@ -1046,6 +1081,10 @@ function facts(id){
   f.orderOK = orderOK(v, r && r.order);
   f.mixed = !!v.mixed;
   f.reading = (v.reading === undefined ? null : v.reading);
+  f.spun = !!v.spun;
+  f.minFat = ({cow:3, buffalo:6.5, sheep:4, goat:2.5})[S.sample.type] || 3;
+  f.naoh = v.naoh || 0;
+  f.pink = !!v.pink;
   f.shakes = v.shakes || 0;
   return f;
 }
@@ -1432,6 +1471,18 @@ function updateHeldBar(){
     $('pipml').textContent = S.pip.ml > 0.01 ? (fa(S.pip.ml,1) + ' مل ' + REAGENTS[S.pip.liq].name) : (fa(S.pip.set,1) + ' مل');
   } else $('pipctl').classList.add('hide');
   if(heldTubeId()) $('heldshake').classList.remove('hide'); else $('heldshake').classList.add('hide');
+  var acts = $('heldacts');
+  if(acts){
+    acts.innerHTML = '';
+    if(heldTubeId() && S.recipe && S.recipe.acts){
+      S.recipe.acts.forEach(function(a){
+        var b = document.createElement('button');
+        b.textContent = a.label;
+        b.addEventListener('click', function(){ doHeldAct(a.id); });
+        acts.appendChild(b);
+      });
+    }
+  }
   var canRead = heldTubeId() && S.recipe && S.recipe.read;
   if(canRead) $('heldread').classList.remove('hide'); else $('heldread').classList.add('hide');
 }
@@ -1684,6 +1735,54 @@ function sheetTube(){
   }
   return h;
 }
+function showHome3D(){
+  var h = '<h2>التجارب</h2>' +
+    '<div class="in"><input id="q3" placeholder="دوّر على تجربة…" autocomplete="off"></div>' +
+    '<div class="h3list" id="list3"></div>' +
+    '<button class="close" id="btn-close">قفل</button>';
+  $('sheetin').innerHTML = h;
+  $('sheet').classList.remove('hide');
+  renderList3('');
+  $('q3').addEventListener('input', function(){ renderList3(this.value); });
+  $('q3').addEventListener('search', function(){ renderList3(this.value); });
+  $('btn-close').addEventListener('click', function(){ $('sheet').classList.add('hide'); });
+}
+function renderList3(q){
+  var host = $('list3'); if(!host) return;
+  var nq = String(q || '').toLowerCase().trim();
+  var rows = [];
+  RECIPES.forEach(function(r){ rows.push({id:r.id, name:r.name, topic:r.topic || 'تجارب', page:'', in3d:true}); });
+  (window.LAB_ONLY2D || []).forEach(function(r){
+    rows.push({id:r.id, name:r.name, topic:r.topic || 'تجارب', page:r.page || '', in3d:false});
+  });
+  if(nq) rows = rows.filter(function(r){ return (r.name + ' ' + r.topic).toLowerCase().indexOf(nq) >= 0; });
+  var groups = {}, order = [];
+  rows.forEach(function(r){
+    if(!groups[r.topic]){ groups[r.topic] = []; order.push(r.topic); }
+    groups[r.topic].push(r);
+  });
+  var h = '';
+  order.forEach(function(tp){
+    h += '<div class="h3grp">' + tp + '</div>';
+    groups[tp].forEach(function(r){
+      h += '<div class="h3item" data-o="' + (r.in3d ? '3d:' : '2d:') + r.id + '">' +
+        '<span class="b3 ' + (r.in3d ? 'ok' : 'd2') + '">' + (r.in3d ? '3D' : 'متاح في 2D') + '</span>' +
+        '<span class="n3">' + r.name + '</span>' +
+        '<span class="p3">' + (r.page || '') + '</span></div>';
+    });
+  });
+  if(!h) h = '<div class="row">مفيش حاجة بالاسم ده.</div>';
+  host.innerHTML = h;
+  Array.prototype.forEach.call(host.querySelectorAll('[data-o]'), function(el){
+    el.addEventListener('click', function(){
+      var v = el.getAttribute('data-o'), id = v.slice(3);
+      if(v.slice(0,3) === '3d:'){
+        var r = RECIPES.filter(function(x){ return x.id === id; })[0];
+        if(r){ applyRecipe(r); $('sheet').classList.add('hide'); beep(700, 0.08); }
+      } else { location.href = '../#' + id; }
+    });
+  });
+}
 function showSheet(){
   var r = S.recipe;
   var h = '<h2>ورقة النتيجة — ' + (r ? r.name : '') + '</h2>';
@@ -1852,7 +1951,7 @@ function showMaterials(){
 
 /* ================= buttons ================= */
 $('b-result').addEventListener('click', showSheet);
-$('b-picker').addEventListener('click', showPicker);
+$('b-picker').addEventListener('click', showHome3D);
 $('b-wash').addEventListener('click', function(){ washAll(); });
 $('b-new').addEventListener('click', function(){ newSampleAction(); });
 $('b-sound').addEventListener('click', function(){
@@ -1981,9 +2080,12 @@ function init(){
       else if(k === 'fill'){ var q3 = v.split(','); S.tubes[q3[0]].mix[q3[1]] = +q3[2]; S.tubes[q3[0]].order.push(q3[1]); }
       else if(k === 'mix'){ logStep('mix ' + mixHeld()); }
       else if(k === 'read'){ logStep('read ' + readHeld()); }
+      else if(k === 'hact'){ logStep('hact ' + doHeldAct(v)); }
       else if(k === 'rot'){ var q2 = v.split(','); S.holdRot.x = +q2[0]; S.holdRot.y = +q2[1]; }
       else if(k === 'zoom'){ S.holdZoom = +v; }
       else if(k === 'sheet'){ showSheet(); }
+      else if(k === 'home3d'){ showHome3D(); }
+      else if(k === 'q3'){ $('q3').value = v; renderList3(v); }
       else if(k === 'cam'){ var q = v.split(','); rig.yaw = +q[0]; rig.pitch = +q[1]; rig.dist = +q[2]; }
       setTimeout(runNext, 40);
     }
