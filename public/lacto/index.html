@@ -91,6 +91,7 @@ footer{margin:18px 0 0;text-align:center;font-size:13px;color:var(--muted)}
 .seg button{flex:1;min-height:46px;border-radius:14px;border:2px solid var(--line);background:#fff;
   font-family:inherit;font-size:15px;font-weight:700;color:var(--ink)}
 .seg button.on{background:#22303a;color:#fff;border-color:#22303a}
+.snd{margin-top:6px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;font-family:inherit;font-size:12.5px;color:var(--muted)}
 .tube{cursor:pointer}
 .tube.sel .glass{stroke:#1d6fb8;stroke-width:3.2}
 .tube.sel .lbl{fill:#1d6fb8;font-weight:800}
@@ -122,6 +123,7 @@ footer{margin:18px 0 0;text-align:center;font-size:13px;color:var(--muted)}
 <header>
   <h1>محاكاة تجربة اللاكتوميتر</h1>
   <p class="sub">كثافة اللبن النوعية — القراءة والتصحيح خطوة بخطوة</p>
+  <button type="button" id="snd-btn" class="snd">🔊 الصوت شغال</button>
 </header>
 
 <nav class="tabs">
@@ -138,15 +140,16 @@ footer{margin:18px 0 0;text-align:center;font-size:13px;color:var(--muted)}
   </div>
   <div id="exp-lacto">
   <div class="card">
-    <p>دي طربيزة المعمل. صبّ اللبن في الأسطوانة، نزّل اللاكتوميتر، واقرأ الترمومتر — وبعدين سجّل اللي قرأته.</p>
-    <p class="muted">دوس على الأداة الأول وبعدين على الأسطوانة، أو اسحبها بإصبعك.</p>
+    <p>طربيزة المعمل: كل الأدوات والكواشف متاحة. إنت اللي بتقرر تعمل إيه وبأي ترتيب.</p>
+    <p class="muted">اسحب الأداة على الأسطوانة، أو دوس عليها وبعدين على الأسطوانة.</p>
     <svg id="bench" viewBox="0 0 360 462" class="bench" role="img" aria-label="طربيزة معمل فيها أسطوانة متدرجة وزجاجة لبن ولاكتوميتر وترمومتر">
       <rect x="0" y="330" width="360" height="16" rx="3" fill="#e3d3b6"/>
       <rect x="0" y="346" width="360" height="8" fill="#d6c4a3"/>
       <rect x="6" y="366" width="348" height="92" rx="16" fill="#f4f0e7" stroke="#e0d8c6"/>
       <path d="M130 58 L130 320 Q130 330 141 330 L204 330 Q215 330 215 320 L215 58" fill="url(#glassG)" stroke="#c2d2de" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M139 70 L139 316" stroke="#ffffff" stroke-width="5" opacity=".55" stroke-linecap="round"/>
       <rect id="milk-fill" x="133" y="330" width="79" height="0" fill="#fdfbf3"/>
-      <line id="milk-surface" x1="133" y1="330" x2="212" y2="330" stroke="#d8c9a9" stroke-width="2"/>
+      <path id="milk-surface" d="M88 330 Q150 326 212 330" fill="none" stroke="#d8c9a9" stroke-width="2.2"/>
       <g id="grads"></g>
       <rect id="cyl-hit" x="120" y="50" width="105" height="290" fill="transparent"/>
       <g id="lacto-float" class="hide">
@@ -208,8 +211,8 @@ footer{margin:18px 0 0;text-align:center;font-size:13px;color:var(--muted)}
       <div class="status" id="pl-state">البيبيت فاضي.</div>
     </div>
         <div class="rec-row">
-      <button type="button" class="rec" id="rec-lr" disabled>سجّل LR</button>
-      <button type="button" class="rec" id="rec-t" disabled>سجّل الحرارة</button>
+      <button type="button" class="rec" id="lab-result">النتيجة</button>
+      <button type="button" class="rec" id="lab-wash">اغسل الأسطوانة</button>
     </div>
     <div class="temp-row">
       <button type="button" id="lab-cool">برّد ٥°</button>
@@ -235,7 +238,7 @@ footer{margin:18px 0 0;text-align:center;font-size:13px;color:var(--muted)}
   <div id="exp-form" class="hide">
     <div class="card">
       <p>اختبار <b>هيبنر</b> للفورمالين: لبن ومية في الأنبوبة، قطرات كلوريد حديديك ١٠٪، وبعدها حمض كبريتيك جيربر بينزل على جدار الأنبوبة بالقطارة.</p>
-      <p class="muted">اختار أنبوبة الأول، وبعدين دوس على الكاشف. أو اسحب الكاشف على الأنبوبة.</p>
+      <p class="muted">كل الكواشف متاحة. اسحب أو دوس: البيبيت يسحب من الزجاجة، وتفرّغه في الأنبوبة اللي تختارها.</p>
       <svg id="fbench" viewBox="0 0 360 472" class="bench" role="img" aria-label="أنبوبتا اختبار في حامل، وكواشف: لبن، مية، كلوريد حديديك، حمض كبريتيك">
         <defs>
           <clipPath id="clipA"><path d="M83 70 L83 300 Q83 326 105 326 Q127 326 127 300 L127 70 Z"/></clipPath>
@@ -251,6 +254,7 @@ footer{margin:18px 0 0;text-align:center;font-size:13px;color:var(--muted)}
           <rect x="70" y="56" width="70" height="284" fill="transparent"/>
           <g clip-path="url(#clipA)">
             <rect id="f-milk-a" stroke="#e6dcc6" stroke-width="0.8" x="83" y="322" width="44" height="0" fill="#fbf6e8"/>
+            <path id="f-surf-a" d="M83 322 Q105 318 127 322" fill="none" stroke="#d8c9a9" stroke-width="1.6"/>
             <rect id="f-acid-a" x="83" y="322" width="44" height="0" fill="#eddfb2"/>
             <rect id="f-ring-a" x="83" y="322" width="44" height="0" fill="#7b3fa0"/>
           </g>
@@ -262,6 +266,7 @@ footer{margin:18px 0 0;text-align:center;font-size:13px;color:var(--muted)}
           <rect x="220" y="56" width="70" height="284" fill="transparent"/>
           <g clip-path="url(#clipB)">
             <rect id="f-milk-b" stroke="#e6dcc6" stroke-width="0.8" x="233" y="322" width="44" height="0" fill="#fbf6e8"/>
+            <path id="f-surf-b" d="M233 322 Q255 318 277 322" fill="none" stroke="#d8c9a9" stroke-width="1.6"/>
             <rect id="f-acid-b" x="233" y="322" width="44" height="0" fill="#eddfb2"/>
             <rect id="f-ring-b" x="233" y="322" width="44" height="0" fill="#7b3fa0"/>
           </g>
@@ -327,6 +332,10 @@ footer{margin:18px 0 0;text-align:center;font-size:13px;color:var(--muted)}
       <div class="status" id="pf-state">البيبيت فاضي.</div>
     </div>
           <div class="paper hide" id="f-verdict"></div>
+      <div class="rec-row">
+        <button type="button" class="rec" id="f-result">النتيجة</button>
+        <button type="button" class="rec" id="f-wash">اغسل الأنابيب</button>
+      </div>
       <button type="button" class="btn ghost" id="f-new">عينة جديدة</button>
       <div class="note">الخطوات من ملف البراكتيكال الرسمي — Topic 6، صفحة ٣٤: لبن، ٥ مل مية، قطرات كلوريد حديديك ١٠٪، وحمض جيربر بينزل على جدار الأنبوبة. حجم اللبن نفسه مش مكتوب في الملف، فاستخدمت ٥ مل. النتيجة: حلقة بنفسجية بين الطبقتين = فيه فورمالين.</div>
     </div>
@@ -763,6 +772,33 @@ for (var i = 0; i < tabBtns.length; i++){
   });
 }
 
+/* ---------- feel ---------- */
+var AUDIO = {muted: false, ctx: null};
+function buzz(ms){ try{ if (navigator.vibrate) navigator.vibrate(ms); }catch(e){} }
+function beep(freq, dur, gain){
+  if (AUDIO.muted) return;
+  try{
+    AUDIO.ctx = AUDIO.ctx || new (window.AudioContext || window.webkitAudioContext)();
+    var c = AUDIO.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.value = gain || 0.05;
+    o.connect(g); g.connect(c.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + (dur || 0.12));
+    o.stop(c.currentTime + (dur || 0.12));
+  }catch(e){}
+}
+function anim(dur, fn){
+  var s0 = performance.now();
+  function step(){
+    var t = Math.min(1, (performance.now() - s0) / dur);
+    fn(t);
+    if (t < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+function ease(t){ return 1 - Math.pow(1 - t, 3); }
+
 /* ---------- pipette ---------- */
 var LIQ = {milk: 'لبن', water: 'مية', fecl3: 'كلوريد حديديك', acid: 'حمض جيربر'};
 
@@ -781,7 +817,7 @@ function makePipette(pref){
     elHold.classList.toggle('on', p.active);
     elHold.textContent = p.active ? 'سيّب البيبيت' : 'امسك البيبيت';
     elState.textContent = p.liquid
-      ? ('البيبيت فيه ' + fmtMl(p.held) + ' مل ' + LIQ[p.liquid] + ' — دوس على الهدف تفرّغ.')
+      ? ('البيبيت فيه ' + fmtMl(p.held) + ' مل ' + LIQ[p.liquid] + '.')
       : 'البيبيت فاضي.';
     elState.className = 'status' + (p.liquid ? ' ok' : '');
   }
@@ -796,16 +832,13 @@ function makePipette(pref){
     active: function(){ return p.active; },
     liquid: function(){ return p.liquid; },
     held: function(){ return p.held; },
-    setActive: function(v){
-      p.active = !!v;
-      render();
-      if (api.onToggle) api.onToggle(p.active);
-    },
+    setActive: function(v){ p.active = !!v; render(); if (api.onToggle) api.onToggle(p.active); },
     onToggle: null,
     aspirate: function(liq){
-      if (!p.active) return {ok: false, msg: 'امسك البيبيت الأول قبل ما تسحب.'};
-      if (p.liquid) return {ok: false, msg: 'البيبيت فيه ' + LIQ[p.liquid] + ' بالفعل — فرّغه الأول.'};
+      if (p.liquid) return {ok: false, msg: 'البيبيت فيه ' + LIQ[p.liquid] + ' بالفعل.'};
+      p.active = true;
       p.liquid = liq; p.held = p.ml; render();
+      buzz(10); beep(660, 0.07);
       return {ok: true, held: p.held};
     },
     take: function(){ var h = p.held; p.liquid = null; p.held = 0; render(); return h; },
@@ -821,10 +854,10 @@ function makePipette(pref){
   return api;
 }
 
-/* ---------- lab bench ---------- */
+/* ---------- lab bench: lactometer ---------- */
 var LAB = (function(){
   var NS = 'http://www.w3.org/2000/svg';
-  var BOTTOM = 330, PXML = 2.34, CYL_X = 157, PROTO_ML = 80;
+  var BOTTOM = 330, PXML = 2.34, CYL_X = 157, MIN_FLOAT_ML = 60, PROTO_ML = 80;
   var svg = document.getElementById('bench');
   if (!svg) return {init: function(){}};
   var elMilk = document.getElementById('milk-fill');
@@ -835,8 +868,6 @@ var LAB = (function(){
   var elMerc = document.getElementById('thermo-merc');
   var elThermoTxt = document.getElementById('thermo-txt');
   var elStatus = document.getElementById('lab-status');
-  var btnLR = document.getElementById('rec-lr');
-  var btnT = document.getElementById('rec-t');
   var paper = document.getElementById('lab-paper');
   var form = document.getElementById('lab-form');
   var inClr = document.getElementById('lab-clr');
@@ -849,136 +880,163 @@ var LAB = (function(){
     lacto: document.getElementById('slot-lacto'),
     thermo: document.getElementById('slot-thermo')
   };
-  var st = null, selected = null, timer = null, pip = null;
+  var st = null, selected = null, pip = null, shownMl = 0;
 
   function say(msg, tone){
     elStatus.textContent = msg;
     elStatus.className = 'status' + (tone ? ' ' + tone : '');
   }
   function lrNow(){ return round(st.clr - (cToF(st.tempC) - 60) * 0.1, 2); }
-  function surfY(){ return BOTTOM - st.milkMl * PXML; }
-  function placeFloat(v){
-    var ty = surfY() - (70 + (v - 16) * 5);
-    elLacto.setAttribute('transform', 'translate(' + CYL_X + ',' + ty.toFixed(1) + ')');
-    elLactoTxt.textContent = v.toFixed(1);
-  }
-  function setMilkLevel(ml){
-    var y = BOTTOM - ml * PXML;
+  function surfY(ml){ return BOTTOM - ml * PXML; }
+  function drawLevel(ml){
+    var y = surfY(ml);
     elMilk.setAttribute('y', y.toFixed(1));
     elMilk.setAttribute('height', Math.max(0, BOTTOM - y).toFixed(1));
-    elSurf.setAttribute('y1', y.toFixed(1));
-    elSurf.setAttribute('y2', y.toFixed(1));
+    elSurf.setAttribute('d', 'M88 ' + y.toFixed(1) + ' Q150 ' + (y - 4).toFixed(1) + ' 212 ' + y.toFixed(1));
   }
-  function render(){
-    setMilkLevel(st.milkMl);
-    if (st.lacto){ elLacto.classList.remove('hide'); placeFloat(lrNow()); }
-    else elLacto.classList.add('hide');
-    if (st.thermo){
-      elThermo.classList.remove('hide');
-      elThermo.setAttribute('transform', 'translate(196,0)');
-      var frac = (st.tempC - 5) / 35;
-      var top = 300 - frac * 180;
-      elMerc.setAttribute('y', top.toFixed(1));
-      elMerc.setAttribute('height', (304 - top).toFixed(1));
-      elThermoTxt.textContent = st.tempC + '°م';
-    } else elThermo.classList.add('hide');
-    slots.bottle.classList.toggle('used', st.milkMl >= PROTO_ML);
-    slots.lacto.classList.toggle('used', st.lacto);
-    slots.thermo.classList.toggle('used', st.thermo);
-    updateRec();
-    updatePaper();
-  }
-  function updateRec(){
-    btnLR.disabled = !(st.milkMl > 0 && st.lacto && st.settled) || st.recLR !== null;
-    btnT.disabled = !(st.milkMl > 0 && st.thermo) || st.recT !== null;
-    btnLR.textContent = (st.recLR !== null) ? ('LR = ' + fmt(st.recLR, 1)) : 'سجّل LR';
-    btnT.textContent = (st.recT !== null) ? ('الحرارة = ' + st.recT + '°م') : 'سجّل الحرارة';
-  }
-  function updatePaper(){
-    var ready = (st.recLR !== null && st.recT !== null);
-    form.classList.toggle('hide', !ready);
-    if (st.recLR === null && st.recT === null && !st.milkMl){ paper.classList.add('hide'); return; }
-    paper.classList.remove('hide');
-    var bits = [];
-    if (st.milkMl) bits.push('لبن في الأسطوانة <b>' + fmt(st.milkMl, 1) + ' ml</b>');
-    if (st.recLR !== null) bits.push('LR = <b>' + fmt(st.recLR, 1) + '</b>');
-    if (st.recT !== null) bits.push('الحرارة = <b>' + st.recT + ' °C</b> = <b>' + fmt(cToF(st.recT), 1) + ' °F</b>');
-    var html = 'ورقة النتائج: ' + bits.join(' · ');
-    if (st.milkMl && Math.abs(st.milkMl - PROTO_ML) > 0.05){
-      html += '<br>الحجم مختلف عن الملف: البروتوكول بيقول ٨٠ مل، وإنت حاطط ' + fmt(st.milkMl, 1) + ' مل.';
+  function placeFloat(ml){
+    if (!st.lacto) return;
+    var ty;
+    if (ml >= MIN_FLOAT_ML){
+      ty = surfY(ml) - (70 + (lrNow() - 16) * 5);
+      elLactoTxt.textContent = lrNow().toFixed(1);
+    } else {
+      ty = BOTTOM - 259;
+      elLactoTxt.textContent = '—';
     }
-    paper.innerHTML = html;
+    elLacto.setAttribute('transform', 'translate(' + CYL_X + ',' + ty.toFixed(1) + ')');
   }
-  function select(k){
-    selected = k;
-    for (var key in slots) slots[key].classList.toggle('sel', key === k);
+  function drawThermo(){
+    if (!st.thermo){ elThermo.classList.add('hide'); return; }
+    elThermo.classList.remove('hide');
+    elThermo.setAttribute('transform', 'translate(196,0)');
+    var frac = (st.tempC - 5) / 35;
+    var top = 300 - frac * 180;
+    elMerc.setAttribute('y', top.toFixed(1));
+    elMerc.setAttribute('height', (304 - top).toFixed(1));
+    elThermoTxt.textContent = st.tempC + '°م';
   }
-  function settle(){
-    st.settled = false;
-    var start = Date.now();
-    if (timer) clearInterval(timer);
-    timer = setInterval(function(){
-      var p = (Date.now() - start) / 1500;
-      if (p < 1){
-        placeFloat(lrNow() + Math.sin(p * Math.PI * 7) * (1 - p) * 2.5);
-        updateRec();
-      } else {
-        clearInterval(timer); timer = null;
-        st.settled = true;
-        render();
-        say('الجهاز اهدى. اقرأ الرقم من الساق وسجّله.', 'ok');
-      }
-    }, 60);
-    say('سيبه يهدى شوية… الجهاز لسه بيتحرك.', 'warn');
+  function status(){
+    var bits = ['الأسطوانة: ' + (st.milkMl ? fmt(st.milkMl, 1) + ' مل لبن' : 'فاضية')];
+    if (st.lacto) bits.push(st.milkMl >= MIN_FLOAT_ML ? 'اللاكتوميتر طافي' : 'اللاكتوميتر مركون في القاع');
+    if (st.thermo) bits.push('الترمومتر جوه');
+    say(bits.join(' · '), '');
+  }
+  function hideResult(){
+    paper.classList.add('hide');
+    form.classList.add('hide');
+    fb.className = ''; fb.textContent = '';
+    stepsOl.className = 'steps hide'; stepsOl.innerHTML = '';
+    verdictEl.textContent = '';
+  }
+  function animateLevel(target){
+    var from = shownMl;
+    anim(480, function(t){
+      var ml = from + (target - from) * ease(t);
+      shownMl = ml;
+      drawLevel(ml);
+      placeFloat(ml);
+    });
+  }
+  function addMilk(ml){
+    var target = Math.min(100, round(st.milkMl + ml, 1));
+    if (target <= st.milkMl){ beep(200, 0.1); return false; }
+    st.milkMl = target;
+    animateLevel(target);
+    buzz(12); beep(540, 0.08);
+    hideResult();
+    status();
+    return true;
   }
   function act(k){
     if (!st) return;
     if (k === 'bottle'){
-      if (pip.active() || pip.liquid()){
+      if (pip.liquid()){
         var r = pip.aspirate('milk');
-        say(r.ok ? ('سحبت ' + r.held.toFixed(1) + ' مل لبن. دوس على الأسطوانة تفرّغ.') : r.msg, r.ok ? 'ok' : 'warn');
+        if (!r.ok) say(r.msg, 'warn');
         return;
       }
-      if (st.milkMl > 0){ say('في لبن في الأسطوانة بالفعل. زوّد بالبيبيت لو عايز.', 'warn'); return; }
-      st.milkMl = PROTO_ML; render();
-      say('٨٠ مل لبن في الأسطوانة. نزّل اللاكتوميتر أو الترمومتر.', 'ok');
+      if (pip.active()){ pip.aspirate('milk'); return; }
+      addMilk(PROTO_ML);
       return;
     }
     if (k === 'lacto'){
-      if (!st.milkMl){ say('الأسطوانة فاضية — صبّ اللبن الأول قبل اللاكتوميتر.', 'warn'); return; }
-      if (st.lacto){ say('اللاكتوميتر جوه الأسطوانة بالفعل.', 'warn'); return; }
-      st.lacto = true; st.recLR = null; render(); settle();
+      st.lacto = !st.lacto;
+      elLacto.classList.toggle('hide', !st.lacto);
+      placeFloat(shownMl);
+      buzz(14); beep(600, 0.09);
+      hideResult(); status();
       return;
     }
     if (k === 'thermo'){
-      if (!st.milkMl){ say('الترمومتر بيقيس حرارة اللبن — صبّ اللبن الأول.', 'warn'); return; }
-      if (st.thermo){ say('الترمومتر جوه اللبن بالفعل.', 'warn'); return; }
-      st.thermo = true; render();
-      say('الترمومتر قرأ ' + st.tempC + '°م. سجّل الحرارة.', 'ok');
+      st.thermo = !st.thermo;
+      drawThermo();
+      buzz(14); beep(700, 0.09);
+      hideResult(); status();
     }
   }
   function onCylinder(){
     if (!st) return;
-    if (pip.active() || pip.liquid()){
-      if (!pip.liquid()){ say('البيبيت فاضي — اسحب من زجاجة اللبن الأول.', 'warn'); return; }
-      if (pip.liquid() !== 'milk'){ say('الأسطوانة بتاخد لبن بس.', 'warn'); return; }
-      var h = pip.take();
-      if (st.milkMl >= 100){ say('الأسطوانة وصلت ١٠٠ مل — مش هتاخد أكتر.', 'warn'); return; }
-      st.milkMl = Math.min(100, round(st.milkMl + h, 1));
-      render();
-      say('نزّلت ' + h.toFixed(1) + ' مل. المستوى بقى ' + fmt(st.milkMl, 1) + ' مل.', 'ok');
+    if (pip.liquid()){
+      var liq = pip.liquid(), h = pip.held();
+      if (liq !== 'milk'){ beep(200, 0.1); return; }
+      if (addMilk(h)) pip.take();
       return;
     }
     if (selected) act(selected);
   }
   function changeTemp(d){
     if (!st) return;
-    if (!st.milkMl){ say('اللبن لسه في الزجاجة — صبّه في الأسطوانة الأول.', 'warn'); return; }
     st.tempC = Math.max(5, Math.min(40, st.tempC + d));
-    st.recLR = null; st.recT = null;
-    if (st.lacto) settle(); else render();
-    updatePaper();
-    say('حرارة اللبن بقت ' + st.tempC + '°م. لو اللاكتوميتر جوه، بص القراءة اتغيرت إزاي.', 'ok');
+    drawThermo();
+    placeFloat(shownMl);
+    hideResult();
+    status();
+    buzz(8); beep(420, 0.06);
+  }
+  function showResult(){
+    paper.classList.remove('hide');
+    if (!st.lacto || st.milkMl < MIN_FLOAT_ML){
+      form.classList.add('hide');
+      paper.innerHTML = 'مفيش قراءة صالحة: اللاكتوميتر لازم يطفو في لبن كفاية (على الأقل ' + MIN_FLOAT_ML + ' مل في الأسطوانة).';
+      beep(220, 0.14);
+      return;
+    }
+    var html = 'ورقة النتيجة — لبن <b>' + fmt(st.milkMl, 1) + ' ml</b> · LR = <b>' + fmt(lrNow(), 1) + '</b> · الحرارة <b>' + st.tempC + ' °C</b>';
+    if (Math.abs(st.milkMl - PROTO_ML) > 0.05){
+      html += '<br>الحجم مختلف عن الملف: البروتوكول ٨٠ مل، وإنت حاطط ' + fmt(st.milkMl, 1) + ' مل.';
+    }
+    paper.innerHTML = html;
+    form.classList.remove('hide');
+    beep(880, 0.12);
+  }
+  function check(){
+    var clrAns = parseNum(inClr.value), sgAns = parseNum(inSg.value);
+    if (clrAns === null || sgAns === null){
+      fb.className = 'fb part'; fb.textContent = 'اكتب رقمين في الخانتين.'; return;
+    }
+    var F = cToF(st.tempC);
+    var trueClr = round(lrNow() + (F - 60) * 0.1, 4);
+    var trueSg = sgFrom(trueClr);
+    var g = grade({clr: trueClr, sg: trueSg}, clrAns, sgAns);
+    if (g.clrOK && g.sgOK){ fb.className = 'fb ok'; fb.textContent = 'صح ✓'; buzz(20); beep(900, 0.1); }
+    else if (g.clrOK){ fb.className = 'fb part'; fb.textContent = 'الـ CLR صح، الكثافة غلط.'; }
+    else if (g.sgOK){ fb.className = 'fb part'; fb.textContent = 'الكثافة صح، الـ CLR غلط.'; }
+    else { fb.className = 'fb bad'; fb.textContent = 'غلط.'; beep(220, 0.14); }
+    renderSteps(stepsOl, stepsFor(lrNow(), st.tempC, 'C').rows);
+    stepsOl.className = 'steps';
+    verdictEl.textContent = interpret(trueSg, st.type).text;
+  }
+  function wash(){
+    st.milkMl = 0; st.lacto = false; st.thermo = false;
+    shownMl = 0;
+    elLacto.classList.add('hide');
+    drawLevel(0); drawThermo();
+    if (pip) pip.drop();
+    hideResult();
+    inClr.value = ''; inSg.value = '';
+    status();
+    buzz(16); beep(320, 0.1);
   }
   function newSample(){
     var type = pick(TYPES);
@@ -991,33 +1049,11 @@ var LAB = (function(){
     else clr = base;
     clr = Math.max(19, Math.min(44, clr));
     st = {type: type, clr: clr, sg: sgFrom(clr), tempC: pick([10, 15, 20, 25, 30, 35]),
-          milkMl: 0, lacto: false, thermo: false, settled: false, recLR: null, recT: null};
+          milkMl: 0, lacto: false, thermo: false};
     selected = null;
     for (var key in slots) slots[key].classList.remove('sel', 'used');
-    if (pip) pip.drop();
-    inClr.value = ''; inSg.value = '';
-    fb.className = ''; fb.textContent = '';
-    stepsOl.className = 'steps hide'; stepsOl.innerHTML = '';
-    verdictEl.textContent = '';
-    render();
-    say('عينة جديدة من ' + m.name + '. صبّها في الأسطوانة.', '');
-  }
-  function check(){
-    var clrAns = parseNum(inClr.value), sgAns = parseNum(inSg.value);
-    if (clrAns === null || sgAns === null){
-      fb.className = 'fb part'; fb.textContent = 'اكتب رقمين في الخانتين الأول.'; return;
-    }
-    var F = cToF(st.recT);
-    var trueClr = round(st.recLR + (F - 60) * 0.1, 4);
-    var trueSg = sgFrom(trueClr);
-    var g = grade({clr: trueClr, sg: trueSg}, clrAns, sgAns);
-    if (g.clrOK && g.sgOK){ fb.className = 'fb ok'; fb.textContent = 'صح ✓ قراءتك وحسابك مظبوطين.'; }
-    else if (g.clrOK){ fb.className = 'fb part'; fb.textContent = 'الـ CLR صح ✓ بس الكثافة غلط.'; }
-    else if (g.sgOK){ fb.className = 'fb part'; fb.textContent = 'الكثافة صح ✓ بس الـ CLR غلط.'; }
-    else { fb.className = 'fb bad'; fb.textContent = 'غلط. بص على الخطوات.'; }
-    renderSteps(stepsOl, stepsFor(st.recLR, st.recT, 'C').rows);
-    stepsOl.className = 'steps';
-    verdictEl.textContent = interpret(trueSg, st.type).text;
+    wash();
+    say('عينة جديدة من ' + m.name + ' على الطربيزة.', '');
   }
   function svgPoint(e){
     var pt = svg.createSVGPoint();
@@ -1060,13 +1096,9 @@ var LAB = (function(){
       }
     }
     pip = makePipette('pl');
-    pip.onToggle = function(on){
-      say(on ? 'البيبيت في إيدك: دوس على زجاجة اللبن تسحب منها، وبعدها دوس على الأسطوانة تفرّغ.' : 'سيبت البيبيت.', '');
-    };
     Object.keys(slots).forEach(function(k){
       var g = slots[k];
       g.addEventListener('pointerdown', function(e){
-        if (g.classList.contains('used') && k !== 'bottle') return;
         e.preventDefault();
         select(k);
         var start = svgPoint(e), moved = false;
@@ -1084,37 +1116,31 @@ var LAB = (function(){
           if (moved){
             var b = document.getElementById('cyl-hit').getBoundingClientRect();
             if (ev.clientX >= b.left && ev.clientX <= b.right && ev.clientY >= b.top && ev.clientY <= b.bottom) act(k);
-            else say('قرّب الأداة من الأسطوانة وحاول تاني.', 'warn');
           } else {
-            say('دوس على الأسطوانة عشان تحط: ' + g.querySelector('text').textContent + '.', '');
+            act(k);
           }
         }
         window.addEventListener('pointermove', move);
         window.addEventListener('pointerup', up);
       });
     });
+    function select(k){
+      selected = k;
+      for (var key in slots) slots[key].classList.toggle('sel', key === k);
+    }
     document.getElementById('cyl-hit').addEventListener('click', onCylinder);
-    btnLR.addEventListener('click', function(){
-      if (st.recLR !== null) return;
-      if (!st.settled){ say('استنى الجهاز يهدى قبل ما تسجّل.', 'warn'); return; }
-      st.recLR = lrNow(); render();
-      say('سجّلت LR. كمّل الحرارة لو لسه.', 'ok');
-    });
-    btnT.addEventListener('click', function(){
-      if (st.recT !== null) return;
-      st.recT = st.tempC; render();
-      say('سجّلت الحرارة. احسب CLR والكثافة.', 'ok');
-    });
     document.getElementById('lab-heat').addEventListener('click', function(){ changeTemp(5); });
     document.getElementById('lab-cool').addEventListener('click', function(){ changeTemp(-5); });
     document.getElementById('lab-new').addEventListener('click', newSample);
+    document.getElementById('lab-result').addEventListener('click', showResult);
+    document.getElementById('lab-wash').addEventListener('click', wash);
     document.getElementById('lab-check').addEventListener('click', check);
     newSample();
   }
   return {init: init};
 })();
 
-/* ---------- formalin (Hehner) test ---------- */
+/* ---------- lab bench: formalin ---------- */
 var FORMIN = (function(){
   var NS = 'http://www.w3.org/2000/svg';
   var svg = document.getElementById('fbench');
@@ -1124,133 +1150,152 @@ var FORMIN = (function(){
   var elStatus = document.getElementById('f-status');
   var elVerdict = document.getElementById('f-verdict');
   var drop = document.getElementById('f-drop');
-  var tubes = {a: null, b: null}, selected = null, posTube = 'a', pip = null;
+  var tubes = {a: null, b: null}, posTube = 'a', pip = null, shown = {a: 0, b: 0};
   var tools = {
-    milk: {slot: 'fslot-milk', name: 'اللبن'},
-    water: {slot: 'fslot-water', name: 'المية'},
-    fecl3: {slot: 'fslot-fecl3', name: 'كلوريد الحديديك'},
-    acid: {slot: 'fslot-acid', name: 'حمض جيربر'}
+    milk: {slot: 'fslot-milk'},
+    water: {slot: 'fslot-water'},
+    fecl3: {slot: 'fslot-fecl3'},
+    acid: {slot: 'fslot-acid'}
   };
   function name(id){ return id === 'a' ? 'أ' : 'ب'; }
   function say(m, t){
     elStatus.textContent = m;
     elStatus.className = 'status' + (t ? ' ' + t : '');
   }
-  function tubeTotal(t){ return t.milkMl + t.waterMl + t.fecl3Ml + t.acidMl; }
-  function render(){
+  function total(t){ return t.milkMl + t.waterMl + t.fecl3Ml + t.acidMl; }
+  function draw(id, ml){
+    var t = tubes[id];
+    var acidH = t.acidMl * PXML;
+    var top = BOT - ml * PXML;
+    var acidTop = BOT - acidH;
+    var milk = document.getElementById('f-milk-' + id);
+    var acid = document.getElementById('f-acid-' + id);
+    var ring = document.getElementById('f-ring-' + id);
+    var surf = document.getElementById('f-surf-' + id);
+    var milkBot = acidH > 0.5 ? acidTop : BOT;
+    if (milkBot - top > 0.5){
+      milk.setAttribute('y', top.toFixed(1));
+      milk.setAttribute('height', (milkBot - top).toFixed(1));
+      milk.setAttribute('fill', t.fecl3Ml > 0 ? '#fbf0d6' : '#fbf6e8');
+    } else { milk.setAttribute('height', 0); milk.setAttribute('y', BOT); }
+    if (acidH > 0.5){ acid.setAttribute('y', acidTop.toFixed(1)); acid.setAttribute('height', acidH.toFixed(1)); }
+    else { acid.setAttribute('height', 0); acid.setAttribute('y', BOT); }
+    var sy = acidH > 0.5 ? acidTop : top;
+    surf.setAttribute('d', 'M' + (id === 'a' ? 83 : 233) + ' ' + sy.toFixed(1) + ' Q' + (id === 'a' ? 105 : 255) + ' ' + (sy - 3).toFixed(1) + ' ' + (id === 'a' ? 127 : 277) + ' ' + sy.toFixed(1));
+    ring.setAttribute('y', (acidTop - 2.5).toFixed(1));
+  }
+  function evaluate(t){
+    var iM = t.order.indexOf('milk'), iF = t.order.indexOf('fecl3'), iA = t.order.indexOf('acid');
+    t.valid = (t.milkMl > 0 && t.fecl3Ml > 0 && t.acidMl > 0 && iM >= 0 && iF > iM && iA > iF);
+    return t.valid;
+  }
+  function ring(id){
+    var t = tubes[id];
+    var r = document.getElementById('f-ring-' + id);
+    if (!t.valid || t.result !== 'pos'){ r.setAttribute('height', 0); return; }
+    anim(900, function(p){
+      r.setAttribute('height', (5 * p).toFixed(2));
+      r.setAttribute('opacity', (0.35 + 0.65 * p).toFixed(2));
+    });
+  }
+  function status(){
+    var bits = [];
     ['a', 'b'].forEach(function(id){
       var t = tubes[id];
-      var total = tubeTotal(t);
-      var top = BOT - total * PXML;
-      var acidH = t.acidMl * PXML;
-      var acidTop = BOT - acidH;
-      var milk = document.getElementById('f-milk-' + id);
-      var acid = document.getElementById('f-acid-' + id);
-      var ring = document.getElementById('f-ring-' + id);
-      var milkBot = acidH > 0.5 ? acidTop : BOT;
-      if (milkBot - top > 0.5){
-        milk.setAttribute('y', top.toFixed(1));
-        milk.setAttribute('height', (milkBot - top).toFixed(1));
-        milk.setAttribute('fill', t.fecl3Ml > 0 ? '#fdf6e3' : '#fbf6e8');
-      } else { milk.setAttribute('height', 0); milk.setAttribute('y', BOT); }
-      if (acidH > 0.5){ acid.setAttribute('y', acidTop.toFixed(1)); acid.setAttribute('height', acidH.toFixed(1)); }
-      else { acid.setAttribute('height', 0); acid.setAttribute('y', BOT); }
-      if (t.result === 'pos' && acidH > 0.5){ ring.setAttribute('y', (acidTop - 2.5).toFixed(1)); ring.setAttribute('height', 5); }
-      else { ring.setAttribute('height', 0); }
+      if (!total(t)) { bits.push('أنبوبة ' + name(id) + ': فاضية'); return; }
+      bits.push('أنبوبة ' + name(id) + ': ' + fmt(total(t), 1) + ' مل');
     });
-    document.getElementById('ftube-a').classList.toggle('sel', !!(selected && selected.kind === 'tube' && selected.id === 'a'));
-    document.getElementById('ftube-b').classList.toggle('sel', !!(selected && selected.kind === 'tube' && selected.id === 'b'));
-    Object.keys(tools).forEach(function(k){
-      document.getElementById(tools[k].slot).classList.toggle('sel', !!(selected && selected.kind === 'tool' && selected.id === k));
+    say(bits.join(' · '), '');
+  }
+  function addTo(liq, id, ml){
+    var t = tubes[id];
+    t.order.push(liq);
+    if (liq === 'milk') t.milkMl = round(t.milkMl + ml, 1);
+    else if (liq === 'water') t.waterMl = round(t.waterMl + ml, 1);
+    else if (liq === 'fecl3') t.fecl3Ml = round(t.fecl3Ml + ml, 1);
+    else t.acidMl = round(t.acidMl + ml, 1);
+    evaluate(t);
+    t.result = t.valid ? (id === posTube ? 'pos' : 'neg') : 'none';
+    var from = shown[id], to = total(t);
+    anim(460, function(p){
+      var v = from + (to - from) * ease(p);
+      shown[id] = v;
+      draw(id, v);
     });
+    setTimeout(function(){ ring(id); }, 500);
+    buzz(12); beep(liq === 'acid' ? 480 : 560, 0.08);
+    status();
+  }
+  function dropAnim(id, cb){
+    var x = (id === 'a') ? 105 : 255;
+    drop.setAttribute('cx', x);
+    drop.setAttribute('opacity', '1');
+    var y = 60;
+    anim(320, function(p){
+      drop.setAttribute('cy', (60 + 236 * p).toFixed(1));
+    });
+    setTimeout(function(){ drop.setAttribute('opacity', '0'); if (cb) cb(); }, 330);
+  }
+  function onBottle(k, id){
+    var r = pip.aspirate(k);
+    if (!r.ok){ say(r.msg, 'warn'); beep(200, 0.1); return; }
+    if (id){
+      var h = pip.held();
+      pip.take();
+      dropAnim(id, function(){ addTo(k, id, h); });
+      return;
+    }
+    say('البيبيت فيه ' + fmt(r.held, 1) + ' مل ' + LIQ[k] + '.', '');
+  }
+  function onTube(id){
+    if (!pip.liquid()){ beep(200, 0.1); return; }
+    var liq = pip.liquid(), h = pip.held();
+    pip.take();
+    dropAnim(id, function(){ addTo(liq, id, h); });
+  }
+  function showResult(){
     var lines = [];
     ['a', 'b'].forEach(function(id){
       var t = tubes[id];
-      if (!tubeTotal(t)) return;
+      if (!total(t)){ lines.push('أنبوبة ' + name(id) + ': فاضية — مفيش نتيجة.'); return; }
       var vols = 'لبن ' + fmt(t.milkMl, 1) + ' · مية ' + fmt(t.waterMl, 1) + ' · FeCl₃ ' + fmt(t.fecl3Ml, 1) + ' · حمض ' + fmt(t.acidMl, 1) + ' مل';
-      var res = t.result === 'pos' ? 'حلقة بنفسجية ← فيه فورمالين' : (t.result === 'neg' ? 'مفيش حلقة ← سليمة' : 'لسه مفيش نتيجة');
-      lines.push('أنبوبة ' + name(id) + ': ' + vols + ' — ' + res);
+      var res;
+      if (!t.valid) res = 'مفيش نتيجة موثوقة — الخطوات مش بالترتيب الصح';
+      else res = t.result === 'pos' ? 'حلقة بنفسجية ← فيه فورمالين' : 'مفيش حلقة ← سليمة';
+      lines.push('<b>أنبوبة ' + name(id) + '</b>: ' + vols + '<br>' + res);
       var dev = [];
       if (Math.abs(t.milkMl - PROTO.milk) > 0.05) dev.push('لبن ' + fmt(t.milkMl, 1) + ' بدل ' + PROTO.milk);
       if (Math.abs(t.waterMl - PROTO.water) > 0.05) dev.push('مية ' + fmt(t.waterMl, 1) + ' بدل ' + PROTO.water);
       if (Math.abs(t.fecl3Ml - PROTO.fecl3) > 0.05) dev.push('كلوريد حديديك ' + fmt(t.fecl3Ml, 1) + ' بدل ' + PROTO.fecl3);
       if (Math.abs(t.acidMl - PROTO.acid) > 0.05) dev.push('حمض ' + fmt(t.acidMl, 1) + ' بدل ' + PROTO.acid);
-      if (dev.length) lines.push('  ⚠ الحجم مختلف عن الملف: ' + dev.join(' · '));
+      if (dev.length) lines.push('⚠ الأحجام مختلفة عن الملف: ' + dev.join(' · '));
     });
-    if (tubes.a.result && tubes.b.result){
-      lines.push('الخلاصة: العينة اللي فيها فورمالين هي أنبوبة ' + name(posTube) + '.');
+    if (tubes.a.result && tubes.b.result && tubes.a.valid && tubes.b.valid){
+      lines.push('<b>الخلاصة:</b> العينة اللي فيها فورمالين هي أنبوبة ' + name(posTube) + '.');
     }
-    if (!lines.length){ elVerdict.classList.add('hide'); return; }
     elVerdict.classList.remove('hide');
-    elVerdict.innerHTML = lines.join('<br>');
+    elVerdict.innerHTML = lines.join('<br><br>');
+    buzz(25); beep(880, 0.12);
   }
-  function acidRun(id){
-    var t = tubes[id];
-    var x = (id === 'a') ? 105 : 255;
-    drop.setAttribute('cx', x);
-    drop.setAttribute('opacity', '1');
-    var y = 60;
-    drop.setAttribute('cy', y);
-    var iv = setInterval(function(){
-      y += 16;
-      drop.setAttribute('cy', y);
-      if (y >= 296){
-        clearInterval(iv);
-        drop.setAttribute('opacity', '0');
-        render();
-        say('الحمض نزل على جدار الأنبوبة واستقر تحت. استنى ثانية وشوف الطبقتين.', 'ok');
-        setTimeout(function(){
-          t.result = (id === posTube) ? 'pos' : 'neg';
-          render();
-          say(t.result === 'pos'
-            ? 'ظهرت حلقة بنفسجية بين الطبقتين في أنبوبة ' + name(id) + ' → فيه فورمالين.'
-            : 'مفيش حلقة في أنبوبة ' + name(id) + ' → العينة سليمة.', t.result === 'pos' ? 'warn' : 'ok');
-        }, 1400);
-      }
-    }, 55);
-  }
-  function dispense(liq, id, ml){
-    var t = tubes[id];
-    if (liq === 'acid' && (t.milkMl <= 0 || t.fecl3Ml <= 0)){
-      say('الحمض آخر خطوة — لازم لبن وكلوريد حديديك الأول.', 'warn'); return false;
-    }
-    if (liq === 'water' && t.milkMl <= 0){ say('الأنبوبة فاضية — ضيف اللبن الأول.', 'warn'); return false; }
-    if (liq === 'fecl3' && t.milkMl <= 0){ say('مفيش لبن في الأنبوبة.', 'warn'); return false; }
-    if (liq === 'milk') t.milkMl = round(t.milkMl + ml, 1);
-    else if (liq === 'water') t.waterMl = round(t.waterMl + ml, 1);
-    else if (liq === 'fecl3') t.fecl3Ml = round(t.fecl3Ml + ml, 1);
-    else if (liq === 'acid') t.acidMl = round(t.acidMl + ml, 1);
-    render();
-    if (liq === 'acid') acidRun(id);
-    else say('نزّلت ' + fmt(ml, 1) + ' مل ' + LIQ[liq] + ' في أنبوبة ' + name(id) + '.', 'ok');
-    return true;
-  }
-  function onBottle(k){
-    if (!pip.active() && !pip.liquid()) pip.setActive(true);
-    var r = pip.aspirate(k);
-    if (!r.ok){ say(r.msg, 'warn'); return; }
-    say('سحبت ' + fmt(r.held, 1) + ' مل ' + LIQ[k] + '. دوس على الأنبوبة تفرّغ.', 'ok');
-  }
-  function onTube(id){
-    if (pip.active() || pip.liquid()){
-      if (!pip.liquid()){ say('البيبيت فاضي — اسحب من زجاجة الأول.', 'warn'); return; }
-      var liq = pip.liquid();
-      var h = pip.held();
-      if (dispense(liq, id, h)) pip.take();
-      return;
-    }
-    selected = {kind: 'tube', id: id};
-    render();
-    say('اخترت أنبوبة ' + name(id) + '. امسك البيبيت واسحب من زجاجة الأول.', '');
+  function wash(){
+    ['a', 'b'].forEach(function(id){
+      tubes[id] = {milkMl: 0, waterMl: 0, fecl3Ml: 0, acidMl: 0, order: [], valid: false, result: null};
+      shown[id] = 0;
+      draw(id, 0);
+      document.getElementById('f-ring-' + id).setAttribute('height', 0);
+    });
+    if (pip) pip.drop();
+    elVerdict.classList.add('hide');
+    status();
+    buzz(16); beep(320, 0.1);
   }
   function newSample(){
     posTube = Math.random() < 0.5 ? 'a' : 'b';
-    tubes.a = {milkMl: 0, waterMl: 0, fecl3Ml: 0, acidMl: 0, result: null};
-    tubes.b = {milkMl: 0, waterMl: 0, fecl3Ml: 0, acidMl: 0, result: null};
-    selected = null;
-    if (pip) pip.drop();
-    render();
-    say('عينة جديدة في الأنبوبتين. امسك البيبيت، اختار الحجم، واسحب لبن.', '');
+    tubes.a = {milkMl: 0, waterMl: 0, fecl3Ml: 0, acidMl: 0, order: [], valid: false, result: null};
+    tubes.b = {milkMl: 0, waterMl: 0, fecl3Ml: 0, acidMl: 0, order: [], valid: false, result: null};
+    shown = {a: 0, b: 0};
+    wash();
+    say('عينة جديدة في الأنبوبتين.', '');
   }
   function svgPoint(e){
     var pt = svg.createSVGPoint();
@@ -1262,9 +1307,6 @@ var FORMIN = (function(){
       document.getElementById('ftube-' + id).addEventListener('click', function(){ onTube(id); });
     });
     pip = makePipette('pf');
-    pip.onToggle = function(on){
-      say(on ? 'البيبيت في إيدك. اسحب من الزجاجة، وبعدها دوس على الأنبوبة تفرّغ.' : 'سيبت البيبيت.', '');
-    };
     Object.keys(tools).forEach(function(k){
       var g = document.getElementById(tools[k].slot);
       g.addEventListener('pointerdown', function(e){
@@ -1284,10 +1326,10 @@ var FORMIN = (function(){
           if (moved){
             ['a', 'b'].forEach(function(id){
               var b = document.getElementById('ftube-' + id).getBoundingClientRect();
-              if (ev.clientX >= b.left && ev.clientX <= b.right && ev.clientY >= b.top && ev.clientY <= b.bottom) onBottle(k);
+              if (ev.clientX >= b.left && ev.clientX <= b.right && ev.clientY >= b.top && ev.clientY <= b.bottom) onBottle(k, id);
             });
           } else {
-            onBottle(k);
+            onBottle(k, null);
           }
         }
         window.addEventListener('pointermove', move);
@@ -1295,6 +1337,8 @@ var FORMIN = (function(){
       });
     });
     document.getElementById('f-new').addEventListener('click', newSample);
+    document.getElementById('f-result').addEventListener('click', showResult);
+    document.getElementById('f-wash').addEventListener('click', wash);
     newSample();
   }
   return {init: init};
@@ -1302,16 +1346,22 @@ var FORMIN = (function(){
 
 (function(){
   var a = document.getElementById('seg-lacto'), b = document.getElementById('seg-form');
-  if (!a || !b) return;
-  a.addEventListener('click', function(){
-    a.classList.add('on'); b.classList.remove('on');
-    document.getElementById('exp-lacto').classList.remove('hide');
-    document.getElementById('exp-form').classList.add('hide');
-  });
-  b.addEventListener('click', function(){
-    b.classList.add('on'); a.classList.remove('on');
-    document.getElementById('exp-form').classList.remove('hide');
-    document.getElementById('exp-lacto').classList.add('hide');
+  if (a && b){
+    a.addEventListener('click', function(){
+      a.classList.add('on'); b.classList.remove('on');
+      document.getElementById('exp-lacto').classList.remove('hide');
+      document.getElementById('exp-form').classList.add('hide');
+    });
+    b.addEventListener('click', function(){
+      b.classList.add('on'); a.classList.remove('on');
+      document.getElementById('exp-form').classList.remove('hide');
+      document.getElementById('exp-lacto').classList.add('hide');
+    });
+  }
+  var snd = document.getElementById('snd-btn');
+  if (snd) snd.addEventListener('click', function(){
+    AUDIO.muted = !AUDIO.muted;
+    snd.textContent = AUDIO.muted ? '🔇 الصوت مقفول' : '🔊 الصوت شغال';
   });
 })();
 
