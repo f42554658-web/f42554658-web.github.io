@@ -560,7 +560,8 @@ function freeColor(){
 function freeRender(){
   var host = $('freeview'); if(!host) return;
   var st = freeState(), P = window.LAB_FREE.props;
-  var pct = clamp(freeTotal(), freeTotal() > 0.5 ? 7 : 0, 96);
+  var cap = 251, tot = freeTotal();
+  var pct = clamp(tot/cap*100, tot > 0.5 ? 6 : 0, 96);
   var parts = [];
   Object.keys(st.ml).forEach(function(id){ if(st.ml[id] > 0.01) parts.push(fa(st.ml[id], 0) + ' مل ' + ((P[id] && P[id].name) || id)); });
   var res = window.LAB_FREE.evaluate(st);
@@ -571,6 +572,7 @@ function freeRender(){
   var h = '<div class="freehead">معمل حر — اعمل اللي انت عايزه</div>' +
     '<div class="freesub">الحالة هي اللي بتحدد النتيجة: الحرارة، المكونات، ومدة التسخين. مفيش ترتيب ثابت.</div>' +
     '<div class="beaker"><div class="tp">' + fa(st.tempC, 0) + '°م</div>' +
+      '<div class="flab">دورق مخروطي ' + fa(cap,0) + ' مل</div>' +
       '<div class="fl" style="height:' + pct + '%;background:' + freeColor() + '"></div></div>' +
     '<div class="frow">' +
       Object.keys(P).map(function(id){ return '<button data-fadd="' + id + '">+ ١٠ مل ' + P[id].name + '</button>'; }).join('') +
@@ -584,8 +586,9 @@ function freeRender(){
       '<button data-fwash="1">اغسل وابدأ من جديد</button>' +
     '</div>' +
     '<div class="fres">' +
-      '<div class="fr"><b>اللي في الكأس:</b> ' + (parts.length ? parts.join(' + ') : 'فاضي') +
-        '<span class="fs">الحرارة ' + fa(st.tempC, 0) + '°م · مدة التسخين ' + fa(st.holdMin, 0) + ' دقيقة</span></div>' +
+      '<div class="fr"><b>اللي في الدورق:</b> ' + (parts.length ? parts.join(' + ') : 'فاضي') +
+        '<span class="fs">الحرارة ' + fa(st.tempC, 0) + '°م · مدة التسخين ' + fa(st.holdMin, 0) + ' دقيقة · الحجم ' +
+          fa(tot, 0) + ' / ' + fa(cap, 0) + ' مل' + (tot > cap ? ' — فوق سعة الدورق' : '') + '</span></div>' +
       resHtml +
     '</div>';
   host.innerHTML = h;
