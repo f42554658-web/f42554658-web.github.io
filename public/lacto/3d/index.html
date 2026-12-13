@@ -89,6 +89,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d151d;color:#eef3f7;
 <div id="held" class="hide">
   <span class="nm" id="heldname"></span>
   <div id="pipctl" class="hide"><button id="pipminus">−</button><b id="pipml">٥ مل</b><button id="pipplus">+</button></div>
+  <button id="heldread" class="hide">اقرأ</button>
   <button id="heldshake" class="hide">رج</button>
   <button id="heldback">رجّع</button>
 </div>
@@ -124,6 +125,7 @@ function fmt(n,d){ d = (d===undefined?1:d); var s = Number(rnd(n,d)).toFixed(d);
   if(s.indexOf('.')>-1) s = s.replace(/0+$/,'').replace(/\.$/,''); return s; }
 function fa(n,d){ return ar(fmt(n,d)); }
 function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+window.LABK = {rnd:rnd, clamp:clamp, fa:fa, ar:ar};
 function lerp(a,b,t){ return a+(b-a)*t; }
 function easeInOut(p){ return p<0.5 ? 2*p*p : 1-Math.pow(-2*p+2,2)/2; }
 function easeOut(p){ return 1-Math.pow(1-p,3); }
@@ -250,6 +252,8 @@ function makeSampleFull(){
   else if(b < 0.58) s.decolorMin = randInt(120, 320);
   else if(b < 0.84) s.decolorMin = randInt(30, 118);
   else s.decolorMin = randInt(6, 29);
+  s.water = rnd(0 + Math.random()*22, 0);
+  s.freezing = rnd(-0.55 * (1 - s.water/100), 3);
   return s;
 }
 var S = {
@@ -864,6 +868,20 @@ function shakeHeld(){
   }, function(){ o.position.copy(base); });
 }
 
+function readHeld(){
+  try{
+  var id = heldTubeId(), r = S.recipe;
+  if(!id || !r || !r.read) return false;
+  var v = S.tubes[id];
+  if(vTotal(v) <= 0.05){ beep(220, 0.08); return false; }
+  var val = r.read(S.sample, v);
+  if(val === null || val === undefined || !isFinite(val)){ beep(220, 0.08); return false; }
+  v.reading = val;
+  syncTube(id); updateStatus(); beep(680, 0.1); buzz(12);
+  flashLabel('tube:' + id);
+  return true;
+  }catch(e){ return false; }
+}
 function mixHeld(){
   var id = heldTubeId();
   if(!id) return false;
@@ -1027,6 +1045,7 @@ function facts(id){
   f.hasAll = (r && r.protocol ? r.protocol : []).every(function(st){ return vVol(v, st.r) >= st.ml*0.5; });
   f.orderOK = orderOK(v, r && r.order);
   f.mixed = !!v.mixed;
+  f.reading = (v.reading === undefined ? null : v.reading);
   f.shakes = v.shakes || 0;
   return f;
 }
@@ -1393,6 +1412,7 @@ function statusText(){
       if(tot <= 0.05){ bits.push(nm + ': فاضية'); return; }
       var parts = vContents(v).map(function(c){ return fa(c.ml, 1) + ' مل ' + REAGENTS[c.r].name; });
       var extra = '';
+      if(v.reading !== undefined && v.reading !== null) extra += ' · القراءة ' + fa(v.reading, 3);
       if(v.decolorMin !== null) extra = ' · اختفى اللون بعد ' + fa(v.decolorMin, 0) + ' دقيقة';
       else if(vVol(v,'methylene') > 0.01) extra = v.mixed ? (' · ' + fa(v.clock, 0) + ' دقيقة') : ' · رجّ الأنبوبة الأول';
       if(v.boiled) extra += (v.clot ? ' · اتغلى واتكتّل' : ' · اتغلى');
@@ -1412,6 +1432,8 @@ function updateHeldBar(){
     $('pipml').textContent = S.pip.ml > 0.01 ? (fa(S.pip.ml,1) + ' مل ' + REAGENTS[S.pip.liq].name) : (fa(S.pip.set,1) + ' مل');
   } else $('pipctl').classList.add('hide');
   if(heldTubeId()) $('heldshake').classList.remove('hide'); else $('heldshake').classList.add('hide');
+  var canRead = heldTubeId() && S.recipe && S.recipe.read;
+  if(canRead) $('heldread').classList.remove('hide'); else $('heldread').classList.add('hide');
 }
 
 /* ---- floating labels ---- */
@@ -1840,6 +1862,7 @@ $('b-sound').addEventListener('click', function(){
 });
 $('heldback').addEventListener('click', function(){ putBack(); });
 $('heldshake').addEventListener('click', function(){ mixHeld(); });
+$('heldread').addEventListener('click', function(){ readHeld(); });
 $('pipminus').addEventListener('click', function(){
   S.pip.set = clamp(rnd(S.pip.set - 0.5, 1), 0.5, 10);
   if(S.pip.ml > 0) S.pip.ml = S.pip.set;
@@ -1957,6 +1980,7 @@ function init(){
       else if(k === 'state'){ logStep('STATE ' + JSON.stringify(window.__lab.state())); }
       else if(k === 'fill'){ var q3 = v.split(','); S.tubes[q3[0]].mix[q3[1]] = +q3[2]; S.tubes[q3[0]].order.push(q3[1]); }
       else if(k === 'mix'){ logStep('mix ' + mixHeld()); }
+      else if(k === 'read'){ logStep('read ' + readHeld()); }
       else if(k === 'rot'){ var q2 = v.split(','); S.holdRot.x = +q2[0]; S.holdRot.y = +q2[1]; }
       else if(k === 'zoom'){ S.holdZoom = +v; }
       else if(k === 'sheet'){ showSheet(); }
