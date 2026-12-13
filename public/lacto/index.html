@@ -230,47 +230,48 @@ function interpret(sg, key){
 }
 
 /* ---------- instrument ---------- */
-var V_TOP = 16, V_BOT = 46, Y0 = 20, PX = 4, SURFACE = 130;
+var V_TOP = 16, V_BOT = 46, Y0 = 30, PX = 5, SURFACE = 190;
 
 function yLocal(v){ return Y0 + (v - V_TOP) * PX; }
 
 function buildInstrument(host){
   var NS = 'http://www.w3.org/2000/svg';
   var svg = document.createElementNS(NS,'svg');
-  svg.setAttribute('viewBox','0 0 300 400');
+  svg.setAttribute('viewBox','0 0 300 460');
   svg.setAttribute('class','lacto');
   svg.setAttribute('role','img');
   svg.setAttribute('aria-label','لاكتوميتر داخل أسطوانة لبن');
   var html = ''
-    + '<rect x="44" y="358" width="212" height="12" rx="5" fill="#e6dcc9"/>'
-    + '<path d="M84 56 L84 340 Q84 352 96 352 L204 352 Q216 352 216 340 L216 56" fill="url(#glassG)" stroke="#c2d2de" stroke-width="3" stroke-linejoin="round"/>'
-    + '<path class="milk" d="M88 130 L88 340 Q88 348 98 348 L202 348 Q212 348 212 340 L212 130 Z" fill="url(#milkG)"/>'
-    + '<path d="M88 130 Q150 125 212 130" fill="none" stroke="#d8cab0" stroke-width="2"/>'
+    + '<rect x="44" y="404" width="212" height="12" rx="5" fill="#e6dcc9"/>'
+    + '<path d="M84 50 L84 388 Q84 400 96 400 L204 400 Q216 400 216 388 L216 50" fill="url(#glassG)" stroke="#c2d2de" stroke-width="3" stroke-linejoin="round"/>'
+    + '<path class="milk" d="M88 190 L88 388 Q88 396 98 396 L202 396 Q212 396 212 388 L212 190 Z" fill="url(#milkG)"/>'
+    + '<path d="M88 190 Q150 184 212 190" fill="none" stroke="#d5c6a8" stroke-width="2.2"/>'
     + '<g class="float">'
-    +   '<rect x="-7" y="20" width="14" height="132" rx="7" fill="#fbfcfd" stroke="#b6c6d1" stroke-width="1.5"/>'
-    +   '<ellipse cx="0" cy="172" rx="17" ry="25" fill="#f2f7fa" stroke="#b6c6d1" stroke-width="1.5"/>'
-    +   '<ellipse cx="0" cy="176" rx="8" ry="12" fill="#e2ecf3"/>'
+    +   '<rect x="-8" y="30" width="16" height="156" rx="8" fill="#fbfcfd" stroke="#a9bcc9" stroke-width="1.6"/>'
+    +   '<ellipse cx="0" cy="212" rx="18" ry="27" fill="#f2f7fa" stroke="#a9bcc9" stroke-width="1.6"/>'
+    +   '<ellipse cx="0" cy="219" rx="8" ry="13" fill="#dde9f1"/>'
     +   '<g class="ticks"></g>'
     + '</g>';
   svg.innerHTML = html;
   var ticks = svg.querySelector('.ticks');
   for (var v = V_TOP; v <= V_BOT; v++){
     var y = yLocal(v);
-    var major = (v % 2 === 0);
+    var major = (v % 5 === 0);
     var line = document.createElementNS(NS,'line');
-    line.setAttribute('x1', major ? -9 : -5);
-    line.setAttribute('x2', major ? 9 : 5);
+    line.setAttribute('x1', major ? -10 : -6);
+    line.setAttribute('x2', major ? 10 : 6);
     line.setAttribute('y1', y);
     line.setAttribute('y2', y);
-    line.setAttribute('stroke', major ? '#5c6f7c' : '#93a5b1');
-    line.setAttribute('stroke-width', major ? 1.4 : 0.8);
+    line.setAttribute('stroke', major ? '#43555f' : '#93a5b1');
+    line.setAttribute('stroke-width', major ? 1.6 : 0.9);
     ticks.appendChild(line);
     if (major){
       var t = document.createElementNS(NS,'text');
-      t.setAttribute('x', 13);
-      t.setAttribute('y', y + 3.5);
-      t.setAttribute('font-size', '9');
-      t.setAttribute('fill', '#41525e');
+      t.setAttribute('x', 15);
+      t.setAttribute('y', y + 4.5);
+      t.setAttribute('font-size', '12');
+      t.setAttribute('font-weight', '600');
+      t.setAttribute('fill', '#3a4b55');
       t.setAttribute('font-family', 'system-ui, sans-serif');
       t.textContent = String(v);
       ticks.appendChild(t);
@@ -281,7 +282,7 @@ function buildInstrument(host){
   return {
     svg: svg,
     set: function(lr){
-      var v = Math.max(V_TOP + 1, Math.min(V_BOT - 1, lr));
+      var v = Math.max(V_TOP + 2, Math.min(V_BOT - 2, lr));
       var ty = SURFACE - yLocal(v);
       svg.querySelector('.float').setAttribute('transform','translate(150,' + ty + ')');
     }
