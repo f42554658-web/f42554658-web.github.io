@@ -69,6 +69,24 @@ tr.hi{background:#eef5fb}
 footer{margin:18px 0 0;text-align:center;font-size:13px;color:var(--muted)}
 #selfcheck{font-weight:700}
 .hide{display:none!important}
+.tabs button{font-size:13.5px}
+.bench{display:block;width:100%;max-width:430px;height:auto;margin:4px auto 0;touch-action:manipulation}
+.slot{cursor:pointer}
+.slot .hit{fill:transparent}
+.slot.sel .item{filter:drop-shadow(0 0 5px rgba(29,111,184,.95))}
+.slot.used{opacity:.22;pointer-events:none}
+.status{margin:10px 0 0;padding:10px 12px;border-radius:14px;background:#f4f7fa;font-size:15px;line-height:1.5;min-height:46px}
+.status.warn{background:#fdf6e6;color:#8a5d0f}
+.status.ok{background:#e9f7ef;color:#1a7f55}
+.rec-row{display:flex;gap:8px;margin-top:10px}
+.rec{flex:1;min-height:54px;border-radius:14px;border:2px solid var(--accent);background:#fff;color:var(--accent);
+  font-weight:800;font-family:inherit;font-size:14.5px;padding:6px 4px;line-height:1.25}
+.rec:disabled{opacity:.4;border-color:var(--line);color:var(--muted)}
+.temp-row{display:flex;gap:8px;margin-top:8px}
+.temp-row button{flex:1;min-height:46px;border-radius:14px;border:2px solid var(--line);background:#fff;color:var(--ink);
+  font-weight:700;font-family:inherit;font-size:14.5px}
+.paper{margin-top:10px;font-size:15px;background:#fbf8f1;border:1px dashed var(--line);border-radius:12px;padding:10px}
+.paper b{direction:ltr;display:inline-block}
 .note{font-size:13.5px;color:var(--muted);background:#fbf8f1;border:1px dashed var(--line);border-radius:12px;padding:10px;margin-top:10px}
 </style>
 </head>
@@ -95,13 +113,100 @@ footer{margin:18px 0 0;text-align:center;font-size:13px;color:var(--muted)}
 </header>
 
 <nav class="tabs">
-  <button type="button" data-tab="practice" class="active">تمرين</button>
-  <button type="button" data-tab="guided">خطوة بخطوة</button>
+  <button type="button" data-tab="lab" class="active">المعمل</button>
+  <button type="button" data-tab="practice">تمرين</button>
+  <button type="button" data-tab="guided">خطوات</button>
   <button type="button" data-tab="table">الجدول</button>
 </nav>
 
+<section id="tab-lab">
+  <div class="card">
+    <p>دي طربيزة المعمل. صبّ اللبن في الأسطوانة، نزّل اللاكتوميتر، واقرأ الترمومتر — وبعدين سجّل اللي قرأته.</p>
+    <p class="muted">دوس على الأداة الأول وبعدين على الأسطوانة، أو اسحبها بإصبعك.</p>
+    <svg id="bench" viewBox="0 0 360 462" class="bench" role="img" aria-label="طربيزة معمل فيها أسطوانة متدرجة وزجاجة لبن ولاكتوميتر وترمومتر">
+      <rect x="0" y="330" width="360" height="16" rx="3" fill="#e3d3b6"/>
+      <rect x="0" y="346" width="360" height="8" fill="#d6c4a3"/>
+      <rect x="6" y="366" width="348" height="92" rx="16" fill="#f4f0e7" stroke="#e0d8c6"/>
+      <path d="M130 58 L130 320 Q130 330 141 330 L204 330 Q215 330 215 320 L215 58" fill="url(#glassG)" stroke="#c2d2de" stroke-width="2.5" stroke-linejoin="round"/>
+      <rect id="milk-fill" x="133" y="330" width="79" height="0" fill="#fdfbf3"/>
+      <line id="milk-surface" x1="133" y1="330" x2="212" y2="330" stroke="#d8c9a9" stroke-width="2"/>
+      <g id="grads"></g>
+      <rect id="cyl-hit" x="120" y="50" width="105" height="290" fill="transparent"/>
+      <g id="lacto-float" class="hide">
+        <rect x="-5" y="70" width="10" height="152" rx="5" fill="#fbfcfd" stroke="#a9bcc9" stroke-width="1.4"/>
+        <ellipse cx="0" cy="240" rx="12" ry="19" fill="#f2f7fa" stroke="#a9bcc9" stroke-width="1.4"/>
+        <ellipse cx="0" cy="245" rx="5" ry="9" fill="#dde9f1"/>
+        <g id="lacto-ticks"></g>
+        <rect x="-26" y="44" width="52" height="18" rx="9" fill="#1d6fb8"/>
+        <text id="lacto-txt" x="0" y="57" text-anchor="middle" font-size="12" font-weight="700" fill="#fff" font-family="system-ui,sans-serif">—</text>
+      </g>
+      <g id="thermo-in" class="hide">
+        <rect x="-6" y="112" width="12" height="192" rx="6" fill="#fdfefe" stroke="#a9bcc9" stroke-width="1.4"/>
+        <rect id="thermo-merc" x="-3" y="290" width="6" height="12" fill="#d64545"/>
+        <circle cx="0" cy="307" r="9" fill="#d64545" stroke="#a9bcc9" stroke-width="1.2"/>
+        <rect x="-24" y="88" width="48" height="18" rx="9" fill="#a97216"/>
+        <text id="thermo-txt" x="0" y="101" text-anchor="middle" font-size="12" font-weight="700" fill="#fff" font-family="system-ui,sans-serif">—</text>
+      </g>
+      <g class="slot" data-item="bottle" id="slot-bottle">
+        <rect class="hit" x="14" y="372" width="98" height="82" rx="12"/>
+        <g class="item">
+          <rect x="57" y="378" width="16" height="7" rx="2" fill="#9dc0d8"/>
+          <rect x="60" y="384" width="10" height="9" fill="#eef4f8" stroke="#c2d2de"/>
+          <rect x="48" y="392" width="34" height="52" rx="7" fill="#fffdf7" stroke="#c9d6de" stroke-width="1.3"/>
+          <rect x="48" y="406" width="34" height="22" fill="#eaf2fa"/>
+          <text x="65" y="422" text-anchor="middle" font-size="10" font-weight="700" fill="#1d6fb8" font-family="system-ui,sans-serif">لبن</text>
+        </g>
+        <text x="63" y="456" text-anchor="middle" font-size="9.5" fill="#68787f" font-family="system-ui,sans-serif">زجاجة لبن</text>
+      </g>
+      <g class="slot" data-item="lacto" id="slot-lacto">
+        <rect class="hit" x="128" y="372" width="104" height="82" rx="12"/>
+        <g class="item">
+          <rect x="176" y="376" width="8" height="50" rx="4" fill="#fbfcfd" stroke="#a9bcc9" stroke-width="1.2"/>
+          <ellipse cx="180" cy="432" rx="9" ry="12" fill="#f2f7fa" stroke="#a9bcc9" stroke-width="1.2"/>
+          <line x1="177" y1="386" x2="183" y2="386" stroke="#8fa3af"/>
+          <line x1="177" y1="394" x2="183" y2="394" stroke="#8fa3af"/>
+          <line x1="177" y1="402" x2="183" y2="402" stroke="#8fa3af"/>
+        </g>
+        <text x="180" y="456" text-anchor="middle" font-size="9.5" fill="#68787f" font-family="system-ui,sans-serif">لاكتوميتر</text>
+      </g>
+      <g class="slot" data-item="thermo" id="slot-thermo">
+        <rect class="hit" x="250" y="372" width="100" height="82" rx="12"/>
+        <g class="item">
+          <rect x="292" y="376" width="8" height="52" rx="4" fill="#fdfefe" stroke="#a9bcc9" stroke-width="1.2"/>
+          <rect x="295" y="400" width="2" height="26" fill="#d64545"/>
+          <circle cx="296" cy="432" r="7" fill="#d64545"/>
+        </g>
+        <text x="296" y="456" text-anchor="middle" font-size="9.5" fill="#68787f" font-family="system-ui,sans-serif">ترمومتر</text>
+      </g>
+    </svg>
+    <div class="status" id="lab-status">ابدأ بصبّ اللبن في الأسطوانة.</div>
+    <div class="rec-row">
+      <button type="button" class="rec" id="rec-lr" disabled>سجّل LR</button>
+      <button type="button" class="rec" id="rec-t" disabled>سجّل الحرارة</button>
+    </div>
+    <div class="temp-row">
+      <button type="button" id="lab-cool">برّد ٥°</button>
+      <button type="button" id="lab-heat">سخّن ٥°</button>
+    </div>
+    <div class="paper hide" id="lab-paper"></div>
+    <button type="button" class="btn ghost" id="lab-new">عينة جديدة</button>
+  </div>
+
+  <div class="card hide" id="lab-form">
+    <h2>احسب من اللي سجّلته</h2>
+    <label for="lab-clr">CLR (القراءة المصححة)</label>
+    <input id="lab-clr" type="text" inputmode="decimal" autocomplete="off" placeholder="مثال: 30.5">
+    <label for="lab-sg">الكثافة النوعية (Sp. Gr.)</label>
+    <input id="lab-sg" type="text" inputmode="decimal" autocomplete="off" placeholder="مثال: 1.0305">
+    <button type="button" class="btn" id="lab-check">صحّح</button>
+    <div id="lab-fb"></div>
+    <ol class="steps hide" id="lab-steps"></ol>
+    <p class="muted" id="lab-verdict"></p>
+  </div>
+</section>
+
 <!-- ============ PRACTICE ============ -->
-<section id="tab-practice">
+<section id="tab-practice" class="hide">
   <div class="card">
     <p>اللاكتوميتر بيطفو في اللبن، والقراءة اللي على ساقه بتتغير مع الحرارة. الجهاز متعاير على <b>٦٠°ف</b>،
     فكل قراءة لازم تتصحّح قبل ما تحسب الكثافة.</p>
@@ -530,6 +635,280 @@ for (var i = 0; i < tabBtns.length; i++){
   });
 }
 
+/* ---------- lab bench ---------- */
+var LAB = (function(){
+  var NS = 'http://www.w3.org/2000/svg';
+  var SURF = 143, TUBE_TOP = 330, CYL_X = 157, TH_X = 196;
+  var svg = document.getElementById('bench');
+  if (!svg) return {init:function(){}};
+  var elMilk = document.getElementById('milk-fill');
+  var elSurf = document.getElementById('milk-surface');
+  var elLacto = document.getElementById('lacto-float');
+  var elLactoTxt = document.getElementById('lacto-txt');
+  var elThermo = document.getElementById('thermo-in');
+  var elMerc = document.getElementById('thermo-merc');
+  var elThermoTxt = document.getElementById('thermo-txt');
+  var elStatus = document.getElementById('lab-status');
+  var btnLR = document.getElementById('rec-lr');
+  var btnT = document.getElementById('rec-t');
+  var paper = document.getElementById('lab-paper');
+  var form = document.getElementById('lab-form');
+  var inClr = document.getElementById('lab-clr');
+  var inSg = document.getElementById('lab-sg');
+  var fb = document.getElementById('lab-fb');
+  var stepsOl = document.getElementById('lab-steps');
+  var verdictEl = document.getElementById('lab-verdict');
+  var slots = {
+    bottle: document.getElementById('slot-bottle'),
+    lacto: document.getElementById('slot-lacto'),
+    thermo: document.getElementById('slot-thermo')
+  };
+  var st = null, selected = null, timer = null;
+
+  function say(msg, tone){
+    elStatus.textContent = msg;
+    elStatus.className = 'status' + (tone ? ' ' + tone : '');
+  }
+  function lrNow(){ return round(st.clr - (cToF(st.tempC) - 60) * 0.1, 2); }
+
+  function placeFloat(v){
+    var ty = SURF - (70 + (v - 16) * 5);
+    elLacto.setAttribute('transform', 'translate(' + CYL_X + ',' + ty.toFixed(1) + ')');
+    elLactoTxt.textContent = v.toFixed(1);
+  }
+  function setMilkLevel(ml){
+    var y = TUBE_TOP - (ml / 80) * 187;
+    elMilk.setAttribute('y', y.toFixed(1));
+    elMilk.setAttribute('height', (TUBE_TOP - y).toFixed(1));
+    elSurf.setAttribute('y1', y.toFixed(1));
+    elSurf.setAttribute('y2', y.toFixed(1));
+  }
+  function render(){
+    setMilkLevel(st.milk ? 80 : 0);
+    if (st.lacto){
+      elLacto.classList.remove('hide');
+      placeFloat(lrNow());
+    } else {
+      elLacto.classList.add('hide');
+    }
+    if (st.thermo){
+      elThermo.classList.remove('hide');
+      elThermo.setAttribute('transform', 'translate(' + TH_X + ',0)');
+      var frac = (st.tempC - 5) / 35;
+      var top = 300 - frac * 180;
+      elMerc.setAttribute('y', top.toFixed(1));
+      elMerc.setAttribute('height', (304 - top).toFixed(1));
+      elThermoTxt.textContent = st.tempC + '°م';
+    } else {
+      elThermo.classList.add('hide');
+    }
+    slots.bottle.classList.toggle('used', st.milk);
+    slots.lacto.classList.toggle('used', st.lacto);
+    slots.thermo.classList.toggle('used', st.thermo);
+    updateRec();
+    updatePaper();
+  }
+  function updateRec(){
+    btnLR.disabled = !(st.milk && st.lacto && st.settled) || st.recLR !== null;
+    btnT.disabled = !(st.milk && st.thermo) || st.recT !== null;
+    btnLR.textContent = (st.recLR !== null) ? ('LR = ' + fmt(st.recLR, 1)) : 'سجّل LR';
+    btnT.textContent = (st.recT !== null) ? ('الحرارة = ' + st.recT + '°م') : 'سجّل الحرارة';
+  }
+  function updatePaper(){
+    var ready = (st.recLR !== null && st.recT !== null);
+    form.classList.toggle('hide', !ready);
+    if (st.recLR === null && st.recT === null){ paper.classList.add('hide'); return; }
+    paper.classList.remove('hide');
+    var bits = [];
+    if (st.recLR !== null) bits.push('LR = <b>' + fmt(st.recLR, 1) + '</b>');
+    if (st.recT !== null) bits.push('الحرارة = <b>' + st.recT + ' °C</b> = <b>' + fmt(cToF(st.recT), 1) + ' °F</b>');
+    paper.innerHTML = 'ورقة النتائج: ' + bits.join(' · ');
+  }
+  function select(k){
+    selected = k;
+    for (var key in slots) slots[key].classList.toggle('sel', key === k);
+  }
+  function settle(){
+    st.settled = false;
+    var start = Date.now();
+    if (timer) clearInterval(timer);
+    timer = setInterval(function(){
+      var p = (Date.now() - start) / 1500;
+      if (p < 1){
+        var wob = Math.sin(p * Math.PI * 7) * (1 - p) * 2.5;
+        placeFloat(lrNow() + wob);
+        updateRec();
+      } else {
+        clearInterval(timer); timer = null;
+        st.settled = true;
+        render();
+        say('الجهاز اهدى. اقرأ الرقم من الساق وسجّله.', 'ok');
+      }
+    }, 60);
+    say('سيبه يهدى شوية… الجهاز لسه بيتحرك.', 'warn');
+  }
+  function act(k){
+    if (!st) return;
+    if (k === 'bottle'){
+      if (st.milk){ say('الأسطوانة فيها ٨٠ مل خلاص.', 'warn'); return; }
+      st.milk = true; render();
+      say('٨٠ مل لبن في الأسطوانة. نزّل اللاكتوميتر أو الترمومتر.', 'ok');
+      return;
+    }
+    if (k === 'lacto'){
+      if (!st.milk){ say('الأسطوانة فاضية — صبّ اللبن الأول قبل اللاكتوميتر.', 'warn'); return; }
+      if (st.lacto){ say('اللاكتوميتر جوه الأسطوانة بالفعل.', 'warn'); return; }
+      st.lacto = true; st.recLR = null; render(); settle();
+      return;
+    }
+    if (k === 'thermo'){
+      if (!st.milk){ say('الترمومتر بيقيس حرارة اللبن — صبّ اللبن الأول.', 'warn'); return; }
+      if (st.thermo){ say('الترمومتر جوه اللبن بالفعل.', 'warn'); return; }
+      st.thermo = true; render();
+      say('الترمومتر قرأ ' + st.tempC + '°م. سجّل الحرارة.', 'ok');
+    }
+  }
+  function changeTemp(d){
+    if (!st) return;
+    if (!st.milk){ say('اللبن لسه في الزجاجة — صبّه في الأسطوانة الأول.', 'warn'); return; }
+    st.tempC = Math.max(5, Math.min(40, st.tempC + d));
+    st.recLR = null; st.recT = null;
+    if (st.lacto) settle(); else render();
+    updatePaper();
+    say('حرارة اللبن بقت ' + st.tempC + '°م. لو اللاكتوميتر جوه، بص القراءة اتغيرت إزاي.', 'ok');
+  }
+  function newSample(){
+    var type = pick(TYPES);
+    var m = MILK[type];
+    var lo = Math.round((m.min - 1) * 1000), hi = Math.round((m.max - 1) * 1000);
+    var base = (hi > lo) ? randInt(lo, hi) : Math.round((m.avg - 1) * 1000);
+    var r = Math.random(), clr;
+    if (r < 0.18) clr = base - randInt(3, 6);
+    else if (r < 0.34) clr = base + randInt(2, 4);
+    else clr = base;
+    clr = Math.max(19, Math.min(44, clr));
+    st = {type: type, clr: clr, sg: sgFrom(clr), tempC: pick([10, 15, 20, 25, 30, 35]),
+          milk: false, lacto: false, thermo: false, settled: false, recLR: null, recT: null};
+    selected = null;
+    for (var key in slots) slots[key].classList.remove('sel', 'used');
+    inClr.value = ''; inSg.value = '';
+    fb.className = ''; fb.textContent = '';
+    stepsOl.className = 'steps hide'; stepsOl.innerHTML = '';
+    verdictEl.textContent = '';
+    document.getElementById('lab-check').textContent = 'صحّح';
+    render();
+    say('عينة جديدة من ' + m.name + '. صبّها في الأسطوانة.', '');
+  }
+  function check(){
+    var clrAns = parseNum(inClr.value), sgAns = parseNum(inSg.value);
+    if (clrAns === null || sgAns === null){
+      fb.className = 'fb part'; fb.textContent = 'اكتب رقمين في الخانتين الأول.'; return;
+    }
+    var F = cToF(st.recT);
+    var trueClr = round(st.recLR + (F - 60) * 0.1, 4);
+    var trueSg = sgFrom(trueClr);
+    var g = grade({clr: trueClr, sg: trueSg}, clrAns, sgAns);
+    if (g.clrOK && g.sgOK){ fb.className = 'fb ok'; fb.textContent = 'صح ✓ قراءتك وحسابك مظبوطين.'; }
+    else if (g.clrOK){ fb.className = 'fb part'; fb.textContent = 'الـ CLR صح ✓ بس الكثافة غلط.'; }
+    else if (g.sgOK){ fb.className = 'fb part'; fb.textContent = 'الكثافة صح ✓ بس الـ CLR غلط.'; }
+    else { fb.className = 'fb bad'; fb.textContent = 'غلط. بص على الخطوات.'; }
+    renderSteps(stepsOl, stepsFor(st.recLR, st.recT, 'C').rows);
+    stepsOl.className = 'steps';
+    verdictEl.textContent = interpret(trueSg, st.type).text;
+  }
+  function svgPoint(e){
+    var pt = svg.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    return pt.matrixTransform(svg.getScreenCTM().inverse());
+  }
+  function init(){
+    var grads = document.getElementById('grads');
+    var marks = [[100, 96], [80, 143], [60, 190], [40, 237], [20, 284]];
+    for (var i = 0; i < marks.length; i++){
+      var ln = document.createElementNS(NS, 'line');
+      ln.setAttribute('x1', 200); ln.setAttribute('x2', 212);
+      ln.setAttribute('y1', marks[i][1]); ln.setAttribute('y2', marks[i][1]);
+      ln.setAttribute('stroke', '#7d94a2'); ln.setAttribute('stroke-width', '1.4');
+      grads.appendChild(ln);
+      var tx = document.createElementNS(NS, 'text');
+      tx.setAttribute('x', 218); tx.setAttribute('y', marks[i][1] + 4);
+      tx.setAttribute('font-size', '9'); tx.setAttribute('fill', '#5b6d78');
+      tx.setAttribute('font-family', 'system-ui,sans-serif');
+      tx.textContent = marks[i][0];
+      grads.appendChild(tx);
+    }
+    var ticks = document.getElementById('lacto-ticks');
+    for (var v = 16; v <= 46; v++){
+      var y = 70 + (v - 16) * 5;
+      var major = (v % 5 === 0);
+      var l = document.createElementNS(NS, 'line');
+      l.setAttribute('x1', major ? -8 : -5); l.setAttribute('x2', major ? 8 : 5);
+      l.setAttribute('y1', y); l.setAttribute('y2', y);
+      l.setAttribute('stroke', major ? '#43555f' : '#93a5b1');
+      l.setAttribute('stroke-width', major ? 1.3 : 0.7);
+      ticks.appendChild(l);
+      if (major){
+        var t = document.createElementNS(NS, 'text');
+        t.setAttribute('x', 11); t.setAttribute('y', y + 3.2);
+        t.setAttribute('font-size', '8.5'); t.setAttribute('fill', '#3a4b55');
+        t.setAttribute('font-family', 'system-ui,sans-serif');
+        t.textContent = String(v);
+        ticks.appendChild(t);
+      }
+    }
+    Object.keys(slots).forEach(function(k){
+      var g = slots[k];
+      g.addEventListener('pointerdown', function(e){
+        if (g.classList.contains('used')) return;
+        e.preventDefault();
+        select(k);
+        var start = svgPoint(e), moved = false;
+        var item = g.querySelector('.item');
+        function move(ev){
+          var p = svgPoint(ev);
+          var dx = p.x - start.x, dy = p.y - start.y;
+          if (!moved && Math.sqrt(dx * dx + dy * dy) > 6) moved = true;
+          if (moved) item.setAttribute('transform', 'translate(' + dx.toFixed(1) + ',' + dy.toFixed(1) + ')');
+        }
+        function up(ev){
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', up);
+          item.removeAttribute('transform');
+          if (moved){
+            var b = document.getElementById('cyl-hit').getBoundingClientRect();
+            if (ev.clientX >= b.left && ev.clientX <= b.right && ev.clientY >= b.top && ev.clientY <= b.bottom) act(k);
+            else say('قرّب الأداة من الأسطوانة وحاول تاني.', 'warn');
+          } else {
+            say('دوس على الأسطوانة عشان تحط: ' + g.querySelector('text').textContent + '.', '');
+          }
+        }
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+      });
+    });
+    document.getElementById('cyl-hit').addEventListener('click', function(){
+      if (selected) act(selected);
+    });
+    btnLR.addEventListener('click', function(){
+      if (st.recLR !== null) return;
+      if (!st.settled){ say('استنى الجهاز يهدى قبل ما تسجّل.', 'warn'); return; }
+      st.recLR = lrNow(); render();
+      say('سجّلت LR. كمّل الحرارة لو لسه.', 'ok');
+    });
+    btnT.addEventListener('click', function(){
+      if (st.recT !== null) return;
+      st.recT = st.tempC; render();
+      say('سجّلت الحرارة. احسب CLR والكثافة.', 'ok');
+    });
+    document.getElementById('lab-heat').addEventListener('click', function(){ changeTemp(5); });
+    document.getElementById('lab-cool').addEventListener('click', function(){ changeTemp(-5); });
+    document.getElementById('lab-new').addEventListener('click', newSample);
+    document.getElementById('lab-check').addEventListener('click', check);
+    newSample();
+  }
+  return {init: init};
+})();
+
 /* ---------- self check ---------- */
 function selfCheck(){
   var fails = [], n = 0;
@@ -586,6 +965,7 @@ function selfCheck(){
 }
 
 /* ---------- boot ---------- */
+LAB.init();
 newQuestion();
 updateGuided();
 updateCalc();
