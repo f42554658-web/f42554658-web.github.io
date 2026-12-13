@@ -73,7 +73,7 @@ function newSample(){
 
 /* ---------- vessel ---------- */
 function emptyVessel(){
-  return {mix:{}, order:[], boiled:false, spun:false, incubated:false,
+  return {mix:{}, order:[], boiled:false, spun:false, incubated:false, shaken:false,
           naoh:0, pink:false, reading:null, ring:0, precip:0, tint:null, gas:0, gel:0, heated:false};
 }
 function vVol(v,k){ return v.mix[k] || 0; }
@@ -155,7 +155,9 @@ function vesselHTML(i){
       '<div class="men" id="men' + i + '"></div>' +
       '<div class="ring" id="ring' + i + '"></div>' +
       '<div class="precip" id="precip' + i + '"></div>' +
-    '</div></div>';
+    '</div>' +
+    '<div class="vbtns"><button class="vbtn" data-hold="' + i + '">امسك</button>' +
+    '<button class="vbtn" data-mix="' + i + '">رج</button></div></div>';
 }
 function renderVessels(){
   var host = $('vessels'); host.innerHTML = '';
@@ -166,8 +168,60 @@ function renderVessels(){
   Array.prototype.forEach.call(host.querySelectorAll('.vessel'), function(el){
     el.addEventListener('click', function(){ pourInto(parseInt(el.getAttribute('data-v'),10)); });
   });
+  Array.prototype.forEach.call(host.querySelectorAll('[data-hold]'), function(el){
+    el.addEventListener('click', function(ev){ ev.stopPropagation(); holdVessel(parseInt(el.getAttribute('data-hold'),10)); });
+  });
+  Array.prototype.forEach.call(host.querySelectorAll('[data-mix]'), function(el){
+    el.addEventListener('click', function(ev){ ev.stopPropagation(); var i2 = parseInt(el.getAttribute('data-mix'),10); if(mixVessel(i2)) shakeAnim(document.querySelector('.vessel[data-v="' + i2 + '"]')); });
+  });
   syncAll();
 }
+function mixVessel(i){
+  var v = S.vessels[i];
+  if(vTotal(v) <= 0.05){ flash(i); return false; }
+  v.shaken = true;
+  beep(240, 0.07);
+  syncAll();
+  return true;
+}
+function shakeAnim(el){
+  if(!el || !el.animate) return;
+  el.animate([{transform:'rotate(0deg)'},{transform:'rotate(-8deg)'},{transform:'rotate(8deg)'},
+              {transform:'rotate(-5deg)'},{transform:'rotate(0deg)'}], {duration:420});
+}
+function holdVessel(i){
+  var r = S.recipe, v = S.vessels[i], shape = r.shape || 'tube';
+  var nm = (r.vessels > 1) ? ('أنبوبة ' + (i ? 'ب' : 'أ')) : (r.vesselName || 'الأنبوبة');
+  var h = '<h2>' + nm + '</h2>' +
+    '<div class="hstage"><div class="vessel big ' + shape + '" id="bigv">' +
+      '<div class="liq" id="bigliq"></div><div class="men" id="bigmen"></div>' +
+      '<div class="ring" id="bigring"></div></div></div>' +
+    '<div class="hrow"><button id="hshake">رج</button><button id="hclose">اقفل</button></div>' +
+    '<div class="hinfo" id="hinfo"></div>';
+  openSheet(h);
+  function paint(){
+    var pct = clamp(vTotal(v)/capacity()*100, 0, 96);
+    var liq = $('bigliq'), men = $('bigmen'), ring = $('bigring');
+    if(!liq) return;
+    liq.style.height = pct + '%';
+    liq.style.background = liquidColor(v);
+    men.style.opacity = pct > 1 ? '1' : '0';
+    men.style.bottom = 'calc(' + pct + '% - 5px)';
+    ring.style.opacity = v.ring > 0.02 ? String(v.ring) : '0';
+    var parts = [];
+    MATORDER.forEach(function(k){ if(vVol(v,k) > 0.01) parts.push(fa(vVol(v,k),1) + ' مل ' + LABEL[k]); });
+    $('hinfo').textContent = (parts.length ? parts.join(' + ') : 'فاضية') +
+      (v.shaken ? ' · اتخلطت' : (parts.length ? ' · لسه ما اتخلطتش' : ''));
+  }
+  paint();
+  $('hshake').addEventListener('click', function(){
+    if(!mixVessel(i)) return;
+    shakeAnim($('bigv'));
+    paint();
+  });
+  $('hclose').addEventListener('click', function(){ $('sheet').classList.add('hide'); });
+}
+
 function liquidColor(v){
   if(v.pink) return '#f6b8d2';
   if(v.tint) return v.tint;
@@ -249,6 +303,7 @@ function pourInto(i){
   var v = S.vessels[i], r = S.loaded.r, ml = S.loaded.ml;
   if(vTotal(v) + ml > capacity()){ flash(i); return; }
   v.mix[r] = rnd(vVol(v,r) + ml, 2);
+  v.shaken = false;
   v.order.push(r);
   checkReactions(i, r);
   S.loaded = null;
@@ -256,6 +311,16 @@ function pourInto(i){
   evaluate(i);
   syncAll();
   beep(430, 0.07);
+}
+function hintMsg(t){
+  var el = $('hint');
+  if(!el) return;
+  el.classList.remove('hide');
+  el.textContent = t;
+  el.style.background = '#fff7d6';
+  el.style.borderColor = '#e2cf8a';
+  clearTimeout(hintMsg._t);
+  hintMsg._t = setTimeout(function(){ el.style.background = ''; el.style.borderColor = ''; }, 3500);
 }
 function flash(i){
   var el = document.querySelector('.vessel[data-v="' + i + '"]');
@@ -316,6 +381,7 @@ function doAction(id){
   }
   if(id === 'incubate'){
     if(vTotal(v) < 0.5){ flash(i); return; }
+    if(!v.shaken){ hintMsg('رجّ الأنبوبة الأول (زرار «رج») — الصبغة لازم تختلط قبل التحضين.'); return; }
     S.busy = true;
     if(TESTMODE){ v.incubated = true; S.busy = false; evaluate(i); syncAll(); return; }
     setTimeout(function(){ v.incubated = true; S.busy = false; evaluate(i); syncAll(); beep(380,0.12); }, 1100);
@@ -323,6 +389,7 @@ function doAction(id){
   }
   if(id === 'titrate'){
     if(vTotal(v) < 0.5){ flash(i); return; }
+    if(!v.shaken){ hintMsg('رجّ الأنبوبة الأول (زرار «رج») — لازم اللبن يختلط قبل المعايرة.'); return; }
     v.naoh = rnd(v.naoh + 0.1, 2);
     var target = r.titrateMl ? r.titrateMl(S.sample) : 1.5;
     if(v.naoh >= target - 0.05){ v.pink = true; }
@@ -490,7 +557,7 @@ window.__lab = {
   pick: function(id){ var r = RECIPES.filter(function(x){ return x.id === id; })[0]; if(r) applyRecipe(r); },
   state: function(){
     return {recipe:S.recipe && S.recipe.id, sample:S.sample, loaded:S.loaded, ml:S.ml,
-      vessels:S.vessels.map(function(v){ return {mix:v.mix, order:v.order, boiled:v.boiled, spun:v.spun,
+      vessels:S.vessels.map(function(v){ return {mix:v.mix, order:v.order, boiled:v.boiled, spun:v.spun, shaken:v.shaken,
         incubated:v.incubated, naoh:v.naoh, pink:v.pink, reading:v.reading, ring:v.ring}; }),
       verdicts:S.vessels.map(function(v,i){ return verdictFor(i); })};
   },
@@ -513,6 +580,8 @@ if(/[?&]test=/.test(location.search)){
     var c = st.split(':'), k = c[0], v = c.slice(1).join(':');
     try{
       if(k === 'pick') window.__lab.pick(v);
+      else if(k === 'mix'){ mixVessel(parseInt(v,10)||0); }
+      else if(k === 'hold'){ holdVessel(parseInt(v,10)||0); }
       else if(k === 'load') window.__lab.load(v);
       else if(k === 'ml') window.__lab.setml(parseFloat(v));
       else if(k === 'pour') window.__lab.pour(parseInt(v,10));
