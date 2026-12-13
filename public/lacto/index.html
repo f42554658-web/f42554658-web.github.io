@@ -34,6 +34,14 @@ main{padding:10px 12px 0}
 #vessels{display:flex;gap:18px;justify-content:center;align-items:flex-end;min-height:150px;padding:4px 0 0}
 .vwrap{display:flex;flex-direction:column;align-items:center;gap:4px}
 .vname{font-size:10px;color:#5d6f7a;font-weight:700}
+.vessel .foam{position:absolute;left:0;right:0;height:9px;background:#ffffffd9;opacity:0;
+  transition:opacity .35s ease;pointer-events:none;border-radius:3px}
+.vessel.shaking .foam{opacity:1}
+@keyframes liqwave{0%{transform:skewX(0) scaleY(1)}25%{transform:skewX(-7deg) scaleY(1.03)}
+  50%{transform:skewX(6deg) scaleY(.98)}75%{transform:skewX(-4deg) scaleY(1.02)}100%{transform:skewX(0) scaleY(1)}}
+.vessel.shaking .liq{animation:liqwave .6s ease-in-out 1}
+.liq{transition:height .55s cubic-bezier(.2,.85,.2,1), background-color .45s ease}
+.men{transition:bottom .55s cubic-bezier(.2,.85,.2,1), opacity .3s}
 .vessel{position:relative;width:46px;height:132px;border:2px solid #a9c1d1;border-radius:7px 7px 22px 22px;
   background:linear-gradient(100deg,#e8f1f7,#dbe8f0);overflow:hidden;cursor:pointer}
 .vessel.cyl{width:40px;height:150px;border-radius:5px 5px 6px 6px}
