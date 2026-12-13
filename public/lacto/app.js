@@ -342,7 +342,8 @@ function askDeviceCode(){
       'style="flex:1;padding:10px;border-radius:10px;border:1px solid #cbd8e0;background:#fff;color:#22303a;font:inherit"></div>' +
       '<div class="fb" id="dev-fb"></div>' +
       '<button class="reqsend" id="dev-ok">اربط</button>' +
-      '<button class="close" id="dev-no">بعدين</button>';
+      '<button class="close" id="dev-no">بعدين</button>' +
+      '<button class="close" id="btn-close">اقفل</button>';
     openSheet(h);
     var inp = $('dev-code'), fb = $('dev-fb');
     var tryLink = function(){
@@ -949,7 +950,8 @@ function showSheet(){
 function openSheet(h){
   $('sheetin').innerHTML = h;
   $('sheet').classList.remove('hide');
-  $('btn-close').addEventListener('click', function(){ $('sheet').classList.add('hide'); });
+  var bc = $('btn-close');
+  if(bc) bc.addEventListener('click', function(){ $('sheet').classList.add('hide'); });
   beep(820, 0.09);
 }
 function showPicker(){
