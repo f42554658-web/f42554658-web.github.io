@@ -129,6 +129,25 @@ footer button.p{background:#1d6fb8;border-color:#1d6fb8;color:#fff}
 .qempty{font-size:12.5px;color:#4a5a63;padding:10px}
 #b-home{min-height:30px;padding:0 11px;border-radius:9px;border:1px solid #cbd8e0;background:#fff;
   color:#1c3d52;font-size:12px;font-weight:800;font-family:inherit;margin-bottom:5px}
+.topnav a.free{background:#7c3aed;box-shadow:0 2px 6px #7c3aed33}
+.freehead{font-size:15px;font-weight:900;color:#1c3d52;margin-bottom:2px}
+.freesub{font-size:11.5px;color:#7b8b93;margin-bottom:10px;line-height:1.5}
+.beaker{position:relative;width:120px;height:170px;margin:6px auto 10px;border:3px solid #a9c1d1;
+  border-top:none;border-radius:0 0 18px 18px;background:linear-gradient(100deg,#eef6fb,#dbe8f0);overflow:hidden}
+.beaker .fl{position:absolute;left:0;right:0;bottom:0;transition:height .5s cubic-bezier(.2,.85,.2,1),background-color .4s}
+.beaker .tp{position:absolute;top:4px;left:0;right:0;text-align:center;font-size:11px;font-weight:800;color:#1d6fb8}
+.fbtns{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.fbtns button{min-height:44px;border-radius:12px;border:1px solid #cbd8e0;background:#fff;color:#1c3d52;
+  font-size:12.5px;font-weight:800;font-family:inherit}
+.fbtns button.p{background:#1d6fb8;border-color:#1d6fb8;color:#fff}
+.frow{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.frow button{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid #cbd8e0;background:#fff;
+  color:#1c3d52;font-size:12px;font-weight:800;font-family:inherit}
+.fres{border:1px solid #e3ddcf;border-radius:12px;background:#fff;padding:10px 12px;font-size:12.5px;line-height:1.7}
+.fres .fr{padding:6px 0;border-bottom:1px dashed #e8e0d0}
+.fres .fr:last-child{border-bottom:none}
+.fres .fs{font-size:10.5px;color:#8a9aa5;display:block;margin-top:2px}
+.fres .none{color:#8a6a1f}
 .hometop{padding:4px 2px 8px}
 .hometitle{font-size:17px;font-weight:900;color:#1c3d52}
 .homesub{font-size:11.5px;color:#7b8b93;margin-top:2px}
@@ -167,6 +186,7 @@ footer button.p{background:#1d6fb8;border-color:#1d6fb8;color:#fff}
 <header>
   <div class="topnav">
     <a href="3d/">المعمل 3D ←</a>
+    <a class="free" href="#" id="b-free">معمل حر</a>
     <span class="sp"></span>
     <a class="ghost" href="classic/">النسخة القديمة</a>
   </div>
@@ -188,6 +208,7 @@ footer button.p{background:#1d6fb8;border-color:#1d6fb8;color:#fff}
     </div>
     <div id="catalog"></div>
   </section>
+  <section id="freeview" class="hide"></section>
   <section id="bench" class="hide">
     <div id="bottles"></div>
     <div id="vessels"></div>
@@ -207,6 +228,7 @@ footer button.p{background:#1d6fb8;border-color:#1d6fb8;color:#fff}
 <div id="sheet" class="hide"><div class="sheet-in" id="sheetin"></div></div>
 <script src="data/materials.js"></script>
 <script src="data/library.js"></script>
+<script src="data/freelab.js"></script>
 <script src="data/recipes.js"></script>
 <script src="app.js"></script>
 </body>
