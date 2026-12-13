@@ -322,6 +322,70 @@ function reqLib(){
   try{ return JSON.parse(localStorage.getItem('lab_requests') || '[]'); }catch(e){ return []; }
 }
 function saveReq(a){ try{ localStorage.setItem('lab_requests', JSON.stringify(a)); }catch(e){} }
+function updateReqBadge(){
+  var n = reqLib().length, el = $('b-reqs');
+  if(!el) return;
+  el.innerHTML = 'طلباتي' + (n ? '<b>' + fa(n, 0) + '</b>' : '');
+}
+function reqText(){
+  var rq = reqLib();
+  var lines = rq.map(function(r, i){ return (i+1) + '. ' + r.q; });
+  return 'طلبات مواد وأدوات من معمل الألبان (عايزها تتضاف):\n' + lines.join('\n');
+}
+function showRequests(){
+  var rq = reqLib();
+  var h = '<h2>طلباتي</h2>';
+  if(!rq.length){
+    h += '<div class="reqnote">مفيش طلبات لسه. من البحث، لما تدوس «مش لاقيها» الاسم بيتسجل هنا.</div>';
+  } else {
+    h += '<div class="reqnote">الأسماء دي محفوظة على الجهاز. دوس «ابعت لـ Instinct» وهيتبعتلك نص جاهز تبعته في الشات عشان يتضاف بخواصه الصح من الملف.</div>';
+    rq.forEach(function(r, i){
+      h += '<div class="reqrow"><span class="rn">' + r.q + '</span>' +
+        '<button data-delreq="' + i + '">امسح</button></div>';
+    });
+    h += '<button class="reqsend" id="reqshare">ابعت لـ Instinct</button>';
+  }
+  h += '<button class="close" id="btn-close">اقفل</button>';
+  openSheet(h);
+  if($('reqshare')) $('reqshare').addEventListener('click', shareRequests);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-delreq]'), function(b){
+    b.addEventListener('click', function(){
+      var idx = parseInt(b.getAttribute('data-delreq'), 10);
+      var arr = reqLib(); arr.splice(idx, 1); saveReq(arr);
+      updateReqBadge(); showRequests(); beep(420, 0.06);
+    });
+  });
+}
+function shareRequests(){
+  var txt = reqText();
+  var done = function(msg){ hintMsg(msg); beep(760, 0.09); };
+  if(navigator.share){
+    navigator.share({title:'طلبات معمل الألبان', text:txt}).then(function(){ done('اتبعت — تمام.'); })
+      .catch(function(){
+        copyReq(txt, done);
+      });
+    return;
+  }
+  copyReq(txt, done);
+}
+function copyReq(txt, done){
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(function(){ done('اتنسخ النص — ابعتهولي في الشات هنا.'); },
+        function(){ fallbackCopy(txt, done); });
+      return;
+    }
+  }catch(e){}
+  fallbackCopy(txt, done);
+}
+function fallbackCopy(txt, done){
+  var ta = document.createElement('textarea');
+  ta.value = txt; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); done('اتنسخ النص — ابعتهولي في الشات هنا.'); }
+  catch(e){ done('انسخ الأسماء من القايمة وابعتها في الشات.'); }
+  document.body.removeChild(ta);
+}
 function registerUserMats(){
   userLib().forEach(function(u){
     if(!MAT[u.id]){ MAT[u.id] = {id:u.id, name:u.name, color:u.color || '#dfe8ee', cap:'#8a9aa5',
@@ -731,8 +795,8 @@ function searchRender(q){
       var name = b.getAttribute('data-req');
       var rq = reqLib();
       if(!rq.some(function(x){ return norm(x.q) === norm(name); })) rq.push({q:name, at:Date.now()});
-      saveReq(rq); beep(640, 0.08);
-      hintMsg('سجلت طلب «' + name + '» — Instinct هيجيبه ويضيفه بخواصه الصح.');
+      saveReq(rq); updateReqBadge(); beep(640, 0.08);
+      hintMsg('سجلت طلب «' + name + '» — دوس «طلباتي» فوق وابعتهم لـ Instinct.');
     });
   });
 }
@@ -875,6 +939,8 @@ $('b-result').addEventListener('click', showSheet);
 $('b-pick').addEventListener('click', showPicker);
 $('b-home').addEventListener('click', showHome);
 if($('b-free')) $('b-free').addEventListener('click', function(ev){ ev.preventDefault(); showFree(); });
+if($('b-reqs')) $('b-reqs').addEventListener('click', function(ev){ ev.preventDefault(); showRequests(); });
+updateReqBadge();
 $('q').addEventListener('input', function(){ searchRender(this.value); });
 $('q').addEventListener('search', function(){ searchRender(this.value); });
 $('qclear').addEventListener('click', function(){ $('q').value = ''; searchRender(''); $('q').blur(); });
@@ -920,6 +986,8 @@ if(/[?&]test=/.test(location.search)){
       else if(k === 'hold'){ holdVessel(parseInt(v,10)||0); }
       else if(k === 'q'){ $('q').value = v; searchRender(v); pre.textContent += 'QRES ' + ($('qres').innerText || '').replace(/\n/g,' | ').slice(0, 400) + '\n'; }
       else if(k === 'add'){ var ab = document.querySelector('[data-add="' + v + '"]'); if(ab) ab.click(); pre.textContent += 'ADD ' + v + '\n'; }
+      else if(k === 'reqs'){ showRequests(); }
+      else if(k === 'share'){ shareRequests(); }
       else if(k === 'req'){ var rb = document.querySelector('[data-req="' + v + '"]'); if(rb) rb.click(); pre.textContent += 'REQ ' + v + '\n'; }
       else if(k === 'load') window.__lab.load(v);
       else if(k === 'ml') window.__lab.setml(parseFloat(v));
