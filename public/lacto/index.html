@@ -351,7 +351,8 @@ function grade(q, clrAns, sgAns){
 function makeQuestion(){
   var type = pick(TYPES);
   var m = MILK[type];
-  var base = (m.max > m.min) ? randInt(Math.round(m.min*1000), Math.round(m.max*1000)) : Math.round(m.avg*1000);
+  var lo = Math.round((m.min - 1) * 1000), hi = Math.round((m.max - 1) * 1000);
+  var base = (hi > lo) ? randInt(lo, hi) : Math.round((m.avg - 1) * 1000);
   var r = Math.random(), clr;
   if (r < 0.16) clr = base - randInt(3,6);        /* مية مضافة */
   else if (r < 0.30) clr = base + randInt(2,4);   /* فرز */
@@ -545,9 +546,10 @@ function selfCheck(){
   }
   n++; if (!rt) fails.push('الذهاب والعودة 200 مرة');
 
-  var gen = true, strict = true;
+  var gen = true, strict = true, seenTypes = {}, clrs = [], sgs = [];
   for (var k = 0; k < 400; k++){
     var qq = makeQuestion();
+    seenTypes[qq.type] = 1; clrs.push(qq.clr); sgs.push(qq.sg);
     if (qq.sg < 1.018 || qq.sg > 1.046) gen = false;
     if (qq.lr < 15 || qq.lr > 45) gen = false;
     if (Math.abs(clrFrom(qq.lr, qq.F) - qq.clr) > 1e-6) gen = false;
@@ -558,7 +560,12 @@ function selfCheck(){
     if (grade(qq, qq.clr, qq.sg - 0.002).sgOK) strict = false;
   }
   n++; if (!gen) fails.push('أرقام التمرين في المدى المعقول');
-  n++; if (!strict) strict = false, fails.push('التصحيح بيرفض الغلط');
+  n++; if (!strict) fails.push('التصحيح بيرفض الغلط');
+  var spread = Math.max.apply(null, clrs) - Math.min.apply(null, clrs);
+  n++; if (spread < 6) fails.push('القراءات مش متنوعة (فرق ' + spread + ')');
+  n++; if (Object.keys(seenTypes).length !== TYPES.length) fails.push('مش كل الأنواع بتظهر');
+  n++;
+  if (!(Math.min.apply(null, sgs) < 1.030 && Math.max.apply(null, sgs) > 1.034)) fails.push('الكثافات كلها في ناحية واحدة');
 
   var el = document.getElementById('selfcheck');
   if (fails.length === 0){
@@ -575,8 +582,33 @@ function selfCheck(){
 newQuestion();
 updateGuided();
 updateCalc();
-selfCheck();
 if (window.console && console.log) console.log('selfcheck pass:', selfCheck());
+
+/* لو ستاديلي مسجّل service worker على نفس الدومين، الصفحة دي ممكن تتخزن مكان شل التطبيق.
+   نرجّع الشل الحقيقي فورًا لو ده حصل. */
+(function(){
+  try{
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return;
+    if (typeof caches === 'undefined') return;
+    setTimeout(function(){
+      caches.keys().then(function(keys){
+        var shell = keys.filter(function(k){ return k.indexOf('shell-') === 0; });
+        if (!shell.length) return;
+        return caches.open(shell[0]).then(function(c){
+          return c.match('/index.html').then(function(r){
+            if (!r) return;
+            return r.text().then(function(t){
+              if (t.indexOf('محاكاة اللاكتوميتر') === -1) return;
+              return fetch('/index.html', { cache: 'reload' }).then(function(fresh){
+                if (fresh && fresh.ok) return c.put('/index.html', fresh.clone());
+              });
+            });
+          });
+        });
+      }).catch(function(){});
+    }, 2500);
+  }catch(e){}
+})();
 })();
 </script>
 </body>
