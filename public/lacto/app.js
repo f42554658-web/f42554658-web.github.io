@@ -323,134 +323,85 @@ function reqLib(){
 }
 function saveReq(a){ try{ localStorage.setItem('lab_requests', JSON.stringify(a)); }catch(e){} }
 /* ---------- مسار إرسال الطلبات: بيتبعت لوحده ---------- */
-var REQ_EP = 'https://formsubmit.co/26aa56fe8575a6fc605ad85e019a5776';
-/* ربط الجهاز: الإرسال لـ Instinct من أجهزة دماس المربوطة بس. الكود مخزّن hash مش نص. */
-var REQ_CODE_HASH = '21885ce1';
-function reqHash(v){
-  var h = 5381; v = String(v || '').trim();
-  for(var i=0;i<v.length;i++){ h = ((h << 5) + h + v.charCodeAt(i)) >>> 0; }
-  return h.toString(16);
-}
-function deviceLinked(){ try{ return localStorage.getItem('lab_device_linked') === '1'; }catch(e){ return false; } }
-function linkDevice(){ try{ localStorage.setItem('lab_device_linked','1'); }catch(e){} }
-function askDeviceCode(){
-  return new Promise(function(resolve){
-    var h = '<h2>ربط الجهاز</h2>' +
-      '<div class="reqnote">الإرسال لـ Instinct متاح من أجهزة دماس المربوطة بس. اكتب كود الجهاز مرة واحدة، وبعدها مش هيسأل تاني.</div>' +
-      '<div style="display:flex;gap:8px;margin:8px 0">' +
-      '<input id="dev-code" inputmode="text" autocomplete="off" placeholder="كود الجهاز" ' +
-      'style="flex:1;padding:10px;border-radius:10px;border:1px solid #cbd8e0;background:#fff;color:#22303a;font:inherit"></div>' +
-      '<div class="fb" id="dev-fb"></div>' +
-      '<button class="reqsend" id="dev-ok">اربط</button>' +
-      '<button class="close" id="dev-no">بعدين</button>' +
-      '<button class="close" id="btn-close">اقفل</button>';
-    openSheet(h);
-    var inp = $('dev-code'), fb = $('dev-fb');
-    var tryLink = function(){
-      if(reqHash(inp.value) === REQ_CODE_HASH){
-        linkDevice(); beep(900, 0.1); buzz(20);
-        $('sheet').classList.add('hide');
-        resolve(true);
-      } else {
-        fb.className = 'fb bad'; fb.textContent = 'الكود غلط — جرّب تاني.';
-        beep(300, 0.1);
-      }
-    };
-    if($('dev-ok')) $('dev-ok').addEventListener('click', tryLink);
-    if(inp) inp.addEventListener('keydown', function(e){ if(e.key === 'Enter') tryLink(); });
-    if($('dev-no')) $('dev-no').addEventListener('click', function(){
-      $('sheet').classList.add('hide'); beep(400, 0.08); resolve(false);
-    });
-  });
-}
+/* الطلبات: بتتحفظ على الجهاز وبتتجهّز كنص — مفيش إرسال أوتوماتيك من الصفحة. */
 function userName(){
   var n = '';
   try{ n = localStorage.getItem('lab_user_name') || ''; }catch(e){}
   return n || 'Demas';
 }
 function setUserName(n){ try{ localStorage.setItem('lab_user_name', String(n || '').slice(0, 40)); }catch(e){} }
-function reqPending(){ return reqLib().filter(function(r){ return !r.sent; }); }
+function reqPending(){ return reqLib(); }
 function updateReqBadge(){
-  var n = reqPending().length, el = $('b-reqs');
+  var n = reqLib().length, el = $('b-reqs');
   if(!el) return;
   el.innerHTML = 'طلباتي' + (n ? '<b>' + fa(n, 0) + '</b>' : '');
 }
 function queueRequest(name, exp){
   var rq = reqLib();
-  var hit = rq.filter(function(x){ return norm(x.q) === norm(name); })[0];
-  if(hit){ if(!hit.sent){ hit.exp = exp || hit.exp; } }
-  else { rq.push({q:name, exp:exp || '', at:Date.now(), sent:false, tries:0}); }
-  saveReq(rq); updateReqBadge();
-  if(!deviceLinked()) return Promise.resolve({sent:0, pending:reqPending().length, blocked:true});
-  return flushRequests();
-}
-function flushRequests(){
-  if(!deviceLinked()) return Promise.resolve({sent:0, pending:reqPending().length, blocked:true});
-  var rq = reqLib();
-  var todo = rq.filter(function(r){ return !r.sent; });
-  if(!todo.length) return Promise.resolve({sent:0, pending:0});
-  var jobs = todo.map(function(r){
-    var fd = new FormData();
-    fd.append('name', userName());
-    fd.append('item', r.q);
-    fd.append('experiment', r.exp || '');
-    fd.append('_subject', 'طلب معمل الألبان — ' + r.q);
-    fd.append('_template', 'table');
-    fd.append('_captcha', 'false');
-    return fetch(REQ_EP, {method:'POST', mode:'no-cors', body:fd})
-      .then(function(){ r.sent = true; r.sentAt = Date.now(); r.tries = (r.tries || 0) + 1; })
-      .catch(function(){ r.tries = (r.tries || 0) + 1; });
-  });
-  return Promise.all(jobs).then(function(){
-    var cur = reqLib();
-    rq.forEach(function(r){
-      var c = cur.filter(function(x){ return norm(x.q) === norm(r.q); })[0];
-      if(c){ c.sent = r.sent; c.sentAt = r.sentAt; c.tries = r.tries; }
-    });
-    saveReq(cur); updateReqBadge();
-    return {sent: rq.filter(function(r){ return r.sent; }).length, pending: reqPending().length};
-  });
+  if(!rq.some(function(x){ return norm(x.q) === norm(name); })){
+    rq.push({q:name, exp:exp || '', at:Date.now()});
+    saveReq(rq);
+  }
+  updateReqBadge();
+  return {count: rq.length};
 }
 function reqText(){
   var rq = reqLib();
   var lines = rq.map(function(r, i){ return (i+1) + '. ' + r.q + (r.exp ? ' (' + r.exp + ')' : ''); });
   return 'طلبات مواد وأدوات من معمل الألبان:\n' + lines.join('\n');
 }
+function shareRequests(){
+  var txt = reqText();
+  var done = function(msg){ hintMsg(msg); beep(760, 0.09); };
+  if(navigator.share){
+    navigator.share({title:'طلبات معمل الألبان', text:txt}).then(function(){ done('اتبعت — تمام.'); })
+      .catch(function(){ copyReq(txt, done); });
+    return;
+  }
+  copyReq(txt, done);
+}
+function copyReq(txt, done){
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(function(){ done('اتنسخ النص — ابعتهولي في الشات هنا.'); },
+        function(){ fallbackCopy(txt, done); });
+      return;
+    }
+  }catch(e){}
+  fallbackCopy(txt, done);
+}
+function fallbackCopy(txt, done){
+  var ta = document.createElement('textarea');
+  ta.value = txt; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); done('اتنسخ النص — ابعتهولي في الشات هنا.'); }
+  catch(e){ done('انسخ الأسماء من القايمة وابعتها في الشات.'); }
+  document.body.removeChild(ta);
+}
 function showRequests(){
-  var rq = reqLib(), pend = reqPending().length;
+  var rq = reqLib();
   var h = '<h2>طلباتي</h2>';
-  h += '<div class="reqnote">الطلبات بتروح لـ Instinct لوحدها — دوسة واحدة. لو النت قطع بتتحفظ هنا وتبعت لوحدها أول ما يرجع.</div>';
-  h += '<div class="reqdev" style="display:flex;gap:8px;align-items:center;margin:6px 0 8px;font-size:12.5px">' +
-       (deviceLinked()
-         ? '<span class="reqok">الجهاز مربوط ✓</span>'
-         : '<span class="reqwait">الجهاز مش مربوط</span><button id="dev-link" style="min-height:30px;padding:0 10px;border-radius:8px;border:1px solid #cbd8e0;background:#fff">اربط الجهاز</button>') +
-       '</div>';
+  h += '<div class="reqnote">الطلبات بتتحفظ على جهازك، وبتتبعت لـ Instinct لما تدوس «ابعتهم لـ Instinct» وتختار الشات.</div>';
   h += '<div class="reqname" style="display:flex;gap:8px;align-items:center;margin:8px 0 10px">' +
        '<span style="opacity:.8;font-size:13px">اسمك</span>' +
        '<input id="req-name" value="' + userName().replace(/"/g,'&quot;') + '" ' +
        'style="flex:1;padding:9px 10px;border-radius:10px;border:1px solid #35506a;background:#0d1a26;color:#e7f1f8;font:inherit">' +
        '</div>';
   if(!rq.length){
-    h += '<div class="reqnote">مفيش طلبات لسه. من البحث، لما تدوس «مش لاقيها» الاسم بيتبعت على طول.</div>';
+    h += '<div class="reqnote">مفيش طلبات لسه. من البحث، لما تدوس «مش لاقيها» الاسم بيتحفظ هنا.</div>';
   } else {
     rq.forEach(function(r, i){
-      var st = r.sent ? '<span class="reqok">اتبعت ✓</span>'
-                      : '<span class="reqwait">مستني النت</span>';
-      h += '<div class="reqrow"><span class="rn">' + r.q + '</span>' + st +
+      h += '<div class="reqrow"><span class="rn">' + r.q + '</span>' +
+        '<span class="reqok">محفوظ ✓</span>' +
         '<button data-delreq="' + i + '">امسح</button></div>';
     });
-    if(pend) h += '<button class="reqsend" id="reqretry">ابعت اللي مستني (' + fa(pend, 0) + ')</button>';
+    h += '<button class="reqsend" id="reqshare">ابعتهم لـ Instinct</button>';
   }
   h += '<button class="close" id="btn-close">اقفل</button>';
   openSheet(h);
-  if($('dev-link')) $('dev-link').addEventListener('click', function(){
-    askDeviceCode().then(function(ok){ showRequests(); if(ok) hintMsg('الجهاز اتربط — الطلبات هتتبعت على طول.'); });
-  });
+  if($('reqshare')) $('reqshare').addEventListener('click', shareRequests);
   var nm = $('req-name');
   if(nm) nm.addEventListener('change', function(){ setUserName(this.value.trim()); });
-  if($('reqretry')) $('reqretry').addEventListener('click', function(){
-    flushRequests().then(function(){ showRequests(); hintMsg('اتبعت اللي كان مستني — تمام.'); });
-  });
   Array.prototype.forEach.call(document.querySelectorAll('[data-delreq]'), function(b){
     b.addEventListener('click', function(){
       var idx = parseInt(b.getAttribute('data-delreq'), 10);
@@ -459,7 +410,6 @@ function showRequests(){
     });
   });
 }
-window.addEventListener('online', function(){ flushRequests(); });
 function registerUserMats(){
   userLib().forEach(function(u){
     if(!MAT[u.id]){ MAT[u.id] = {id:u.id, name:u.name, color:u.color || '#dfe8ee', cap:'#8a9aa5',
@@ -873,20 +823,9 @@ function searchRender(q){
       var onBench = $('bench') && !$('bench').classList.contains('hide');
       var exp = (onBench && S.recipe && S.recipe.name) ? S.recipe.name : 'بحث';
       beep(640, 0.08); buzz(15);
-      queueRequest(name, exp).then(function(res){
-        if(res && res.blocked){
-          askDeviceCode().then(function(ok){
-            if(!ok){ hintMsg('اتحفظ على جهازك — الإرسال لـ Instinct متاح على أجهزة مربوطة.'); return; }
-            flushRequests().then(function(r2){
-              if(r2 && r2.pending) hintMsg('«' + name + '» اتحفظ — هيوصل أول ما النت يرجع.');
-              else hintMsg('اتبعت «' + name + '» لـ Instinct — تمام.');
-            });
-          });
-          return;
-        }
-        if(res && res.pending) hintMsg('«' + name + '» اتحفظ — هيوصل أول ما النت يرجع.');
-        else hintMsg('اتبعت «' + name + '» لـ Instinct — تمام.');
-      });
+      queueRequest(name, exp);
+      hintMsg('اتحفظ «' + name + '» على جهازك — دوس «ابعتهم لـ Instinct» وابعتهولي.');
+      setTimeout(shareRequests, 350);
     });
   });
 }
@@ -1045,7 +984,6 @@ S.sample = newSample();
 if(RECIPES.length) applyRecipe(RECIPES[0]);
 renderCatalog();
 updateReqBadge();
-setTimeout(function(){ try{ flushRequests(); }catch(e){} }, 1500);
 if(!TESTMODE){
   var hsh = (location.hash || '').replace('#','');
   var hr = hsh ? RECIPES.filter(function(x){ return x.id === hsh; })[0] : null;
@@ -1084,9 +1022,6 @@ if(/[?&]test=/.test(location.search)){
       else if(k === 'q'){ $('q').value = v; searchRender(v); pre.textContent += 'QRES ' + ($('qres').innerText || '').replace(/\n/g,' | ').slice(0, 400) + '\n'; }
       else if(k === 'add'){ var ab = document.querySelector('[data-add="' + v + '"]'); if(ab) ab.click(); pre.textContent += 'ADD ' + v + '\n'; }
       else if(k === 'reqs'){ showRequests(); }
-      else if(k === 'devui'){ var dc = $('dev-code'); if(dc){ dc.value = v; if($('dev-ok')) $('dev-ok').click(); pre.textContent += 'DEVUI ok\n'; } else pre.textContent += 'DEVUI nosheet\n'; }
-      else if(k === 'dev'){ if(reqHash(v) === REQ_CODE_HASH){ linkDevice(); pre.textContent += 'DEV linked\n'; } else pre.textContent += 'DEV bad\n'; }
-      else if(k === 'flush'){ flushRequests().then(function(r){ pre.textContent += 'FLUSH ' + JSON.stringify(r) + '\n'; }); }
       else if(k === 'req'){ var rb = document.querySelector('[data-req="' + v + '"]'); if(rb) rb.click(); pre.textContent += 'REQ ' + v + '\n'; }
       else if(k === 'load') window.__lab.load(v);
       else if(k === 'ml') window.__lab.setml(parseFloat(v));
