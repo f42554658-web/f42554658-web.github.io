@@ -31,6 +31,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d151d;color:#eef3f7;
 #bar button:active{background:#22384a}
 #bar #b-result{background:#1b4a6b;border-color:#2f6f9c;color:#dff0ff}
 #bar #b-sound{flex:0 0 46px;font-size:16px}
+#back2d{position:absolute;left:10px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:7;
+  display:inline-flex;align-items:center;min-height:32px;padding:0 11px;border-radius:9px;
+  background:#16242f;border:1px solid #33506a;color:#cfe6f7;text-decoration:none;font-size:12px;font-weight:800}
 #held{position:fixed;right:10px;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 66px);z-index:6;
   display:flex;align-items:center;gap:8px;background:#101c26ee;border:1px solid #2b4659;border-radius:14px;
   padding:7px 10px}
@@ -80,11 +83,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d151d;color:#eef3f7;
 <header id="top">
   <div id="t1">المعمل الافتراضي — 3D</div>
   <div id="status">…</div>
+  <a id="back2d" href="../">↩ المعمل 2D</a>
 </header>
 <div id="hint">اسحب بإصبعك تلف وتشوف المعمل<br>دوس على أي أداة تشيلها في إيدك</div>
 <div id="held" class="hide">
   <span class="nm" id="heldname"></span>
   <div id="pipctl" class="hide"><button id="pipminus">−</button><b id="pipml">٥ مل</b><button id="pipplus">+</button></div>
+  <button id="heldshake" class="hide">رج</button>
   <button id="heldback">رجّع</button>
 </div>
 <footer id="bar">
@@ -222,7 +227,7 @@ function saveCustom(){
 /* ================= state ================= */
 function emptyVessel(){
   return {mix:{}, order:[], ring:0, curdled:false, boiled:false, clot:null,
-          clock:0, decolorMin:null, decolor:0};
+          clock:0, decolorMin:null, decolor:0, mixed:false, shakes:0};
 }
 function vVol(v, k){ return v.mix[k] || 0; }
 function vTotal(v){ var s = 0; for(var k in v.mix) s += v.mix[k]; return s; }
@@ -254,6 +259,9 @@ var S = {
   posTube: 'a',
   pip: {set:5, liq:null, ml:0},
   held: null,
+  holdZoom: 1,
+  holdRot: {x:-0.30, y:0},
+  holdShake: 0,
   busy: false,
   sound: true,
   recipe: null
@@ -592,7 +600,7 @@ function makeTube(){
   for(var i=0;i<=8;i++){ var a = Math.PI*(i/8); pts.push(new T.Vector2(r*Math.sin(a), r*(1-Math.cos(a)))); }
   pts.push(new T.Vector2(r, h));
   var glass = new T.Mesh(new T.LatheGeometry(pts, 20),
-    new T.MeshPhongMaterial({color:0xe8f5ff, transparent:true, opacity:0.18, shininess:120,
+    new T.MeshPhongMaterial({color:0xeaf7ff, transparent:true, opacity:0.24, shininess:120,
       specular:0xffffff, side:T.DoubleSide, depthWrite:false}));
   glass.userData.glass = true; g.add(glass);
   var acidGeo = new T.CylinderGeometry(r*0.9, r*0.9, 0.09, 18); acidGeo.translate(0, 0.045, 0);
@@ -601,7 +609,14 @@ function makeTube(){
   var milk = new T.Mesh(milkGeo, MAT.milk); milk.position.y = r; milk.scale.y = 0.001; g.add(milk);
   var ring = new T.Mesh(new T.TorusGeometry(r*0.82, 0.0022, 8, 20), MAT.purple.clone());
   ring.rotation.x = Math.PI/2; ring.position.y = r; ring.visible = false; g.add(ring);
-  g.userData.acid = acid; g.userData.milk = milk; g.userData.ring = ring; g.userData.r = r;
+  var rim = new T.Mesh(new T.TorusGeometry(r*0.98, 0.0016, 6, 20),
+    new T.MeshPhongMaterial({color:0xdff2ff, transparent:true, opacity:0.75, shininess:120}));
+  rim.rotation.x = Math.PI/2; rim.position.y = r + h; g.add(rim);
+  var men = new T.Mesh(new T.CircleGeometry(r*0.86, 18),
+    new T.MeshPhongMaterial({color:0xffffff, side:T.DoubleSide, shininess:40}));
+  men.rotation.x = -Math.PI/2; men.visible = false; g.add(men);
+  g.userData.acid = acid; g.userData.milk = milk; g.userData.ring = ring;
+  g.userData.men = men; g.userData.r = r;
   return g;
 }
 function makeRack(){
@@ -782,12 +797,18 @@ var HOLD_OFF = {
   'bottle:milk':{x:0.20,y:-0.15,z:-0.52}, 'bottle:water':{x:0.20,y:-0.15,z:-0.52},
   'bottle:fecl3':{x:0.20,y:-0.15,z:-0.52}, 'bottle:acid':{x:0.20,y:-0.15,z:-0.52},
   lacto:{x:0.17,y:-0.10,z:-0.42}, thermo:{x:0.17,y:-0.10,z:-0.42},
-  pipette:{x:0.16,y:-0.11,z:-0.40}
+  pipette:{x:0.16,y:-0.11,z:-0.40},
+  'tube:a':{x:0.0,y:-0.025,z:-0.40}, 'tube:b':{x:0.0,y:-0.025,z:-0.40}
 };
 var _hp = new T.Vector3(), _hq = new T.Quaternion(), _he = new T.Euler();
+function heldTubeId(){
+  return (S.held && S.held.indexOf('tube:') === 0) ? S.held.slice(5) : null;
+}
 function holdPoint(act, out){
   var o = HOLD_OFF[act] || {x:0.18,y:-0.13,z:-0.45};
-  out.set(o.x, o.y, o.z).applyMatrix4(camera.matrixWorld);
+  var z = o.z;
+  if(act.indexOf('tube:') === 0) z = o.z * (S.holdZoom || 1);
+  out.set(o.x, o.y, z).applyMatrix4(camera.matrixWorld);
   return out;
 }
 var returning = [];
@@ -795,7 +816,7 @@ function putBack(act){
   var a = act || S.held;
   if(!a) return;
   var o = OBJ[a];
-  if(a === S.held) { S.held = null; updateHeldBar(); }
+  if(a === S.held){ S.held = null; S.holdZoom = 1; S.holdRot = {x:-0.30, y:0}; S.holdShake = 0; updateHeldBar(); }
   if(o && HOMES[a]) returning.push({o:o, act:a});
   beep(360, 0.05);
 }
@@ -817,7 +838,16 @@ function updateHeld(dt){
   holdPoint(S.held, _hp);
   var k = 1 - Math.exp(-dt*14);
   o.position.lerp(_hp, k);
-  _he.set(-0.30, 0, 0.10);
+  if(S.held.indexOf('tube:') === 0){
+    var wob = 0;
+    if(S.holdShake > 0){
+      S.holdShake = Math.max(0, S.holdShake - dt);
+      wob = Math.sin(S.holdShake*52) * (S.holdShake/0.45) * 0.8;
+    }
+    _he.set(S.holdRot.x + wob*0.22, S.holdRot.y + wob, wob*0.12);
+  } else {
+    _he.set(-0.30, 0, 0.10);
+  }
   _hq.setFromEuler(_he).premultiply(camera.quaternion);
   o.quaternion.slerp(_hq, k);
 }
@@ -829,6 +859,33 @@ function shakeHeld(){
   anim(0.34, function(p){
     o.position.x = base.x + Math.sin(p*Math.PI*6) * 0.012 * (1-p);
   }, function(){ o.position.copy(base); });
+}
+
+function mixHeld(){
+  var id = heldTubeId();
+  if(!id) return false;
+  var v = S.tubes[id];
+  if(vTotal(v) <= 0.05){ beep(220, 0.08); return false; }
+  v.mixed = true; v.shakes = (v.shakes || 0) + 1;
+  S.holdShake = 0.45;
+  beep(210, 0.09); buzz(20);
+  syncTube(id); updateStatus();
+  return true;
+}
+var shakeHist = [];
+function shakeTrack(dx){
+  var now = performance.now();
+  shakeHist.push({t:now, dx:dx});
+  while(shakeHist.length && now - shakeHist[0].t > 700) shakeHist.shift();
+  var rev = 0, lastSign = 0, path = 0;
+  for(var i=0;i<shakeHist.length;i++){
+    var d = shakeHist[i].dx;
+    if(Math.abs(d) < 1.2) continue;
+    var sg = d > 0 ? 1 : -1;
+    if(lastSign && sg !== lastSign) rev++;
+    lastSign = sg; path += Math.abs(d);
+  }
+  if(rev >= 3 && path > 90){ shakeHist.length = 0; mixHeld(); }
 }
 
 /* ================= visuals from state ================= */
@@ -860,7 +917,7 @@ function tubeColor(v){
 function syncTube(id){
   var v = S.tubes[id], o = TUBES[id], u = o.userData;
   if(!u.ownM){ u.milk.material = u.milk.material.clone(); u.acid.material = u.acid.material.clone(); u.ownM = true; }
-  var perMl = 0.0065;
+  var perMl = 0.0044;
   var acidMl = vVol(v,'acid');
   var restMl = vTotal(v) - acidMl;
   var acidH = clamp(acidMl*perMl, 0, 0.088);
@@ -872,6 +929,9 @@ function syncTube(id){
   u.milk.scale.y = Math.max(0.0005, restH/0.09);
   u.milk.position.y = u.r + acidH;
   u.milk.material.color.copy(tubeColor(v));
+  u.men.visible = restMl > 0.02;
+  u.men.position.y = u.r + acidH + restH;
+  u.men.material.color.copy(tubeColor(v)).lerp(new T.Color(0xffffff), 0.35);
   u.ring.visible = v.ring > 0.01;
   u.ring.position.y = u.r + acidH;
   u.ring.material.opacity = v.ring;
@@ -965,6 +1025,8 @@ function facts(id){
   REAG_ORDER.forEach(function(k){ f[k] = vVol(v, k); });
   f.hasAll = (r && r.protocol ? r.protocol : []).every(function(st){ return vVol(v, st.r) >= st.ml*0.5; });
   f.orderOK = orderOK(v, r && r.order);
+  f.mixed = !!v.mixed;
+  f.shakes = v.shakes || 0;
   return f;
 }
 function evalRule(expr, f){
@@ -1036,8 +1098,10 @@ function onCylinder(){
 }
 function onTube(id){
   if(S.held === 'pipette'){ dispenseTo(id); return; }
+  if(S.held === 'tube:' + id){ mixHeld(); return; }
   if(S.held){ shakeHeld(); return; }
-  beep(620, 0.05); flashLabel('tube:' + id);
+  S.held = 'tube:' + id; S.holdZoom = 1; S.holdRot = {x:-0.30, y:0}; S.holdShake = 0;
+  updateHeldBar(); beep(620, 0.06); buzz(10);
 }
 function onBurner(){
   var r = S.recipe;
@@ -1224,6 +1288,7 @@ function addLiquidTo(target, liq, ml){
   }
   var v = S.tubes[target];
   v.mix[liq] = rnd(vVol(v, liq) + ml, 2);
+  v.mixed = false;
   v.order.push(liq);
   checkReactions(target, liq);
   evaluateVessel(target);
@@ -1260,6 +1325,7 @@ function tickVessels(dt){
     if(vVol(v,'methylene') <= 0.01) return;
     var f = facts(id);
     if(!f.orderOK) return;
+    if(!v.mixed) return;
     if(v.decolorMin !== null) return;
     v.clock += dt * 20;
     v.decolor = clamp(v.clock / Math.max(1, S.sample.decolorMin), 0, 1);
@@ -1295,7 +1361,7 @@ function statusText(){
       var parts = vContents(v).map(function(c){ return fa(c.ml, 1) + ' مل ' + REAGENTS[c.r].name; });
       var extra = '';
       if(v.decolorMin !== null) extra = ' · اختفى اللون بعد ' + fa(v.decolorMin, 0) + ' دقيقة';
-      else if(vVol(v,'methylene') > 0.01) extra = ' · ' + fa(v.clock, 0) + ' دقيقة';
+      else if(vVol(v,'methylene') > 0.01) extra = v.mixed ? (' · ' + fa(v.clock, 0) + ' دقيقة') : ' · رجّ الأنبوبة الأول';
       if(v.boiled) extra += (v.clot ? ' · اتغلى واتكتّل' : ' · اتغلى');
       bits.push(nm + ': ' + parts.join(' + ') + extra);
     });
@@ -1310,7 +1376,9 @@ function updateHeldBar(){
   $('heldname').textContent = ACTNAME[S.held] || '';
   if(S.held === 'pipette'){
     $('pipctl').classList.remove('hide');
-    $('pipml').textContent = S.pip.ml > 0.01 ? (fa(S.pip.ml,1) + ' مل ' + REAGENTS[S.pip.liq].name) : (fa(S.pip.set,1) + ' مل');  } else $('pipctl').classList.add('hide');
+    $('pipml').textContent = S.pip.ml > 0.01 ? (fa(S.pip.ml,1) + ' مل ' + REAGENTS[S.pip.liq].name) : (fa(S.pip.set,1) + ' مل');
+  } else $('pipctl').classList.add('hide');
+  if(heldTubeId()) $('heldshake').classList.remove('hide'); else $('heldshake').classList.add('hide');
 }
 
 /* ---- floating labels ---- */
@@ -1391,7 +1459,8 @@ cv.addEventListener('pointerdown', function(e){
   try{ cv.setPointerCapture(e.pointerId); }catch(err){}
   pointers[e.pointerId] = {x:e.clientX, y:e.clientY};
   if(pcount() === 1){
-    dragInfo = {x:e.clientX, y:e.clientY, yaw:rig.yaw, pitch:rig.pitch, moved:0};
+    dragInfo = {x:e.clientX, y:e.clientY, yaw:rig.yaw, pitch:rig.pitch, moved:0,
+                rot:{x:S.holdRot.x, y:S.holdRot.y}};
     tapInfo = {x:e.clientX, y:e.clientY, t:Date.now()};
   } else if(pcount() === 2){ pinchStart = pdist() || 1; dragInfo = null; tapInfo = null; panPrev = null; }
 });
@@ -1403,7 +1472,10 @@ cv.addEventListener('pointermove', function(e){
     var a = pointers[k[0]], b = pointers[k[1]];
     var mid = {x:(a.x+b.x)/2, y:(a.y+b.y)/2};
     var d = pdist();
-    if(pinchStart > 0 && d > 0){ rig.dist = clamp(rig.dist * (pinchStart/d), 0.85, 3.4); }
+    if(pinchStart > 0 && d > 0){
+      if(heldTubeId()) S.holdZoom = clamp(S.holdZoom * (pinchStart/d), 0.5, 1.6);
+      else rig.dist = clamp(rig.dist * (pinchStart/d), 0.85, 3.4);
+    }
     pinchStart = d;
     if(panPrev){
       var dx = mid.x - panPrev.x, dy = mid.y - panPrev.y;
@@ -1423,8 +1495,14 @@ cv.addEventListener('pointermove', function(e){
   if(dragInfo){
     var dx2 = e.clientX - dragInfo.x, dy2 = e.clientY - dragInfo.y;
     dragInfo.moved = Math.max(dragInfo.moved, Math.hypot(dx2, dy2));
-    rig.yaw = clamp(dragInfo.yaw + dx2*0.006, -0.95, 0.95);
-    rig.pitch = clamp(dragInfo.pitch + dy2*0.0045, 0.16, 1.15);
+    if(heldTubeId()){
+      S.holdRot.y = clamp(dragInfo.rot.y + dx2*0.011, -3.3, 3.3);
+      S.holdRot.x = clamp(dragInfo.rot.x + dy2*0.009, -1.25, 1.25);
+      shakeTrack(dx2);
+    } else {
+      rig.yaw = clamp(dragInfo.yaw + dx2*0.006, -0.95, 0.95);
+      rig.pitch = clamp(dragInfo.pitch + dy2*0.0045, 0.16, 1.15);
+    }
   }
 });
 function endPointer(e){
@@ -1728,6 +1806,7 @@ $('b-sound').addEventListener('click', function(){
   if(S.sound) beep(700, 0.08);
 });
 $('heldback').addEventListener('click', function(){ putBack(); });
+$('heldshake').addEventListener('click', function(){ mixHeld(); });
 $('pipminus').addEventListener('click', function(){
   S.pip.set = clamp(rnd(S.pip.set - 0.5, 1), 0.5, 10);
   if(S.pip.ml > 0) S.pip.ml = S.pip.set;
@@ -1795,7 +1874,8 @@ function init(){
     pick: function(id){ var r = RECIPES.filter(function(x){ return x.id === id; })[0]; if(r) applyRecipe(r); },
     state: function(){
       return {recipe:S.recipe && S.recipe.id, cyl:{milk:S.cyl.milk, water:S.cyl.water, tempC:S.cyl.tempC, lacto:S.cyl.lacto, thermo:S.cyl.thermo},
-        tubes:JSON.parse(JSON.stringify(S.tubes)), held:S.held, pip:{set:S.pip.set, ml:S.pip.ml, liq:S.pip.liq},
+        tubes:JSON.parse(JSON.stringify(S.tubes)), held:S.held,
+        holdZoom:rnd(S.holdZoom,2), holdRot:{x:rnd(S.holdRot.x,2), y:rnd(S.holdRot.y,2)}, pip:{set:S.pip.set, ml:S.pip.ml, liq:S.pip.liq},
         sample:S.sample, posTube:S.posTube, busy:S.busy, fps:rnd(fps,1), frames:frames,
         lr:cylLR(), clr:cylClr(), sg:cylSg(),
         rig:{yaw:rnd(rig.yaw,3), pitch:rnd(rig.pitch,3), dist:rnd(rig.dist,3), tx:rnd(rig.target.x,3)},
@@ -1840,6 +1920,10 @@ function init(){
         }
       }
       else if(k === 'state'){ logStep('STATE ' + JSON.stringify(window.__lab.state())); }
+      else if(k === 'fill'){ var q3 = v.split(','); S.tubes[q3[0]].mix[q3[1]] = +q3[2]; S.tubes[q3[0]].order.push(q3[1]); }
+      else if(k === 'mix'){ logStep('mix ' + mixHeld()); }
+      else if(k === 'rot'){ var q2 = v.split(','); S.holdRot.x = +q2[0]; S.holdRot.y = +q2[1]; }
+      else if(k === 'zoom'){ S.holdZoom = +v; }
       else if(k === 'sheet'){ showSheet(); }
       else if(k === 'cam'){ var q = v.split(','); rig.yaw = +q[0]; rig.pitch = +q[1]; rig.dist = +q[2]; }
       setTimeout(runNext, 40);
