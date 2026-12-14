@@ -355,30 +355,18 @@ const Q_RULES = `WHAT COUNTS AS A QUESTION — catch all of these, not just the 
 5. A point he turned into an exam question in his own words ("هسألكم: اذكر خطوات...", "السؤال الجاي: ...").
 6. A statement where he flagged something as important or coming in the exam, even with no question mark ("ركزوا هنا", "ده مهم", "هجيبه في الامتحان", "احفظوا دي", "متنسوش", "دي نقطة امتحان", "الناس بتغلط هنا"). Record it with kind "exam" if he said it is coming in the exam, otherwise "hint".
 
-WHAT IS NOT A QUESTION: greetings, a student's own question that he merely repeated, slide titles, his own answers, filler like "ماشي" or "طيب". Never invent, never paraphrase into a new question, and never add knowledge from outside the transcript.`;
+WHAT IS NOT A QUESTION: greetings, slide titles, his own answers, filler like "ماشي" or "طيب", and tag questions he uses to keep talking ("مش كده؟", "صح؟", "فاهمين؟", "ماشي معايا؟") — those are not questions about the subject.
+A question he only REPORTS is not his question to the class: a student's question he repeats ("فيه طالب سألني..."), or one he says he always gets asked ("فيه سؤال بيسأله دايماً..."). Leave it out unless he also said it will be asked in the exam.
+Never invent, never paraphrase into a new question, and never add knowledge from outside the transcript.`;
 
 /**
  * Pulls the doctor's own questions and flagged points out of the transcript: chunk by chunk so a
  * long lecture is read line by line, then only what really appears in the transcript is kept.
  */
-export async function extractQuestions(
-  transcript: Seg[],
-  material: string,
-  lang: string,
-  onProgress?: (done: number, total: number) => void,
-): Promise<Question[]> {
-  if (!transcript.length) return [];
-  const hay = flat(transcript.map((s) => s.text).join(" "));
-  const words = new Set(hay.split(" ").filter((w) => w.length > 2));
-  const wins = windows(transcript);
-  const found: Question[] = [];
-  const materialCut = material ? material.slice(0, 8000) : "";
-  for (let i = 0; i < wins.length; i++) {
-    onProgress?.(i + 1, wins.length);
-    const text = wins[i]!.map((s) => `[${s.time}] ${s.text}`).join("\n");
-    try {
-      const raw = await geminiJSON<{ questions?: Question[] }>({
-        contents: `This is one part of the verbatim transcript of a university lecture, with [mm:ss] timestamps.${materialCut ? " After it come slides from the lecture with [Page N] markers." : ""}
+async function askPart(segs: Seg[], i: number, total: number, materialCut: string, lang: string) {
+  const text = segs.map((s) => `[${s.time}] ${s.text}`).join("\n");
+  return geminiJSON<{ questions?: Question[] }>({
+    contents: `This is one part of the verbatim transcript of a university lecture, with [mm:ss] timestamps.${materialCut ? " After it come slides from the lecture with [Page N] markers." : ""}
 
 Read every line of this part and return JSON:
 {"questions":[{"q":"the question or flagged point, in his own words","kind":"asked","time":"mm:ss","quote":"the exact words from the transcript that carry it, up to 15 words","answer":"the short answer he gave, if he gave one","page":0,"why":"said it is coming in the exam / repeated it / told them to memorise it / asked it directly"}]}
@@ -392,13 +380,49 @@ ${Q_RULES}
 - No duplicates inside this part.
 ${langHintText(lang)}
 
-TRANSCRIPT PART ${i + 1} OF ${wins.length}:
+TRANSCRIPT PART ${i + 1} OF ${total}:
 ${text}${materialCut ? `\n\nSLIDES (for page numbers only):\n${materialCut}` : ""}`,
-      });
-      for (const x of raw.questions ?? []) if (x && typeof x.q === "string" && x.q.trim().length > 3) found.push({ ...x, q: x.q.trim() });
+  });
+}
+
+/**
+ * Pulls the doctor's own questions and flagged points out of the transcript: part by part so a
+ * long lecture is read line by line, a failed part is retried in halves rather than dropped, and
+ * only what really appears in his words is kept.
+ */
+export async function extractQuestions(
+  transcript: Seg[],
+  material: string,
+  lang: string,
+  onProgress?: (done: number, total: number) => void,
+): Promise<Question[]> {
+  if (!transcript.length) return [];
+  const hay = flat(transcript.map((s) => s.text).join(" "));
+  const words = new Set(hay.split(" ").filter((w) => w.length > 2));
+  const wins = windows(transcript);
+  const materialCut = material ? material.slice(0, 8000) : "";
+  const found: Question[] = [];
+  const keep = (raw: { questions?: Question[] }) => {
+    for (const x of raw.questions ?? []) if (x && typeof x.q === "string" && x.q.trim().length > 3) found.push({ ...x, q: x.q.trim() });
+  };
+  for (let i = 0; i < wins.length; i++) {
+    onProgress?.(i + 1, wins.length);
+    const win = wins[i]!;
+    try {
+      keep(await askPart(win, i, wins.length, materialCut, lang));
     } catch {
-      // One part failing must not lose the parts that worked.
+      // A part that failed must not quietly take its questions with it: read it in halves.
+      const mid = Math.ceil(win.length / 2);
+      for (const half of [win.slice(0, mid), win.slice(mid)]) {
+        if (!half.length) continue;
+        try {
+          keep(await askPart(half, i, wins.length, materialCut, lang));
+        } catch {
+          // Still nothing for this half; everything else is already covered.
+        }
+      }
     }
+    if (i < wins.length - 1) await new Promise((r) => setTimeout(r, 600));
   }
   // Keep only what is really in his words, then drop repeats of the same question.
   const seen: string[] = [];
@@ -407,10 +431,9 @@ ${text}${materialCut ? `\n\nSLIDES (for page numbers only):\n${materialCut}` : "
     if (!quoteIsReal(x.quote, hay, words)) continue;
     const key = flat(x.q);
     if (!key) continue;
-    const dup = seen.some((k) => k === key || k.includes(key) || key.includes(k));
-    if (dup) continue;
+    if (seen.some((k) => k === key || k.includes(key) || key.includes(k))) continue;
     seen.push(key);
-    out.push(x.page ? { ...x } : { ...x, page: undefined as unknown as number });
+    out.push(x);
   }
   return out.sort((a, b) => (secOf(a.time) || 0) - (secOf(b.time) || 0)).slice(0, 120);
 }
