@@ -8,7 +8,7 @@ import { geminiJSON, langHint } from "@/lib/gemini";
 import { runJob } from "@/lib/jobs";
 import { newCard } from "@/lib/srs";
 import { meta } from "@/lib/meta";
-import { buildReport, extractQuestions, transcribeAll, type QMissing, type Question } from "@/lib/lecture";
+import { buildReport, extractQuestions, secOf, transcribeAll, type QMissing, type Question } from "@/lib/lecture";
 import { getFile, putFile, delFile } from "@/lib/filestore";
 import { humanFail } from "@/lib/fail";
 
@@ -30,7 +30,7 @@ type Report = {
   clues: { clue: string; time?: string; page?: number }[];
   timeline: { time: string; page?: number; topic: string }[];
 };
-type Saved = { id: string; title: string; docId: string; createdAt: number; report: Report; transcript?: { time: string; text: string }[]; questions?: Question[]; qMissing?: QMissing[]; qPass?: { first: number; second: number } };
+type Saved = { id: string; title: string; docId: string; createdAt: number; report: Report; transcript?: { time: string; text: string }[]; questions?: Question[]; qMissing?: QMissing[]; qPass?: { first: number; second: number }; qCover?: { lastSeg?: string; lastQuestion?: string; parts?: number } };
 const LECT_KEY = "studley.lectures";
 const MAX = 300 * 1024 * 1024;
 const toSec = (t?: string) => { if (!t) return NaN; const p = t.split(":").map(Number); return p.reduce((a, b) => a * 60 + b, 0); };
@@ -211,8 +211,8 @@ ${(r.notComing ?? []).map((x) => `- ${x.point}${pg(x.page)}${x.time ? ` ⏱️ $
             cur={cur}
             busy={busy}
             jump={jump}
-            onSave={(list, missing, pass) => {
-              const s: Saved = { ...cur, questions: list, ...(pass ? { qPass: pass } : {}), ...(missing?.length ? { qMissing: missing } : { qMissing: undefined as unknown as QMissing[] }) };
+            onSave={(list, missing, pass, cover) => {
+              const s: Saved = { ...cur, questions: list, ...(pass ? { qPass: pass } : {}), ...(cover ? { qCover: cover } : {}), ...(missing?.length ? { qMissing: missing } : { qMissing: undefined as unknown as QMissing[] }) };
               const all = readLocal<Saved[]>(LECT_KEY, []).map((x) => (x.id === s.id ? s : x));
               writeLocal(LECT_KEY, all);
               setSaved(all);
@@ -260,7 +260,7 @@ ${(r.notComing ?? []).map((x) => `- ${x.point}${pg(x.page)}${x.time ? ` ⏱️ $
 }
 
 /** ملف أسئلة الدكتور: كل سؤال قاله، بوقته، وتحميله وطبعه. */
-function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jump: (t?: string) => void; onSave: (q: Question[], missing?: QMissing[], pass?: { first: number; second: number }) => void }) {
+function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jump: (t?: string) => void; onSave: (q: Question[], missing?: QMissing[], pass?: { first: number; second: number }, cover?: Saved["qCover"]) => void }) {
   const { tr, lang } = useI18n();
   const [work, setWork] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -283,7 +283,7 @@ function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jum
         // Whatever is read so far is saved at once, so a part that stalls later cannot take it away.
         onPartial: (list) => onSave(list, missing),
       });
-      onSave(out.questions, out.missing, { first: out.firstPass, second: out.secondPass });
+      onSave(out.questions, out.missing, { first: out.firstPass, second: out.secondPass }, { ...(out.lastSeg ? { lastSeg: out.lastSeg } : {}), ...(out.questions.length ? { lastQuestion: out.questions[out.questions.length - 1]!.time } : {}), parts: out.parts });
     } catch (e) {
       setErr(humanFail((e as Error).message, lang));
     } finally {
@@ -353,6 +353,20 @@ function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jum
           ))}
         </ol>
       )}
+      {cur.qCover?.lastSeg ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {tr(
+            `التغطية: التفريغ بيوصل لحد ${cur.qCover.lastSeg} (${cur.qCover.parts ?? "?"} أجزاء)، وآخر سؤال عند ${cur.qCover.lastQuestion ?? "—"}.`,
+            `Coverage: the transcript runs to ${cur.qCover.lastSeg} (${cur.qCover.parts ?? "?"} parts), last question at ${cur.qCover.lastQuestion ?? "—"}.`,
+          )}
+          {cur.qCover.lastQuestion && secOf(cur.qCover.lastQuestion) + 180 < secOf(cur.qCover.lastSeg) ? (
+            <span className="text-amber-600 dark:text-amber-400">
+              {" "}
+              {tr("الأسئلة واقفة قبل آخر التفريغ — دوس «كمّل الأجزاء الناقصة» فوق.", "The questions stop before the end of the transcript — use the button above.")}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
       {qs.length ? (
         <p className="mt-2 text-xs text-muted-foreground">
           {tr(`عدد الأسئلة: ${qs.length}`, `${qs.length} questions`)}

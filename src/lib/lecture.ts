@@ -425,7 +425,7 @@ const REPORTED_WORDS = /(سألني|سألوني|بيسأله|بيسألني|ط�
 
 /** A range of the lecture that produced nothing, kept so the run can be finished later. */
 export type QMissing = { from: string; to: string };
-export type QRun = { questions: Question[]; missing: QMissing[]; firstPass: number; secondPass: number };
+export type QRun = { questions: Question[]; missing: QMissing[]; firstPass: number; secondPass: number; lastSeg?: string; parts: number };
 
 /**
  * Pulls the doctor's own questions out of the transcript, part by part.
@@ -445,7 +445,7 @@ export async function extractQuestions(
     only?: QMissing[];
   },
 ): Promise<QRun> {
-  if (!transcript.length) return { questions: [], missing: [], firstPass: 0, secondPass: 0 };
+  if (!transcript.length) return { questions: [], missing: [], firstPass: 0, secondPass: 0, parts: 0 };
   const hay = flat(transcript.map((s) => s.text).join(" "));
   const words = new Set(hay.split(" ").filter((w) => w.length > 2));
   const inside = (s: Seg) => {
@@ -537,5 +537,7 @@ export async function extractQuestions(
     if (i < wins.length - 1) await new Promise((r) => setTimeout(r, 800));
   }
   const questions = finish();
-  return { questions, missing, firstPass, secondPass: questions.length - firstPass };
+  // Say plainly how far the reading actually reached: the transcript itself can end before the
+  // lecture does, and that is a different problem from a part that failed.
+  return { questions, missing, firstPass, secondPass: questions.length - firstPass, ...(last ? { lastSeg: last } : {}), parts: wins.length };
 }
