@@ -323,12 +323,23 @@ function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jum
       {work ? <p className="mb-2 rounded-lg bg-muted px-3 py-2 text-sm text-primary">{prog || tr("بيبدأ…", "Starting…")}</p> : null}
       <ErrorNote error={err} />
       {(() => {
-        const lastSeg = cur.qCover?.lastSeg;
-        const lastQ = cur.qCover?.lastQuestion ?? qs[qs.length - 1]?.time;
+        // Works from what is already saved, so a lecture extracted before this build shows it too.
+        const lastSeg = cur.transcript?.[cur.transcript.length - 1]?.time ?? cur.qCover?.lastSeg;
+        const lastQ = qs[qs.length - 1]?.time ?? cur.qCover?.lastQuestion;
         if (!lastSeg || !cur.transcript?.length) return null;
         const left = (secOf(lastSeg) || 0) - (secOf(lastQ) || 0);
-        if (left <= 120 && !missing.length) return null;
         const from = lastQ ?? cur.transcript[0]!.time;
+        if (left <= 120 && !missing.length) {
+          // Nothing left in the transcript: if the lecture is longer, the transcript is the limit.
+          return (
+            <p className="mb-2 rounded-xl border border-border bg-muted p-3 text-sm text-muted-foreground">
+              {tr(
+                `الأسئلة وصلت لآخر التفريغ (${lastSeg}). لو المحاضرة أطول من كده، التفريغ نفسه محتاج يكمّل الأول — من «التفريغ الحرفي» تحت.`,
+                `The questions reach the end of the transcript (${lastSeg}). If the lecture is longer, the transcript itself needs to be finished first — from "Full transcript" below.`,
+              )}
+            </p>
+          );
+        }
         return (
           <div className="mb-2 rounded-xl border border-primary/50 bg-secondary/40 p-3 text-sm">
             <p className="font-semibold">
