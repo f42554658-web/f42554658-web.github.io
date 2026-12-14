@@ -302,50 +302,115 @@ ${text}${material ? `\n\nMATERIAL:\n${material}` : ""}`,
   return normalizeReport(raw);
 }
 
-/** One question the doctor asked, or told the class is coming in the exam. */
-export type Question = { q: string; kind?: "asked" | "exam" | "rhetorical"; time?: string; page?: number; answer?: string; why?: string };
+/** One question the doctor put in front of the class, or a point he flagged as important. */
+export type Question = { q: string; kind?: "asked" | "rhetorical" | "exam" | "hint"; time?: string; page?: number; answer?: string; why?: string; quote?: string };
+
+/** Letters and digits only, so a quote can be found even when the transcript has no punctuation. */
+const flat = (t: string) =>
+  t
+    .replace(/[\u064B-\u0652\u0670\u06D6-\u06ED]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
+/** Is this quote really in what he said? A third of its words in a row is enough for speech-to-text. */
+function quoteIsReal(quote: string | undefined, hay: string, words: Set<string>) {
+  if (!quote || quote.trim().length < 6) return true;
+  const f = flat(quote);
+  if (!f) return true;
+  if (hay.includes(f)) return true;
+  const parts = f.split(" ");
+  for (let n = Math.min(6, parts.length); n >= 3; n--) {
+    for (let i = 0; i + n <= parts.length; i++) if (hay.includes(parts.slice(i, i + n).join(" "))) return true;
+  }
+  const hits = parts.filter((w) => w.length > 2 && words.has(w)).length;
+  return hits >= Math.max(3, Math.ceil(parts.length * 0.6));
+}
+
+/** Windows of the transcript small enough that the model reads every line instead of skimming. */
+function windows(segs: Seg[], size = 6500): Seg[][] {
+  const out: Seg[][] = [];
+  let cur: Seg[] = [];
+  let n = 0;
+  for (const s of segs) {
+    cur.push(s);
+    n += s.text.length + 10;
+    if (n >= size) {
+      out.push(cur);
+      // One segment of overlap so a question split across the boundary is still read whole.
+      cur = [s];
+      n = s.text.length + 10;
+    }
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+const Q_RULES = `WHAT COUNTS AS A QUESTION — catch all of these, not just the ones ending in "؟":
+1. A question he actually asked the class or a student ("حد يعرف...؟", "مين يقولي...").
+2. A question he asked and then answered himself.
+3. A question he started and cut off or left hanging ("طيب لو... ولو...؟").
+4. A question in Egyptian dialect, or one mixed with English terms ("الـ specific gravity بيعمل إيه؟").
+5. A point he turned into an exam question in his own words ("هسألكم: اذكر خطوات...", "السؤال الجاي: ...").
+6. A statement where he flagged something as important or coming in the exam, even with no question mark ("ركزوا هنا", "ده مهم", "هجيبه في الامتحان", "احفظوا دي", "متنسوش", "دي نقطة امتحان", "الناس بتغلط هنا"). Record it with kind "exam" if he said it is coming in the exam, otherwise "hint".
+
+WHAT IS NOT A QUESTION: greetings, a student's own question that he merely repeated, slide titles, his own answers, filler like "ماشي" or "طيب". Never invent, never paraphrase into a new question, and never add knowledge from outside the transcript.`;
 
 /**
- * Pulls the doctor's own questions out of the transcript: what he asked the class, what he asked
- * and answered himself, and what he said would be asked in the exam. Times stay usable, so every
- * line can jump back to the second he said it.
+ * Pulls the doctor's own questions and flagged points out of the transcript: chunk by chunk so a
+ * long lecture is read line by line, then only what really appears in the transcript is kept.
  */
-export async function extractQuestions(transcript: Seg[], material: string, lang: string): Promise<Question[]> {
-  const text = transcript.map((s) => `[${s.time}] ${s.text}`).join("\n");
-  if (!text.trim()) return [];
-  const raw = await geminiJSON<{ questions?: Question[] }>({
-    contents: `Below is the verbatim transcript of a university lecture, with [mm:ss] timestamps${material ? ", then the course material with [Page N] markers" : ". No course material was provided for this lecture"}.
+export async function extractQuestions(
+  transcript: Seg[],
+  material: string,
+  lang: string,
+  onProgress?: (done: number, total: number) => void,
+): Promise<Question[]> {
+  if (!transcript.length) return [];
+  const hay = flat(transcript.map((s) => s.text).join(" "));
+  const words = new Set(hay.split(" ").filter((w) => w.length > 2));
+  const wins = windows(transcript);
+  const found: Question[] = [];
+  const materialCut = material ? material.slice(0, 8000) : "";
+  for (let i = 0; i < wins.length; i++) {
+    onProgress?.(i + 1, wins.length);
+    const text = wins[i]!.map((s) => `[${s.time}] ${s.text}`).join("\n");
+    try {
+      const raw = await geminiJSON<{ questions?: Question[] }>({
+        contents: `This is one part of the verbatim transcript of a university lecture, with [mm:ss] timestamps.${materialCut ? " After it come slides from the lecture with [Page N] markers." : ""}
 
-Find every QUESTION the doctor himself put forward during the lecture, then return JSON:
-{"questions":[{"q":"the question in his own words","kind":"asked","time":"mm:ss","page":0,"answer":"the short answer he gave, if he answered it","why":"said it is coming in the exam / repeated it / told them to memorise it"}]}
+Read every line of this part and return JSON:
+{"questions":[{"q":"the question or flagged point, in his own words","kind":"asked","time":"mm:ss","quote":"the exact words from the transcript that carry it, up to 15 words","answer":"the short answer he gave, if he gave one","page":0,"why":"said it is coming in the exam / repeated it / told them to memorise it / asked it directly"}]}
 
-kind is one of:
-- "asked": a question he actually asked the class or a student.
-- "rhetorical": a question he asked and then answered himself.
-- "exam": a question or topic he said will be asked in the exam, phrased as the question it will become.
+kind is one of: "asked" (he asked the class), "rhetorical" (he asked and answered), "exam" (he said it will be asked), "hint" (he flagged it as important without saying exam).
 
-RULES
-- Only what he really said. Never invent a question, never turn a slide heading into a question, never add your own knowledge.
-- Keep his wording in the language he spoke; fix only obvious speech-to-text slips.
-- "answer" is a short answer in the same language, only when he gave one in the transcript.
-- Times must be timestamps that exist in the transcript.
-- No duplicates: the same question asked twice appears once, at the first time he said it.
-- Order them by time. If he asked nothing, return {"questions":[]}.
+${Q_RULES}
+- "quote" must be copied from the transcript word for word, so the line can be found again.
+- "time" must be the timestamp of the line where he said it.
+- "answer" only from what he said in this part.
+- No duplicates inside this part.
 ${langHintText(lang)}
 
-TRANSCRIPT:
-${text}${material ? `\n\nMATERIAL:\n${material}` : ""}`,
-  });
-  const seen = new Set<string>();
-  return (raw.questions ?? [])
-    .filter((x) => x && typeof x.q === "string" && x.q.trim().length > 3)
-    .map((x) => ({ ...x, q: x.q.trim() }))
-    .filter((x) => {
-      const k = x.q.replace(/\s+/g, " ").toLowerCase();
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    })
-    .sort((a, b) => (secOf(a.time) || 0) - (secOf(b.time) || 0))
-    .slice(0, 80);
+TRANSCRIPT PART ${i + 1} OF ${wins.length}:
+${text}${materialCut ? `\n\nSLIDES (for page numbers only):\n${materialCut}` : ""}`,
+      });
+      for (const x of raw.questions ?? []) if (x && typeof x.q === "string" && x.q.trim().length > 3) found.push({ ...x, q: x.q.trim() });
+    } catch {
+      // One part failing must not lose the parts that worked.
+    }
+  }
+  // Keep only what is really in his words, then drop repeats of the same question.
+  const seen: string[] = [];
+  const out: Question[] = [];
+  for (const x of found) {
+    if (!quoteIsReal(x.quote, hay, words)) continue;
+    const key = flat(x.q);
+    if (!key) continue;
+    const dup = seen.some((k) => k === key || k.includes(key) || key.includes(k));
+    if (dup) continue;
+    seen.push(key);
+    out.push(x.page ? { ...x } : { ...x, page: undefined as unknown as number });
+  }
+  return out.sort((a, b) => (secOf(a.time) || 0) - (secOf(b.time) || 0)).slice(0, 120);
 }

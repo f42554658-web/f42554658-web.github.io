@@ -59,7 +59,7 @@ function Lecture() {
       setQAll(tr(`أسئلة ${done}/${todo.length} — ${s.title}`, `Questions ${done}/${todo.length} — ${s.title}`));
       try {
         const d = docs.find((x) => x.id === s.docId);
-        const qs = await extractQuestions(s.transcript!, d ? docContext(d, 60000) : "", lang);
+        const qs = await extractQuestions(s.transcript!, d ? docContext(d, 60000) : "", lang, (i, n) => setQAll(tr(`أسئلة ${done}/${todo.length} — جزء ${i}/${n}`, `Questions ${done}/${todo.length} — part ${i}/${n}`)));
         const next = { ...s, questions: qs };
         const all = readLocal<Saved[]>(LECT_KEY, []).map((x) => (x.id === s.id ? next : x));
         writeLocal(LECT_KEY, all);
@@ -262,6 +262,7 @@ function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jum
   const { tr, lang } = useI18n();
   const [work, setWork] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [prog, setProg] = useState("");
   const [docs] = useDocs();
   const qs = cur.questions ?? [];
   const run = async () => {
@@ -270,11 +271,13 @@ function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jum
     setErr(null);
     try {
       const d = docs.find((x) => x.id === cur.docId);
-      onSave(await extractQuestions(cur.transcript, d ? docContext(d, 60000) : "", lang));
+      setProg("");
+      onSave(await extractQuestions(cur.transcript, d ? docContext(d, 60000) : "", lang, (i, n) => setProg(tr(`بيقرا جزء ${i} من ${n}…`, `Reading part ${i} of ${n}…`))));
     } catch (e) {
       setErr(humanFail((e as Error).message, lang));
     } finally {
       setWork(false);
+      setProg("");
     }
   };
   const asText = () =>
@@ -295,7 +298,7 @@ function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jum
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h3 className="font-bold">❓ {tr("أسئلة الدكتور", "The doctor's questions")}</h3>
         <Btn variant="outline" onClick={() => void run()} disabled={work || busy || !cur.transcript?.length}>
-          {work ? <LiveTimer active stage={tr("بجمع أسئلته…", "Collecting his questions…")} /> : qs.length ? tr("حدّث الأسئلة", "Refresh") : tr("استخرج أسئلة الدكتور", "Extract his questions")}
+          {work ? <LiveTimer active stage={prog || tr("بجمع أسئلته…", "Collecting his questions…")} /> : qs.length ? tr("حدّث الأسئلة", "Refresh") : tr("استخرج أسئلة الدكتور", "Extract his questions")}
         </Btn>
         {qs.length ? (
           <>
@@ -317,6 +320,7 @@ function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jum
               <b>{x.q}</b>
               {x.time ? <button onClick={() => jump(x.time)} className="ms-2 rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-primary">▶ {x.time}</button> : null}
               {x.kind === "exam" ? <span className="ms-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-600 dark:text-amber-400">{tr("قال إنها جاية في الامتحان", "Said it is coming in the exam")}</span> : null}
+              {x.kind === "hint" ? <span className="ms-2 rounded bg-sky-500/15 px-1.5 py-0.5 text-xs text-sky-600 dark:text-sky-400">{tr("نبّه إنها مهمة", "Flagged as important")}</span> : null}
               {x.page ? <span className="ms-2 text-xs text-muted-foreground">ص {x.page}</span> : null}
               {x.answer ? <p className="text-muted-foreground">{tr("إجابته", "His answer")}: {x.answer}</p> : null}
             </li>
