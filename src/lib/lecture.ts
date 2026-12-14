@@ -353,7 +353,8 @@ const Q_RULES = `WHAT COUNTS AS A QUESTION — catch all of these, not just the 
 3. A question he started and cut off or left hanging ("طيب لو... ولو...؟").
 4. A question in Egyptian dialect, or one mixed with English terms ("الـ specific gravity بيعمل إيه؟").
 5. A point he turned into an exam question in his own words ("هسألكم: اذكر خطوات...", "السؤال الجاي: ...").
-6. A statement where he flagged something as important or coming in the exam, even with no question mark ("ركزوا هنا", "ده مهم", "هجيبه في الامتحان", "احفظوا دي", "متنسوش", "دي نقطة امتحان", "الناس بتغلط هنا"). Record it with kind "exam" if he said it is coming in the exam, otherwise "hint".
+6. A statement where he flagged something as important or coming in the exam, even with no question mark. Record it with kind "exam" if he said it is coming in the exam, otherwise "hint".
+   These exact signals always carry a point worth listing, so scan for every one of them: «ركزوا»، «مهم»، «خدوا بالكم»، «دي قاعدة»، «شوفوا الرسمة/السلايد»، «دي نقطة امتحان»، «هجيبه في الامتحان»، «احفظوا»، «متنسوش»، «الناس بتغلط هنا»، «دي حاجة ثابتة».
 
 WHAT IS NOT A QUESTION: greetings, slide titles, his own answers, filler like "ماشي" or "طيب", and tag questions he uses to keep talking ("مش كده؟", "صح؟", "فاهمين؟", "ماشي معايا؟") — those are not questions about the subject.
 A question he only REPORTS is not his question to the class: a student's question he repeats ("فيه طالب سألني..."), or one he says he always gets asked ("فيه سؤال بيسأله دايماً..."). Leave it out unless he also said it will be asked in the exam.
