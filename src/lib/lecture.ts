@@ -301,3 +301,51 @@ ${text}${material ? `\n\nMATERIAL:\n${material}` : ""}`,
   });
   return normalizeReport(raw);
 }
+
+/** One question the doctor asked, or told the class is coming in the exam. */
+export type Question = { q: string; kind?: "asked" | "exam" | "rhetorical"; time?: string; page?: number; answer?: string; why?: string };
+
+/**
+ * Pulls the doctor's own questions out of the transcript: what he asked the class, what he asked
+ * and answered himself, and what he said would be asked in the exam. Times stay usable, so every
+ * line can jump back to the second he said it.
+ */
+export async function extractQuestions(transcript: Seg[], material: string, lang: string): Promise<Question[]> {
+  const text = transcript.map((s) => `[${s.time}] ${s.text}`).join("\n");
+  if (!text.trim()) return [];
+  const raw = await geminiJSON<{ questions?: Question[] }>({
+    contents: `Below is the verbatim transcript of a university lecture, with [mm:ss] timestamps${material ? ", then the course material with [Page N] markers" : ". No course material was provided for this lecture"}.
+
+Find every QUESTION the doctor himself put forward during the lecture, then return JSON:
+{"questions":[{"q":"the question in his own words","kind":"asked","time":"mm:ss","page":0,"answer":"the short answer he gave, if he answered it","why":"said it is coming in the exam / repeated it / told them to memorise it"}]}
+
+kind is one of:
+- "asked": a question he actually asked the class or a student.
+- "rhetorical": a question he asked and then answered himself.
+- "exam": a question or topic he said will be asked in the exam, phrased as the question it will become.
+
+RULES
+- Only what he really said. Never invent a question, never turn a slide heading into a question, never add your own knowledge.
+- Keep his wording in the language he spoke; fix only obvious speech-to-text slips.
+- "answer" is a short answer in the same language, only when he gave one in the transcript.
+- Times must be timestamps that exist in the transcript.
+- No duplicates: the same question asked twice appears once, at the first time he said it.
+- Order them by time. If he asked nothing, return {"questions":[]}.
+${langHintText(lang)}
+
+TRANSCRIPT:
+${text}${material ? `\n\nMATERIAL:\n${material}` : ""}`,
+  });
+  const seen = new Set<string>();
+  return (raw.questions ?? [])
+    .filter((x) => x && typeof x.q === "string" && x.q.trim().length > 3)
+    .map((x) => ({ ...x, q: x.q.trim() }))
+    .filter((x) => {
+      const k = x.q.replace(/\s+/g, " ").toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .sort((a, b) => (secOf(a.time) || 0) - (secOf(b.time) || 0))
+    .slice(0, 80);
+}

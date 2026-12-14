@@ -8,7 +8,7 @@ import { geminiJSON, langHint } from "@/lib/gemini";
 import { runJob } from "@/lib/jobs";
 import { newCard } from "@/lib/srs";
 import { meta } from "@/lib/meta";
-import { buildReport, transcribeAll } from "@/lib/lecture";
+import { buildReport, extractQuestions, transcribeAll, type Question } from "@/lib/lecture";
 import { getFile, putFile, delFile } from "@/lib/filestore";
 import { humanFail } from "@/lib/fail";
 
@@ -30,7 +30,7 @@ type Report = {
   clues: { clue: string; time?: string; page?: number }[];
   timeline: { time: string; page?: number; topic: string }[];
 };
-type Saved = { id: string; title: string; docId: string; createdAt: number; report: Report; transcript?: { time: string; text: string }[] };
+type Saved = { id: string; title: string; docId: string; createdAt: number; report: Report; transcript?: { time: string; text: string }[]; questions?: Question[] };
 const LECT_KEY = "studley.lectures";
 const MAX = 300 * 1024 * 1024;
 const toSec = (t?: string) => { if (!t) return NaN; const p = t.split(":").map(Number); return p.reduce((a, b) => a * 60 + b, 0); };
@@ -47,6 +47,30 @@ function Lecture() {
   const [saved, setSaved] = useState<Saved[]>(() => readLocal(LECT_KEY, []));
   const [cur, setCur] = useState<Saved | null>(saved[0] ?? null);
   const doc = docs.find((d) => d.id === docId);
+
+  /** One tap for every lecture he already saved: the same questions file, filled for each. */
+  const [qAll, setQAll] = useState<string | null>(null);
+  const extractAll = async () => {
+    const list = readLocal<Saved[]>(LECT_KEY, []);
+    const todo = list.filter((s) => s.transcript?.length);
+    let done = 0;
+    for (const s of todo) {
+      done += 1;
+      setQAll(tr(`أسئلة ${done}/${todo.length} — ${s.title}`, `Questions ${done}/${todo.length} — ${s.title}`));
+      try {
+        const d = docs.find((x) => x.id === s.docId);
+        const qs = await extractQuestions(s.transcript!, d ? docContext(d, 60000) : "", lang);
+        const next = { ...s, questions: qs };
+        const all = readLocal<Saved[]>(LECT_KEY, []).map((x) => (x.id === s.id ? next : x));
+        writeLocal(LECT_KEY, all);
+        setSaved(all);
+        setCur((c) => (c && c.id === s.id ? next : c));
+      } catch {
+        // One lecture failing must not stop the rest.
+      }
+    }
+    setQAll(null);
+  };
 
   const analyse = async () => {
     if (!file) return;
@@ -168,6 +192,12 @@ ${(r.notComing ?? []).map((x) => `- ${x.point}${pg(x.page)}${x.time ? ` ⏱️ $
         </div>
       )}
 
+      {saved.some((s) => s.transcript?.length) ? (
+        <Btn variant="outline" onClick={() => void extractAll()} disabled={!!qAll || busy}>
+          {qAll ? <LiveTimer active stage={qAll} /> : tr("استخرج أسئلة الدكتور لكل المحاضرات المحفوظة", "Extract the doctor's questions for every saved lecture")}
+        </Btn>
+      ) : null}
+
       {r && cur && (
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">
@@ -175,6 +205,18 @@ ${(r.notComing ?? []).map((x) => `- ${x.point}${pg(x.page)}${x.time ? ` ⏱️ $
             <Btn variant="outline" onClick={toCards} disabled={!r.notes.length}><Layers className="h-4 w-4" /> {tr("الملاحظات → فلاش كاردز", "Notes → flashcards")}</Btn>
             <Btn variant="outline" onClick={() => printHtml(cur.title, toMd(r), lang === "ar" ? "rtl" : "ltr")}><Printer className="h-4 w-4" /> {tr("اطبع التقرير", "Print report")}</Btn>
           </div>
+          <Questions
+            cur={cur}
+            busy={busy}
+            jump={jump}
+            onSave={(list) => {
+              const s = { ...cur, questions: list };
+              const all = readLocal<Saved[]>(LECT_KEY, []).map((x) => (x.id === s.id ? s : x));
+              writeLocal(LECT_KEY, all);
+              setSaved(all);
+              setCur(s);
+            }}
+          />
           <Transcript cur={cur} busy={busy} jump={jump} now={now} onSave={(tx) => { const s = { ...cur, transcript: tx }; const all = readLocal<Saved[]>(LECT_KEY, []).map((x) => (x.id === s.id ? s : x)); writeLocal(LECT_KEY, all); setSaved(all); setCur(s); }} />
           {src && (
             <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-primary bg-card p-3 shadow">
@@ -211,6 +253,77 @@ ${(r.notComing ?? []).map((x) => `- ${x.point}${pg(x.page)}${x.time ? ` ⏱️ $
           <Section title={`⏱️ ${tr("الخط الزمني", "Timeline")}`}>{r.timeline.map((x, i) => <li key={i} className={i === activeIdx && playing ? "rounded-md bg-secondary font-semibold" : ""}>{tm(x.time)}{pg(x.page)} — {x.topic}</li>)}</Section>
         </div>
       )}
+    </div>
+  );
+}
+
+/** ملف أسئلة الدكتور: كل سؤال قاله، بوقته، وتحميله وطبعه. */
+function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jump: (t?: string) => void; onSave: (q: Question[]) => void }) {
+  const { tr, lang } = useI18n();
+  const [work, setWork] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [docs] = useDocs();
+  const qs = cur.questions ?? [];
+  const run = async () => {
+    if (!cur.transcript?.length) return;
+    setWork(true);
+    setErr(null);
+    try {
+      const d = docs.find((x) => x.id === cur.docId);
+      onSave(await extractQuestions(cur.transcript, d ? docContext(d, 60000) : "", lang));
+    } catch (e) {
+      setErr(humanFail((e as Error).message, lang));
+    } finally {
+      setWork(false);
+    }
+  };
+  const asText = () =>
+    qs
+      .map((x, i) => `${i + 1}) ${x.q}${x.time ? `  [${x.time}]` : ""}${x.kind === "exam" ? `  (${tr("قال إنها جاية في الامتحان", "said it is coming in the exam")})` : ""}${x.answer ? `\n   ${tr("الإجابة", "Answer")}: ${x.answer}` : ""}`)
+      .join("\n\n");
+  const download = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([asText()], { type: "text/plain;charset=utf-8" }));
+    a.download = `${cur.title}-questions.txt`;
+    a.click();
+  };
+  const asMd = () =>
+    `# ${tr("أسئلة الدكتور", "The doctor's questions")} — ${cur.title}\n\n` +
+    qs.map((x, i) => `${i + 1}. **${x.q}**${x.time ? ` (${x.time})` : ""}${x.kind === "exam" ? ` ⭐ ${tr("قال إنها جاية في الامتحان", "said it is coming in the exam")}` : ""}${x.answer ? `\n   - ${x.answer}` : ""}`).join("\n");
+  return (
+    <div className="rounded-2xl border border-border bg-card p-4">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h3 className="font-bold">❓ {tr("أسئلة الدكتور", "The doctor's questions")}</h3>
+        <Btn variant="outline" onClick={() => void run()} disabled={work || busy || !cur.transcript?.length}>
+          {work ? <LiveTimer active stage={tr("بجمع أسئلته…", "Collecting his questions…")} /> : qs.length ? tr("حدّث الأسئلة", "Refresh") : tr("استخرج أسئلة الدكتور", "Extract his questions")}
+        </Btn>
+        {qs.length ? (
+          <>
+            <Btn variant="ghost" onClick={() => void navigator.clipboard.writeText(asText())}>{tr("نسخ", "Copy")}</Btn>
+            <Btn variant="ghost" onClick={download}>{tr("تحميل .txt", "Download .txt")}</Btn>
+            <Btn variant="ghost" onClick={() => printHtml(cur.title, asMd(), lang === "ar" ? "rtl" : "ltr")}>{tr("اطبع / PDF", "Print / PDF")}</Btn>
+          </>
+        ) : null}
+      </div>
+      <ErrorNote error={err} />
+      {!cur.transcript?.length ? (
+        <p className="text-sm text-muted-foreground">{tr("الأسئلة بتتطلع من كلام الدكتور، ففرّغ المحاضرة الأول من القسم اللي تحت.", "The questions come from what he said, so transcribe the lecture first (section below).")}</p>
+      ) : !qs.length ? (
+        <p className="text-sm text-muted-foreground">{tr("لسه ما استخرجتش. دوس الزرار وهتلاقي كل سؤال قاله هنا.", "Not extracted yet. Tap the button and every question he asked shows up here.")}</p>
+      ) : (
+        <ol className="list-decimal space-y-2 ps-5 text-sm leading-7">
+          {qs.map((x, i) => (
+            <li key={i}>
+              <b>{x.q}</b>
+              {x.time ? <button onClick={() => jump(x.time)} className="ms-2 rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-primary">▶ {x.time}</button> : null}
+              {x.kind === "exam" ? <span className="ms-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-600 dark:text-amber-400">{tr("قال إنها جاية في الامتحان", "Said it is coming in the exam")}</span> : null}
+              {x.page ? <span className="ms-2 text-xs text-muted-foreground">ص {x.page}</span> : null}
+              {x.answer ? <p className="text-muted-foreground">{tr("إجابته", "His answer")}: {x.answer}</p> : null}
+            </li>
+          ))}
+        </ol>
+      )}
+      {qs.length ? <p className="mt-2 text-xs text-muted-foreground">{tr(`عدد الأسئلة: ${qs.length}`, `${qs.length} questions`)}</p> : null}
     </div>
   );
 }
