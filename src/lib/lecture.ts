@@ -413,6 +413,11 @@ ${text}${materialCut ? `\n\nSLIDES (for page numbers only):\n${materialCut}` : "
   });
 }
 
+/** The words he actually uses when he is flagging a point. */
+const SIGNAL_WORDS = /(ركز|مهم|خدوا بالكم|خد بالك|قاعدة|شوفوا|شوف|امتحان|احفظ|متنسوش|تنسوا|بيغلط|غلط|ثابت|هيجي|هيجيب)/;
+/** A question he is only quoting back: a student's, or one he says he always gets asked. */
+const REPORTED_WORDS = /(سألني|سألوني|بيسأله|بيسألني|طالب سأل|حد سأل|في سؤال بيسأل)/;
+
 /** A range of the lecture that produced nothing, kept so the run can be finished later. */
 export type QMissing = { from: string; to: string };
 export type QRun = { questions: Question[]; missing: QMissing[]; firstPass: number; secondPass: number };
@@ -454,6 +459,11 @@ export async function extractQuestions(
     const out: Question[] = [];
     for (const x of found) {
       if (!quoteIsReal(x.quote, hay, words)) continue;
+      // A "hint" has to point at a line where he really flagged something; a plain sentence
+      // dressed up as a hint is the commonest false positive of the second pass.
+      if (x.kind === "hint" && !SIGNAL_WORDS.test(`${x.quote ?? ""} ${x.q}`)) continue;
+      // A question he only reports (a student's, or one he says he always gets) is not his question.
+      if (x.kind !== "exam" && REPORTED_WORDS.test(`${x.quote ?? ""} ${x.q}`)) continue;
       const key = flat(x.q);
       if (!key) continue;
       if (seen.some((k) => k === key || k.includes(key) || key.includes(k))) continue;
