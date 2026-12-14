@@ -405,6 +405,7 @@ Return JSON:
 kind is one of: "asked", "rhetorical", "exam", "hint".
 ${Q_RULES}
 - Only add what is NOT in the list above. Do not repeat anything already there, and do not rewrite his question in your own words.
+- A statement is never a question. When he is answering, explaining, listing or giving a number, that line is not a question — even if it looks like the answer to one you already have.
 - "quote" must be copied word for word from the transcript.
 ${langHintText(lang)}
 
@@ -415,6 +416,10 @@ ${text}${materialCut ? `\n\nSLIDES (for page numbers only):\n${materialCut}` : "
 
 /** The words he actually uses when he is flagging a point. */
 const SIGNAL_WORDS = /(ركز|مهم|خدوا بالكم|خد بالك|قاعدة|شوفوا|شوف|امتحان|احفظ|متنسوش|تنسوا|بيغلط|غلط|ثابت|هيجي|هيجيب)/;
+/** A line only counts as a question when it reads like one. His answer is not a question. */
+const ASK_WORDS = /(\?|؟|إيه|ايه|ليه|ليش|لماذا|مين|كيف|ازاي|إزاي|هل|كام|امتى|إمتى|فين|ماذا|قد ايه|قد إيه|يعني ايه|يعني إيه|صح ولا|ولا ايه|ولا إيه|طيب|حد فيكم|فاكر|تفتكروا|تعرف|بتعرف|ممكن نقول)/;
+/** An invitation to ask ("لو حد عنده سؤال يرفع إيده") is not a question about the subject. */
+const INVITE = /(حد عنده سؤال|لو حد عنده|يرفع إيده|ترفعوا إيديكم|أسألتكم)/;
 /** A question he is only quoting back: a student's, or one he says he always gets asked. */
 const REPORTED_WORDS = /(سألني|سألوني|بيسأله|بيسألني|طالب سأل|حد سأل|في سؤال بيسأل)/;
 
@@ -464,6 +469,9 @@ export async function extractQuestions(
       if (x.kind === "hint" && !SIGNAL_WORDS.test(`${x.quote ?? ""} ${x.q}`)) continue;
       // A question he only reports (a student's, or one he says he always gets) is not his question.
       if (x.kind !== "exam" && REPORTED_WORDS.test(`${x.quote ?? ""} ${x.q}`)) continue;
+      // A statement, an answer or an invitation to ask is not a question he put to the class.
+      const read = `${x.quote ?? ""} ${x.q}`;
+      if (x.kind !== "exam" && x.kind !== "hint" && (!ASK_WORDS.test(read) || INVITE.test(read))) continue;
       const key = flat(x.q);
       if (!key) continue;
       if (seen.some((k) => k === key || k.includes(key) || key.includes(k))) continue;
