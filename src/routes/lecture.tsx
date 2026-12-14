@@ -8,7 +8,7 @@ import { geminiJSON, langHint } from "@/lib/gemini";
 import { runJob } from "@/lib/jobs";
 import { newCard } from "@/lib/srs";
 import { meta } from "@/lib/meta";
-import { buildReport, extractQuestions, transcribeAll, type Question } from "@/lib/lecture";
+import { buildReport, extractQuestions, transcribeAll, type QMissing, type Question } from "@/lib/lecture";
 import { getFile, putFile, delFile } from "@/lib/filestore";
 import { humanFail } from "@/lib/fail";
 
@@ -30,7 +30,7 @@ type Report = {
   clues: { clue: string; time?: string; page?: number }[];
   timeline: { time: string; page?: number; topic: string }[];
 };
-type Saved = { id: string; title: string; docId: string; createdAt: number; report: Report; transcript?: { time: string; text: string }[]; questions?: Question[] };
+type Saved = { id: string; title: string; docId: string; createdAt: number; report: Report; transcript?: { time: string; text: string }[]; questions?: Question[]; qMissing?: QMissing[] };
 const LECT_KEY = "studley.lectures";
 const MAX = 300 * 1024 * 1024;
 const toSec = (t?: string) => { if (!t) return NaN; const p = t.split(":").map(Number); return p.reduce((a, b) => a * 60 + b, 0); };
@@ -59,8 +59,10 @@ function Lecture() {
       setQAll(tr(`أسئلة ${done}/${todo.length} — ${s.title}`, `Questions ${done}/${todo.length} — ${s.title}`));
       try {
         const d = docs.find((x) => x.id === s.docId);
-        const qs = await extractQuestions(s.transcript!, d ? docContext(d, 60000) : "", lang, (i, n) => setQAll(tr(`أسئلة ${done}/${todo.length} — جزء ${i}/${n}`, `Questions ${done}/${todo.length} — part ${i}/${n}`)));
-        const next = { ...s, questions: qs };
+        const run = await extractQuestions(s.transcript!, d ? docContext(d, 60000) : "", lang, {
+          onProgress: ({ part, total }) => setQAll(tr(`أسئلة ${done}/${todo.length} — جزء ${part}/${total}`, `Questions ${done}/${todo.length} — part ${part}/${total}`)),
+        });
+        const next = { ...s, questions: run.questions, qMissing: run.missing };
         const all = readLocal<Saved[]>(LECT_KEY, []).map((x) => (x.id === s.id ? next : x));
         writeLocal(LECT_KEY, all);
         setSaved(all);
@@ -209,8 +211,8 @@ ${(r.notComing ?? []).map((x) => `- ${x.point}${pg(x.page)}${x.time ? ` ⏱️ $
             cur={cur}
             busy={busy}
             jump={jump}
-            onSave={(list) => {
-              const s = { ...cur, questions: list };
+            onSave={(list, missing) => {
+              const s: Saved = { ...cur, questions: list, ...(missing?.length ? { qMissing: missing } : { qMissing: undefined as unknown as QMissing[] }) };
               const all = readLocal<Saved[]>(LECT_KEY, []).map((x) => (x.id === s.id ? s : x));
               writeLocal(LECT_KEY, all);
               setSaved(all);
@@ -258,21 +260,30 @@ ${(r.notComing ?? []).map((x) => `- ${x.point}${pg(x.page)}${x.time ? ` ⏱️ $
 }
 
 /** ملف أسئلة الدكتور: كل سؤال قاله، بوقته، وتحميله وطبعه. */
-function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jump: (t?: string) => void; onSave: (q: Question[]) => void }) {
+function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jump: (t?: string) => void; onSave: (q: Question[], missing?: QMissing[]) => void }) {
   const { tr, lang } = useI18n();
   const [work, setWork] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [prog, setProg] = useState("");
   const [docs] = useDocs();
   const qs = cur.questions ?? [];
-  const run = async () => {
+  const missing = cur.qMissing ?? [];
+  /** Reads the whole transcript, or only the parts that came back empty last time. */
+  const run = async (only?: QMissing[]) => {
     if (!cur.transcript?.length) return;
     setWork(true);
     setErr(null);
+    setProg("");
     try {
       const d = docs.find((x) => x.id === cur.docId);
-      setProg("");
-      onSave(await extractQuestions(cur.transcript, d ? docContext(d, 60000) : "", lang, (i, n) => setProg(tr(`بيقرا جزء ${i} من ${n}…`, `Reading part ${i} of ${n}…`))));
+      const out = await extractQuestions(cur.transcript, d ? docContext(d, 60000) : "", lang, {
+        ...(only?.length ? { only } : {}),
+        onProgress: ({ part, total, upTo }) =>
+          setProg(tr(`بيقرا جزء ${part} من ${total}${upTo ? ` — لحد ${upTo}` : ""}…`, `Reading part ${part} of ${total}${upTo ? ` — up to ${upTo}` : ""}…`)),
+        // Whatever is read so far is saved at once, so a part that stalls later cannot take it away.
+        onPartial: (list) => onSave(list, missing),
+      });
+      onSave(out.questions, out.missing);
     } catch (e) {
       setErr(humanFail((e as Error).message, lang));
     } finally {
@@ -308,7 +319,22 @@ function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jum
           </>
         ) : null}
       </div>
+      {work ? <p className="mb-2 rounded-lg bg-muted px-3 py-2 text-sm text-primary">{prog || tr("بيبدأ…", "Starting…")}</p> : null}
       <ErrorNote error={err} />
+      {missing.length ? (
+        <div className="mb-2 rounded-xl border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
+          <p className="font-semibold text-amber-700 dark:text-amber-400">
+            {tr("الأسئلة دي مش كاملة: فيه أجزاء من المحاضرة مارجعتش.", "This list is not complete: some parts of the lecture did not come back.")}
+          </p>
+          <p className="text-muted-foreground">
+            {tr("ناقص من ", "Missing from ")}
+            {missing.map((m) => `${m.from} → ${m.to}`).join(" · ")}
+          </p>
+          <Btn variant="outline" onClick={() => void run(missing)} disabled={work || busy} className="mt-2">
+            {tr("كمّل الأجزاء الناقصة", "Finish the missing parts")}
+          </Btn>
+        </div>
+      ) : null}
       {!cur.transcript?.length ? (
         <p className="text-sm text-muted-foreground">{tr("الأسئلة بتتطلع من كلام الدكتور، ففرّغ المحاضرة الأول من القسم اللي تحت.", "The questions come from what he said, so transcribe the lecture first (section below).")}</p>
       ) : !qs.length ? (

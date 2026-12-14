@@ -329,7 +329,7 @@ function quoteIsReal(quote: string | undefined, hay: string, words: Set<string>)
 }
 
 /** Windows of the transcript small enough that the model reads every line instead of skimming. */
-function windows(segs: Seg[], size = 6500): Seg[][] {
+function windows(segs: Seg[], size = 4000): Seg[][] {
   const out: Seg[][] = [];
   let cur: Seg[] = [];
   let n = 0;
@@ -360,10 +360,6 @@ WHAT IS NOT A QUESTION: greetings, slide titles, his own answers, filler like "�
 A question he only REPORTS is not his question to the class: a student's question he repeats ("فيه طالب سألني..."), or one he says he always gets asked ("فيه سؤال بيسأله دايماً..."). Leave it out unless he also said it will be asked in the exam.
 Never invent, never paraphrase into a new question, and never add knowledge from outside the transcript.`;
 
-/**
- * Pulls the doctor's own questions and flagged points out of the transcript: chunk by chunk so a
- * long lecture is read line by line, then only what really appears in the transcript is kept.
- */
 async function askPart(segs: Seg[], i: number, total: number, materialCut: string, lang: string) {
   const text = segs.map((s) => `[${s.time}] ${s.text}`).join("\n");
   return geminiJSON<{ questions?: Question[] }>({
@@ -386,55 +382,85 @@ ${text}${materialCut ? `\n\nSLIDES (for page numbers only):\n${materialCut}` : "
   });
 }
 
+/** A range of the lecture that produced nothing, kept so the run can be finished later. */
+export type QMissing = { from: string; to: string };
+export type QRun = { questions: Question[]; missing: QMissing[] };
+
 /**
- * Pulls the doctor's own questions and flagged points out of the transcript: part by part so a
- * long lecture is read line by line, a failed part is retried in halves rather than dropped, and
- * only what really appears in his words is kept.
+ * Pulls the doctor's own questions out of the transcript, part by part.
+ *
+ * A long lecture is read in parts so every line is read; each part is retried on its own with a
+ * longer wait, and a part that still fails is split in half before it is given up on. Whatever
+ * worked is handed back through onPartial as soon as it lands, and any part that never came back
+ * is returned in `missing` so the screen can say plainly what is still not covered and finish it.
  */
 export async function extractQuestions(
   transcript: Seg[],
   material: string,
   lang: string,
-  onProgress?: (done: number, total: number) => void,
-): Promise<Question[]> {
-  if (!transcript.length) return [];
+  opts?: {
+    onProgress?: (info: { part: number; total: number; upTo: string | undefined; of: string | undefined }) => void;
+    onPartial?: (qs: Question[]) => void;
+    only?: QMissing[];
+  },
+): Promise<QRun> {
+  if (!transcript.length) return { questions: [], missing: [] };
   const hay = flat(transcript.map((s) => s.text).join(" "));
   const words = new Set(hay.split(" ").filter((w) => w.length > 2));
-  const wins = windows(transcript);
+  const inside = (s: Seg) => {
+    if (!opts?.only?.length) return true;
+    const t = secOf(s.time);
+    return opts.only.some((r) => t >= (secOf(r.from) || 0) && t <= (secOf(r.to) || 1e9));
+  };
+  const segs = transcript.filter(inside);
+  const wins = windows(segs);
   const materialCut = material ? material.slice(0, 8000) : "";
   const found: Question[] = [];
+  const missing: QMissing[] = [];
+  const last = transcript[transcript.length - 1]?.time;
+  const finish = (): Question[] => {
+    const seen: string[] = [];
+    const out: Question[] = [];
+    for (const x of found) {
+      if (!quoteIsReal(x.quote, hay, words)) continue;
+      const key = flat(x.q);
+      if (!key) continue;
+      if (seen.some((k) => k === key || k.includes(key) || key.includes(k))) continue;
+      seen.push(key);
+      out.push(x);
+    }
+    return out.sort((a, b) => (secOf(a.time) || 0) - (secOf(b.time) || 0)).slice(0, 150);
+  };
   const keep = (raw: { questions?: Question[] }) => {
     for (const x of raw.questions ?? []) if (x && typeof x.q === "string" && x.q.trim().length > 3) found.push({ ...x, q: x.q.trim() });
   };
+  /** One part, with its own retries: a slow or rate-limited answer gets another chance. */
+  const readPart = async (part: Seg[], index: number) => {
+    const waits = [0, 4000, 15000];
+    for (const w of waits) {
+      if (w) await new Promise((r) => setTimeout(r, w));
+      try {
+        keep(await askPart(part, index, wins.length, materialCut, lang));
+        return true;
+      } catch {
+        // try again with a longer wait
+      }
+    }
+    return false;
+  };
   for (let i = 0; i < wins.length; i++) {
-    onProgress?.(i + 1, wins.length);
     const win = wins[i]!;
-    try {
-      keep(await askPart(win, i, wins.length, materialCut, lang));
-    } catch {
-      // A part that failed must not quietly take its questions with it: read it in halves.
+    opts?.onProgress?.({ part: i + 1, total: wins.length, upTo: win[win.length - 1]?.time, of: last });
+    if (!(await readPart(win, i))) {
+      // Still nothing: read it in halves before giving up on it.
       const mid = Math.ceil(win.length / 2);
       for (const half of [win.slice(0, mid), win.slice(mid)]) {
         if (!half.length) continue;
-        try {
-          keep(await askPart(half, i, wins.length, materialCut, lang));
-        } catch {
-          // Still nothing for this half; everything else is already covered.
-        }
+        if (!(await readPart(half, i))) missing.push({ from: half[0]!.time, to: half[half.length - 1]!.time });
       }
     }
-    if (i < wins.length - 1) await new Promise((r) => setTimeout(r, 600));
+    opts?.onPartial?.(finish());
+    if (i < wins.length - 1) await new Promise((r) => setTimeout(r, 800));
   }
-  // Keep only what is really in his words, then drop repeats of the same question.
-  const seen: string[] = [];
-  const out: Question[] = [];
-  for (const x of found) {
-    if (!quoteIsReal(x.quote, hay, words)) continue;
-    const key = flat(x.q);
-    if (!key) continue;
-    if (seen.some((k) => k === key || k.includes(key) || key.includes(k))) continue;
-    seen.push(key);
-    out.push(x);
-  }
-  return out.sort((a, b) => (secOf(a.time) || 0) - (secOf(b.time) || 0)).slice(0, 120);
+  return { questions: finish(), missing };
 }
