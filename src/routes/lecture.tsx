@@ -30,7 +30,7 @@ type Report = {
   clues: { clue: string; time?: string; page?: number }[];
   timeline: { time: string; page?: number; topic: string }[];
 };
-type Saved = { id: string; title: string; docId: string; createdAt: number; report: Report; transcript?: { time: string; text: string }[]; questions?: Question[]; qMissing?: QMissing[] };
+type Saved = { id: string; title: string; docId: string; createdAt: number; report: Report; transcript?: { time: string; text: string }[]; questions?: Question[]; qMissing?: QMissing[]; qPass?: { first: number; second: number } };
 const LECT_KEY = "studley.lectures";
 const MAX = 300 * 1024 * 1024;
 const toSec = (t?: string) => { if (!t) return NaN; const p = t.split(":").map(Number); return p.reduce((a, b) => a * 60 + b, 0); };
@@ -62,7 +62,7 @@ function Lecture() {
         const run = await extractQuestions(s.transcript!, d ? docContext(d, 60000) : "", lang, {
           onProgress: ({ part, total }) => setQAll(tr(`أسئلة ${done}/${todo.length} — جزء ${part}/${total}`, `Questions ${done}/${todo.length} — part ${part}/${total}`)),
         });
-        const next = { ...s, questions: run.questions, qMissing: run.missing };
+        const next = { ...s, questions: run.questions, qMissing: run.missing, qPass: { first: run.firstPass, second: run.secondPass } };
         const all = readLocal<Saved[]>(LECT_KEY, []).map((x) => (x.id === s.id ? next : x));
         writeLocal(LECT_KEY, all);
         setSaved(all);
@@ -211,8 +211,8 @@ ${(r.notComing ?? []).map((x) => `- ${x.point}${pg(x.page)}${x.time ? ` ⏱️ $
             cur={cur}
             busy={busy}
             jump={jump}
-            onSave={(list, missing) => {
-              const s: Saved = { ...cur, questions: list, ...(missing?.length ? { qMissing: missing } : { qMissing: undefined as unknown as QMissing[] }) };
+            onSave={(list, missing, pass) => {
+              const s: Saved = { ...cur, questions: list, ...(pass ? { qPass: pass } : {}), ...(missing?.length ? { qMissing: missing } : { qMissing: undefined as unknown as QMissing[] }) };
               const all = readLocal<Saved[]>(LECT_KEY, []).map((x) => (x.id === s.id ? s : x));
               writeLocal(LECT_KEY, all);
               setSaved(all);
@@ -260,7 +260,7 @@ ${(r.notComing ?? []).map((x) => `- ${x.point}${pg(x.page)}${x.time ? ` ⏱️ $
 }
 
 /** ملف أسئلة الدكتور: كل سؤال قاله، بوقته، وتحميله وطبعه. */
-function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jump: (t?: string) => void; onSave: (q: Question[], missing?: QMissing[]) => void }) {
+function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jump: (t?: string) => void; onSave: (q: Question[], missing?: QMissing[], pass?: { first: number; second: number }) => void }) {
   const { tr, lang } = useI18n();
   const [work, setWork] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -283,7 +283,7 @@ function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jum
         // Whatever is read so far is saved at once, so a part that stalls later cannot take it away.
         onPartial: (list) => onSave(list, missing),
       });
-      onSave(out.questions, out.missing);
+      onSave(out.questions, out.missing, { first: out.firstPass, second: out.secondPass });
     } catch (e) {
       setErr(humanFail((e as Error).message, lang));
     } finally {
@@ -353,7 +353,12 @@ function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jum
           ))}
         </ol>
       )}
-      {qs.length ? <p className="mt-2 text-xs text-muted-foreground">{tr(`عدد الأسئلة: ${qs.length}`, `${qs.length} questions`)}</p> : null}
+      {qs.length ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {tr(`عدد الأسئلة: ${qs.length}`, `${qs.length} questions`)}
+          {cur.qPass ? tr(` — التمريرة الأولى ${cur.qPass.first}، والتانية زوّدت ${cur.qPass.second}`, ` — first pass ${cur.qPass.first}, second pass added ${cur.qPass.second}`) : null}
+        </p>
+      ) : null}
     </div>
   );
 }

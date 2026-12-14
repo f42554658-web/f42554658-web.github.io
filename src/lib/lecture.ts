@@ -382,9 +382,40 @@ ${text}${materialCut ? `\n\nSLIDES (for page numbers only):\n${materialCut}` : "
   });
 }
 
+/** Second pass: a fresh read of the same part, asked only for what the first pass did not catch. */
+async function askSweep(segs: Seg[], already: string[], i: number, total: number, materialCut: string, lang: string) {
+  const text = segs.map((s) => `[${s.time}] ${s.text}`).join("\n");
+  const known = already.slice(0, 70).map((q) => `- ${q.slice(0, 60)}`).join("\n");
+  return geminiJSON<{ questions?: Question[] }>({
+    contents: `You are checking a colleague's work on the transcript of a university lecture. One part of that transcript is below, with [mm:ss] timestamps.${materialCut ? " The lecture slides follow with [Page N] markers." : ""}
+
+He already found these questions and points:
+${known || "- (none yet)"}
+
+Your job is to find what he MISSED in this part. Read every line and look especially for the ones that are easy to lose:
+- a question he asked in the middle of an explanation, without a question mark;
+- a question he cut off, or left hanging ("طيب لو... وآه، ده سؤال");
+- a question in heavy dialect or mixed with English;
+- a line where he says something matters, or that people get it wrong, or that it will be in the exam, in his own words ("اللي يفهم كذا هيعرف يجيبها", "دي حاجة بيغلط فيها الدفعة");
+- a question he answered so fast that it looks like a statement.
+
+Return JSON:
+{"questions":[{"q":"the question or flagged point, in his own words","kind":"asked","time":"mm:ss","quote":"the exact words from the transcript that carry it, up to 15 words","answer":"the short answer he gave, if he gave one","page":0,"why":"why it was easy to miss"}]}
+
+kind is one of: "asked", "rhetorical", "exam", "hint".
+${Q_RULES}
+- Only add what is NOT in the list above. Do not repeat anything already there, and do not rewrite his question in your own words.
+- "quote" must be copied word for word from the transcript.
+${langHintText(lang)}
+
+TRANSCRIPT PART ${i + 1} OF ${total}:
+${text}${materialCut ? `\n\nSLIDES (for page numbers only):\n${materialCut}` : ""}`,
+  });
+}
+
 /** A range of the lecture that produced nothing, kept so the run can be finished later. */
 export type QMissing = { from: string; to: string };
-export type QRun = { questions: Question[]; missing: QMissing[] };
+export type QRun = { questions: Question[]; missing: QMissing[]; firstPass: number; secondPass: number };
 
 /**
  * Pulls the doctor's own questions out of the transcript, part by part.
@@ -404,7 +435,7 @@ export async function extractQuestions(
     only?: QMissing[];
   },
 ): Promise<QRun> {
-  if (!transcript.length) return { questions: [], missing: [] };
+  if (!transcript.length) return { questions: [], missing: [], firstPass: 0, secondPass: 0 };
   const hay = flat(transcript.map((s) => s.text).join(" "));
   const words = new Set(hay.split(" ").filter((w) => w.length > 2));
   const inside = (s: Seg) => {
@@ -462,5 +493,31 @@ export async function extractQuestions(
     opts?.onPartial?.(finish());
     if (i < wins.length - 1) await new Promise((r) => setTimeout(r, 800));
   }
-  return { questions: finish(), missing };
+  const firstPass = finish().length;
+  // Second pass: read the same lecture again with a different job — find what the first pass lost.
+  for (let i = 0; i < wins.length; i++) {
+    const win = wins[i]!;
+    opts?.onProgress?.({ part: i + 1, total: wins.length, upTo: win[win.length - 1]?.time, of: last });
+    const already = finish().map((q) => q.q);
+    const sweep = async (part: Seg[]) => {
+      for (const w of [0, 6000]) {
+        if (w) await new Promise((r) => setTimeout(r, w));
+        try {
+          keep(await askSweep(part, already, i, wins.length, materialCut, lang));
+          return true;
+        } catch {
+          // try once more
+        }
+      }
+      return false;
+    };
+    if (!(await sweep(win))) {
+      const mid = Math.ceil(win.length / 2);
+      for (const half of [win.slice(0, mid), win.slice(mid)]) if (half.length) await sweep(half);
+    }
+    opts?.onPartial?.(finish());
+    if (i < wins.length - 1) await new Promise((r) => setTimeout(r, 800));
+  }
+  const questions = finish();
+  return { questions, missing, firstPass, secondPass: questions.length - firstPass };
 }
