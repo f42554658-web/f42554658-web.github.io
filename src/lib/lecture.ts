@@ -443,6 +443,8 @@ export async function extractQuestions(
     onProgress?: (info: { part: number; total: number; upTo: string | undefined; of: string | undefined }) => void;
     onPartial?: (qs: Question[]) => void;
     only?: QMissing[];
+    /** Questions already on screen: a resume adds to them instead of starting over. */
+    seed?: Question[];
   },
 ): Promise<QRun> {
   if (!transcript.length) return { questions: [], missing: [], firstPass: 0, secondPass: 0, parts: 0 };
@@ -456,7 +458,7 @@ export async function extractQuestions(
   const segs = transcript.filter(inside);
   const wins = windows(segs);
   const materialCut = material ? material.slice(0, 8000) : "";
-  const found: Question[] = [];
+  const found: Question[] = [...(opts?.seed ?? [])];
   const missing: QMissing[] = [];
   const last = transcript[transcript.length - 1]?.time;
   const finish = (): Question[] => {

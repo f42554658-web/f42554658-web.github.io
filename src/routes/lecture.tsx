@@ -278,6 +278,7 @@ function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jum
       const d = docs.find((x) => x.id === cur.docId);
       const out = await extractQuestions(cur.transcript, d ? docContext(d, 60000) : "", lang, {
         ...(only?.length ? { only } : {}),
+        ...(only?.length ? { seed: cur.questions ?? [] } : {}),
         onProgress: ({ part, total, upTo }) =>
           setProg(tr(`بيقرا جزء ${part} من ${total}${upTo ? ` — لحد ${upTo}` : ""}…`, `Reading part ${part} of ${total}${upTo ? ` — up to ${upTo}` : ""}…`)),
         // Whatever is read so far is saved at once, so a part that stalls later cannot take it away.
@@ -321,6 +322,25 @@ function Questions({ cur, busy, jump, onSave }: { cur: Saved; busy: boolean; jum
       </div>
       {work ? <p className="mb-2 rounded-lg bg-muted px-3 py-2 text-sm text-primary">{prog || tr("بيبدأ…", "Starting…")}</p> : null}
       <ErrorNote error={err} />
+      {(() => {
+        const lastSeg = cur.qCover?.lastSeg;
+        const lastQ = cur.qCover?.lastQuestion ?? qs[qs.length - 1]?.time;
+        if (!lastSeg || !cur.transcript?.length) return null;
+        const left = (secOf(lastSeg) || 0) - (secOf(lastQ) || 0);
+        if (left <= 120 && !missing.length) return null;
+        const from = lastQ ?? cur.transcript[0]!.time;
+        return (
+          <div className="mb-2 rounded-xl border border-primary/50 bg-secondary/40 p-3 text-sm">
+            <p className="font-semibold">
+              {tr(`فاضل من ${from} لـ ${lastSeg}`, `${from} to ${lastSeg} is still unread`)}
+            </p>
+            <p className="text-muted-foreground">{tr("يكمّل من آخر جزء وقف عنده، ويضيف على اللي موجود.", "Continues from the last part it reached and adds to what is already here.")}</p>
+            <Btn variant="outline" onClick={() => void run([{ from, to: lastSeg }])} disabled={work || busy} className="mt-2">
+              {tr("كمّل باقي الأجزاء", "Continue the rest")}
+            </Btn>
+          </div>
+        );
+      })()}
       {missing.length ? (
         <div className="mb-2 rounded-xl border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
           <p className="font-semibold text-amber-700 dark:text-amber-400">
