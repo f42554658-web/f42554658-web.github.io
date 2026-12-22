@@ -85,6 +85,18 @@ function Library() {
     });
   }, [shown, tr]);
 
+  const recentDocs = useMemo(() => {
+    const dated: Doc[] = [];
+    const undated: Doc[] = [];
+    for (const d of shown) {
+      if (typeof d.createdAt === "number" && Number.isFinite(d.createdAt) && d.createdAt > 0) dated.push(d);
+      else undated.push(d);
+    }
+    dated.sort((a, b) => b.createdAt - a.createdAt);
+    // Keep older files without an add date visible, in the library's existing order.
+    return [...dated, ...undated];
+  }, [shown]);
+  const [showAllRecent, setShowAllRecent] = useState(false);
 
   /** Turns one file into a Doc: PDF/PowerPoint text, plain text, or AI reading for images. */
   const buildDoc = async (f: File): Promise<Doc> => {
@@ -633,6 +645,42 @@ function Library() {
           ))}
         </div>
       </div>
+      <div className="mt-6 rounded-3xl border border-border bg-card p-4">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="font-display text-base font-bold">{tr("المضاف مؤخرًا", "Recently added")}</h2>
+            <p className="text-xs text-muted-foreground">{tr("أحدث ملفاتك أولاً", "Your newest files first")}</p>
+          </div>
+          {recentDocs.length > 5 ? (
+            <button type="button" onClick={() => setShowAllRecent((v) => !v)} className="shrink-0 rounded-lg px-2 py-1 text-xs font-semibold text-primary hover:bg-muted">
+              {showAllRecent ? tr("عرض أقل", "Show less") : tr("شوف الكل", "See all")}
+            </button>
+          ) : null}
+        </div>
+        {recentDocs.length ? (
+          <div className="space-y-2">
+            {(showAllRecent ? recentDocs : recentDocs.slice(0, 5)).map((d) => {
+              const kind = d.section?.kind === "sec" ? tr("سكشن", "Section") : d.section?.kind === "lec" ? tr("محاضرة", "Lecture") : tr("غير محدد", "Unmarked");
+              return (
+                <div key={d.id} className="flex min-w-0 items-center gap-2 rounded-xl border border-border/70 bg-background px-3 py-2.5">
+                  {d.type === "youtube" ? <Youtube className="h-4 w-4 shrink-0 text-destructive" /> : d.type === "pptx" ? <Presentation className="h-4 w-4 shrink-0 text-accent-foreground" /> : <FileText className="h-4 w-4 shrink-0 text-primary" />}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold" dir="auto">{d.title}</div>
+                    <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+                      <span className="max-w-[42vw] truncate" dir="auto">{d.subject?.trim() || tr("بدون مادة", "No subject")}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{kind}</span>
+                    </div>
+                  </div>
+                  <span className="shrink-0 text-[11px] text-muted-foreground" dir="auto">{typeof d.createdAt === "number" && Number.isFinite(d.createdAt) && d.createdAt > 0 ? relativeAddedAt(d.createdAt, lang) : tr("قديم", "Older")}</span>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-sm text-muted-foreground">{tr("لسه مفيش ملفات في المكتبة.", "No files in the library yet.")}</p>
+        )}
+      </div>
       <div className="mt-6 space-y-3">
         {grouped.map((sub) => (
           <div key={sub.key} className="space-y-3">
@@ -654,6 +702,26 @@ function Library() {
       </div>
     </div>
   );
+}
+
+function relativeAddedAt(timestamp: number, lang: string): string {
+  const now = Date.now();
+  const then = new Date(timestamp);
+  if (!Number.isFinite(then.getTime()) || timestamp > now) return lang === "ar" ? "تمت الإضافة" : "Added";
+  if (lang === "ar") {
+    const today = new Date(now);
+    const startToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+    const startThen = new Date(then.getFullYear(), then.getMonth(), then.getDate()).getTime();
+    const dayDiff = Math.round((startToday - startThen) / 86400000);
+    if (dayDiff === 0) return "النهارده";
+    if (dayDiff === 1) return "امبارح";
+    if (dayDiff === 2) return "من يومين";
+    if (dayDiff > 2 && dayDiff < 7) return `من ${new Intl.NumberFormat("ar-EG").format(dayDiff)} أيام`;
+  }
+  const seconds = (timestamp - now) / 1000;
+  const unit: Intl.RelativeTimeFormatUnit = Math.abs(seconds) < 3600 ? "minute" : Math.abs(seconds) < 86400 ? "hour" : Math.abs(seconds) < 7 * 86400 ? "day" : Math.abs(seconds) < 30 * 86400 ? "week" : Math.abs(seconds) < 365 * 86400 ? "month" : "year";
+  const divisor = unit === "minute" ? 60 : unit === "hour" ? 3600 : unit === "day" ? 86400 : unit === "week" ? 7 * 86400 : unit === "month" ? 30 * 86400 : 365 * 86400;
+  return new Intl.RelativeTimeFormat(lang === "ar" ? "ar-EG" : "en", { numeric: "auto" }).format(Math.round(seconds / divisor), unit);
 }
 
 /** Turns Drive/Google error codes into something the user can act on. */
